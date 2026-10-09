@@ -1,0 +1,199 @@
+from contextlib import aclosing
+from urllib.parse import quote
+
+from fastapi import APIRouter, File, HTTPException, Response, UploadFile, WebSocket, WebSocketDisconnect
+from pydantic import BaseModel, Field
+
+from app.core.config import origin_allowed, settings
+from app.services.agent import AgentError, AgentUnavailableError, agent
+from app.services.assistant import DEFAULT_SESSION
+from app.services.history import history
+from app.services.lighting import LightingError, State, lighting
+from app.services.stt import STTError, stt
+from app.services.tts import TTSError, tts
+
+router = APIRouter()
+
+
+class ChatRequest(BaseModel):
+    message: str
+    session_id: str = DEFAULT_SESSION
+
+
+class ChatResponse(BaseModel):
+    response: str
+
+
+@router.get("/health")
+async def health():
+    return {"status": "ok", "name": settings.app_name, "version": settings.version}
+
+
+async def _ask(message: str, session_id: str) -> str:
+    """Pergunta ao agente (LLM + ferramentas) traduzindo as falhas para HTTP.
+
+    503: LLM fora do ar. 502: o LLM respondeu, mas o laço não chegou a uma resposta utilizável.
+    Falhas das ferramentas de hardware não chegam aqui: voltam ao LLM, que explica o problema ao usuário.
+    """
+    try:
+        return await agent.run(message, session_id)
+    except AgentUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except AgentError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+
+@router.post("/chat", response_model=ChatResponse)
+async def chat(req: ChatRequest):
+    async with lighting.activity(State.THINKING):
+        return ChatResponse(response=await _ask(req.message, req.session_id))
+
+
+@router.get("/chat/{session_id}/history")
+async def get_history(session_id: str):
+    return {"session_id": session_id, "messages": history.recent(session_id, limit=1000)}
+
+
+@router.delete("/chat/{session_id}/history")
+async def clear_history(session_id: str):
+    return {"session_id": session_id, "deleted": history.clear(session_id)}
+
+
+class ColorRequest(BaseModel):
+    r: int = Field(ge=0, le=255)
+    g: int = Field(ge=0, le=255)
+    b: int = Field(ge=0, le=255)
+
+
+class ModeRequest(BaseModel):
+    mode: str
+
+
+async def _lighting(call, *args):
+    try:
+        return await call(*args)
+    except LightingError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
+
+@router.get("/lighting/state")
+async def lighting_state():
+    return {"state": lighting.state.value, "states": [s.value for s in State]}
+
+
+@router.post("/lighting/state/{state}")
+async def set_lighting_state(state: State):
+    if state is State.IDLE:  # pedido explícito de repouso: descarta a cor/modo escolhido pelo usuário
+        lighting.clear_custom()
+    return {"state": state.value, "applied": await lighting.set_state(state)}
+
+
+@router.get("/lighting/ram")
+async def ram_status():
+    return await _lighting(lighting.status)
+
+
+@router.post("/lighting/ram/color")
+async def ram_color(req: ColorRequest):
+    return {"devices": await _lighting(lighting.set_color, req.r, req.g, req.b)}
+
+
+@router.post("/lighting/ram/mode")
+async def ram_mode(req: ModeRequest):
+    return {"devices": await _lighting(lighting.set_mode, req.mode)}
+
+
+@router.post("/lighting/ram/off")
+async def ram_off():
+    return {"devices": await _lighting(lighting.off)}
+
+
+class SpeakRequest(BaseModel):
+    text: str
+
+
+async def _voice(call, *args):
+    try:
+        return await call(*args)
+    except (STTError, TTSError) as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
+
+@router.post("/voice/transcribe")
+async def voice_transcribe(audio: UploadFile = File(...)):
+    async with lighting.activity(State.LISTENING):
+        return {"text": await _voice(stt.transcribe, await audio.read())}
+
+
+@router.post("/voice/speak")
+async def voice_speak(req: SpeakRequest):
+    async with lighting.activity(State.SPEAKING):
+        return Response(await _voice(tts.synthesize, req.text), media_type="audio/wav")
+
+
+@router.post("/voice/chat")
+async def voice_chat(audio: UploadFile = File(...), session_id: str = DEFAULT_SESSION):
+    """Áudio -> Whisper -> Ollama -> Piper. Devolve WAV; textos nos headers (URL-encoded)."""
+    async with lighting.activity(State.LISTENING):
+        text = await _voice(stt.transcribe, await audio.read())
+        if not text:
+            raise HTTPException(status_code=422, detail="Nenhuma fala detectada no áudio")
+    async with lighting.activity(State.THINKING):
+        answer = await _ask(text, session_id)
+    async with lighting.activity(State.SPEAKING):
+        wav = await _voice(tts.synthesize, answer)
+    return Response(
+        wav,
+        media_type="audio/wav",
+        headers={"X-Transcript": quote(text), "X-Response": quote(answer)},
+    )
+
+
+async def _ws_answer(ws: WebSocket, text: str, session_id: str) -> None:
+    """Roda o agente e envia `token` por pedaço e `done` no fim (ou `error`)."""
+    try:
+        parts = []
+        async with lighting.activity(State.THINKING):
+            # aclosing: se o cliente cair no meio, o gerador do agente é fechado na hora.
+            async with aclosing(agent.stream(text, session_id)) as pieces:
+                async for piece in pieces:  # só a resposta final; a fase de ferramentas é silenciosa
+                    parts.append(piece)
+                    await ws.send_json({"type": "token", "message": piece})
+        await ws.send_json({"type": "done", "message": "".join(parts).strip()})
+    except AgentError as exc:
+        await ws.send_json({"type": "error", "message": str(exc)})
+
+
+@router.websocket("/ws")
+async def websocket_endpoint(ws: WebSocket, session_id: str = DEFAULT_SESSION):
+    """Quadro de texto = pergunta; quadro binário = áudio (WAV) a transcrever antes de perguntar.
+
+    Resposta: `ready`; (só para áudio) `transcript` ou `error` com `code: "no_speech"`/`"stt"`;
+    depois vários `token` e `done` (ou `error`).
+    """
+    if not origin_allowed(ws.headers.get("origin")):  # CORS não vale para WebSocket: sem isso, qualquer site abre o /ws
+        await ws.close(code=1008)
+        return
+    await ws.accept()
+    await ws.send_json({"type": "ready", "message": f"{settings.app_name} online"})
+    try:
+        while True:
+            frame = await ws.receive()
+            if frame["type"] == "websocket.disconnect":
+                break
+            if frame.get("bytes") is not None:
+                try:
+                    async with lighting.activity(State.LISTENING):
+                        text = await stt.transcribe(frame["bytes"])
+                except STTError as exc:
+                    await ws.send_json({"type": "error", "code": "stt", "message": str(exc)})
+                    continue
+                if not text:
+                    await ws.send_json({"type": "error", "code": "no_speech", "message": "Nenhuma fala detectada no áudio"})
+                    continue
+                await ws.send_json({"type": "transcript", "message": text})
+            else:
+                text = frame.get("text") or ""
+            await _ws_answer(ws, text, session_id)
+    except WebSocketDisconnect:
+        pass

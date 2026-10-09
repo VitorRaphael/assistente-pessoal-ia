@@ -1,0 +1,63 @@
+import re
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="JARVIS_", env_file=".env", extra="ignore")
+
+    app_name: str = "JARVIS"
+    version: str = "0.1.0"
+    host: str = "127.0.0.1"  # o serviço systemd sobe com 0.0.0.0 (LAN); aqui fica o padrão seguro para `python -m app.main`
+    port: int = 8000
+    debug: bool = True
+    # CORS/WebSocket: só origens locais, da rede privada e da tailnet (localhost, 10/8, 172.16/12, 192.168/16, *.local,
+    # Tailscale 100.64/10). O nome MagicDNS da tailnet entra por `tailnet_domain`; `*.ts.net` inteiro NÃO é aceito,
+    # pois sites públicos (Tailscale Funnel) também vivem em ts.net.
+    cors_origin_regex: str = (
+        r"^https?://(localhost|127\.0\.0\.1|\[::1\]|10(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2}"
+        r"|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2}|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])(\.\d{1,3}){2}"
+        r"|[a-z0-9-]+\.local)(:\d{1,5})?$"
+    )
+    tailnet_domain: str = ""  # ex.: "tail1a2b3c.ts.net" (JARVIS_TAILNET_DOMAIN); aceita <máquina>.<domínio> como origem
+    cors_extra_origins: list[str] = []  # origens exatas extras (JSON em JARVIS_CORS_EXTRA_ORIGINS), ex.: ["https://painel.exemplo"]
+    ollama_url: str = "http://127.0.0.1:11434"
+    ollama_model: str = "qwen2.5:7b"
+    ollama_timeout: float = 120.0
+    ollama_num_ctx: int = 8192  # janela de contexto pedida ao Ollama (tokens)
+    reply_reserve_tokens: int = 768  # espaço da janela reservado para a resposta
+    chars_per_token: float = 3.0  # estimativa conservadora para pt-BR (Qwen2.5)
+    openrgb_host: str = "127.0.0.1"  # servidor OpenRGB (iluminação da RAM)
+    openrgb_port: int = 6742
+    stt_model: str = "small"  # Faster-Whisper (tiny/base/small/medium); small ~500 MB em int8
+    stt_language: str = "pt"
+    stt_cpu_threads: int = 4  # deixa núcleos livres para o Ollama
+    tts_voice: str = "en_GB-alan-medium"  # voz Piper (britânica, polida); pt-BR: pt_BR-faber-medium
+    tts_voices_dir: str = "data/voices"  # a voz é baixada aqui automaticamente se faltar
+    history_db_path: str = "data/history.db"
+    history_max_messages: int = 20  # teto de segurança de mensagens enviadas ao LLM
+    history_summary_trigger: int = 16  # nº de mensagens não resumidas que dispara a sumarização
+    history_summary_token_trigger: int = 3000  # tokens estimados não resumidos que também disparam a sumarização
+    history_keep_recent: int = 6  # mensagens mais recentes que ficam fora do resumo
+    system_prompt: str = (
+        "Você é o JARVIS, um assistente pessoal local. "
+        "Responda sempre em português do Brasil, de forma clara e concisa."
+    )
+
+
+settings = Settings()
+
+
+def full_origin_regex() -> str:
+    """Regex de origens aceitas: rede local + (se configurado) os nós da própria tailnet."""
+    if not settings.tailnet_domain:
+        return settings.cors_origin_regex
+    domain = re.escape(settings.tailnet_domain.strip(".").lower())
+    return f"{settings.cors_origin_regex}|^https?://[a-z0-9-]+\\.{domain}(:\\d{{1,5}})?$"
+
+
+def origin_allowed(origin: str | None) -> bool:
+    """Origem aceita pelo CORS e pelo WebSocket. Sem cabeçalho Origin (curl, apps nativos) = permitido."""
+    if not origin:
+        return True
+    return origin in settings.cors_extra_origins or re.match(full_origin_regex(), origin, re.I) is not None

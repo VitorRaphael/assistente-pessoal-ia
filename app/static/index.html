@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050a0f">
+<title>JARVIS</title>
+<style>
+  :root {
+    --bg: #050a0f; --panel: #0a141d; --line: #123041; --text: #cfeaf5; --dim: #6b8c9c;
+    --accent: #3fd5ff; --ok: #52f0b0; --warn: #ffb347; --think: #a78bfa; --err: #ff5d6c;
+    --c: var(--accent);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: radial-gradient(ellipse at 50% -10%, #0b2433 0%, var(--bg) 60%) fixed;
+    color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; max-width: 760px; margin: 0 auto;
+    padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(16px, env(safe-area-inset-left));
+  }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 14px 0 4px; }
+  h1 { margin: 0; font-size: 15px; letter-spacing: .5em; font-weight: 600; color: var(--accent); }
+  .conn { font-size: 12px; color: var(--dim); display: flex; align-items: center; gap: 8px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--err); box-shadow: 0 0 8px currentColor; color: var(--err); }
+  #route { border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; font-size: 10px; letter-spacing: .12em; color: var(--accent); }
+  #route:empty { display: none; }
+  .conn[data-on="true"] .dot { background: var(--ok); color: var(--ok); }
+
+  /* Reator: anel que muda de cor/animação conforme o estado */
+  .core { display: grid; place-items: center; padding: 14px 0 6px; }
+  .ring { width: 104px; height: 104px; border-radius: 50%; position: relative; color: var(--c); transition: color .3s; }
+  .ring::before, .ring::after { content: ""; position: absolute; border-radius: 50%; }
+  .ring::before { inset: 0; border: 2px solid transparent; border-top-color: currentColor; border-bottom-color: currentColor; opacity: .85; animation: spin 6s linear infinite; }
+  .ring::after { inset: 14px; border: 1px solid currentColor; opacity: .55; box-shadow: 0 0 22px currentColor, inset 0 0 22px currentColor; animation: pulse 3.2s ease-in-out infinite; }
+  .ring i { position: absolute; inset: 38px; border-radius: 50%; background: currentColor; opacity: .9; box-shadow: 0 0 26px currentColor; }
+  body[data-state="listening"] { --c: var(--warn); }
+  body[data-state="thinking"]  { --c: var(--think); }
+  body[data-state="speaking"]  { --c: var(--ok); }
+  body[data-state="error"]     { --c: var(--err); }
+  body[data-state="thinking"] .ring::before { animation-duration: 1.2s; }
+  body[data-state="listening"] .ring::after, body[data-state="speaking"] .ring::after { animation-duration: 1s; }
+  .state { text-align: center; font-size: 11px; letter-spacing: .35em; color: var(--c); text-transform: uppercase; min-height: 18px; margin-top: 10px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes pulse { 0%, 100% { transform: scale(.94); opacity: .4; } 50% { transform: scale(1.04); opacity: .8; } }
+  @media (prefers-reduced-motion: reduce) { .ring::before, .ring::after { animation: none; } }
+
+  #log { flex: 1; overflow-y: auto; padding: 8px 2px 12px; display: flex; flex-direction: column; gap: 10px; scroll-behavior: smooth; }
+  .msg { max-width: 88%; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg.user { align-self: flex-end; border-color: #1d4b63; color: #e6f7ff; border-bottom-right-radius: 4px; }
+  .msg.bot { align-self: flex-start; border-left: 2px solid var(--accent); border-bottom-left-radius: 4px; }
+  .msg.bot.live::after { content: "▍"; color: var(--accent); animation: blink 1s steps(2) infinite; }
+  .msg.note { align-self: center; background: none; border: none; color: var(--dim); font-size: 13px; text-align: center; }
+  .msg.err { border-color: var(--err); color: #ffc2c8; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  .notice { font-size: 12px; color: var(--warn); border: 1px dashed #5b4520; border-radius: 10px; padding: 8px 12px; margin-bottom: 8px; }
+  .notice[hidden] { display: none; }
+
+  form { display: flex; gap: 8px; align-items: flex-end; padding: 8px 0 14px; }
+  textarea {
+    flex: 1; resize: none; max-height: 120px; background: var(--panel); color: var(--text); border: 1px solid var(--line);
+    border-radius: 14px; padding: 12px 14px; font: inherit; outline: none;
+  }
+  textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 2px #3fd5ff22; }
+  button { font: inherit; cursor: pointer; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--accent); width: 48px; height: 48px; display: grid; place-items: center; flex: none; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .35; cursor: not-allowed; }
+  button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  #mic.rec { background: var(--warn); color: #1a1000; border-color: var(--warn); animation: pulse 1s ease-in-out infinite; }
+  #send { background: var(--accent); color: #00222e; border-color: var(--accent); }
+  .opts { display: flex; justify-content: space-between; font-size: 12px; color: var(--dim); padding-bottom: 6px; }
+  .opts label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .opts button { all: unset; cursor: pointer; text-decoration: underline; }
+</style>
+</head>
+<body data-state="idle">
+<header>
+  <h1>JARVIS</h1>
+  <div class="conn" id="conn" data-on="false"><span class="dot"></span><span id="route" title="Por onde você está conectado"></span><span id="connText">conectando…</span></div>
+</header>
+
+<div class="core"><div class="ring"><i></i></div></div>
+<div class="state" id="stateLabel">offline</div>
+
+<main id="log" aria-live="polite"></main>
+
+<div class="notice" id="micNotice" hidden></div>
+<div class="opts">
+  <label><input type="checkbox" id="speak"> Falar a resposta (voz do servidor)</label>
+  <button type="button" id="clear">Nova conversa</button>
+</div>
+<form id="form" autocomplete="off">
+  <button type="button" id="mic" title="Falar" aria-label="Falar" disabled>
+    <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+  </button>
+  <textarea id="text" rows="1" placeholder="Escreva para o JARVIS…" enterkeyhint="send"></textarea>
+  <button type="submit" id="send" title="Enviar" aria-label="Enviar" disabled>
+    <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+  </button>
+</form>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const log = $("log"), text = $("text"), mic = $("mic"), send = $("send"), notice = $("micNotice");
+const LABELS = { idle: "em espera", listening: "ouvindo", thinking: "pensando", speaking: "falando", error: "erro", offline: "offline" };
+
+// Sessão por dispositivo (memória separada do resto da casa); "Nova conversa" gera outra.
+const sid = () => { try { return localStorage.getItem("jarvis.sid") || newSid(); } catch { return "web-temp"; } };
+const newSid = () => {
+  const id = "web-" + Math.random().toString(36).slice(2, 10);
+  try { localStorage.setItem("jarvis.sid", id); } catch {}
+  return id;
+};
+let session = sid();
+
+// Por qual rota o painel foi aberto. A página usa sempre o endereço pelo qual foi carregada (location.host), então
+// funciona igual na LAN e na Tailscale: basta abrir o endereço certo (o nome MagicDNS funciona em qualquer lugar).
+(function showRoute() {
+  const h = location.hostname;
+  const n = h.split(".").map(Number);
+  const tailnetIp = n.length === 4 && n[0] === 100 && n[1] >= 64 && n[1] <= 127;
+  const lanIp = n.length === 4 && (n[0] === 10 || (n[0] === 192 && n[1] === 168) || (n[0] === 172 && n[1] >= 16 && n[1] <= 31));
+  const label = h === "localhost" || h === "127.0.0.1" ? "LOCAL" : tailnetIp || h.endsWith(".ts.net") ? "TAILSCALE" : lanIp || h.endsWith(".local") ? "LAN" : "";
+  $("route").textContent = label;
+})();
+
+let ws = null, ready = false, busy = false, bot = null, retry = 0, reconnectTimer = null, recorder = null;
+
+function setState(s) { document.body.dataset.state = s; $("stateLabel").textContent = LABELS[s] || s; }
+function setConn(on, label) { $("conn").dataset.on = String(on); $("connText").textContent = label; }
+function refreshControls() {
+  send.disabled = !ready || busy;
+  mic.disabled = !ready || (busy && !recorder) || !micSupported;
+}
+function add(cls, content) {
+  const el = document.createElement("div");
+  el.className = "msg " + cls;
+  el.textContent = content;               // textContent: nunca interpreta HTML vindo do modelo
+  log.appendChild(el);
+  log.scrollTop = log.scrollHeight;
+  return el;
+}
+
+function connect() {
+  clearTimeout(reconnectTimer);
+  setConn(false, retry ? `reconectando (${retry})…` : "conectando…");
+  setState("offline");
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  ws = new WebSocket(`${proto}://${location.host}/ws?session_id=${encodeURIComponent(session)}`);
+  ws.binaryType = "arraybuffer";
+  ws.onmessage = (ev) => handle(JSON.parse(ev.data));
+  ws.onclose = () => {
+    const wasBusy = busy;
+    ready = false; busy = false; ws = null;
+    if (bot) { bot.classList.remove("live"); if (wasBusy) bot.textContent += "  [conexão interrompida]"; bot = null; }
+    setConn(false, "offline"); setState("offline"); refreshControls();
+    retry++;
+    reconnectTimer = setTimeout(connect, Math.min(500 * 2 ** (retry - 1), 8000));   // recuo exponencial até 8 s
+  };
+  ws.onerror = () => ws && ws.close();
+}
+
+let userBubble = null, answer = "";
+function handle(m) {
+  switch (m.type) {
+    case "ready": ready = true; retry = 0; setConn(true, "online"); setState("idle"); refreshControls(); break;
+    case "transcript": if (userBubble) userBubble.textContent = m.message; setState("thinking"); break;
+    case "token":
+      if (!bot) { bot = add("bot live", ""); }
+      answer += m.message; bot.textContent = answer; setState("speaking");
+      log.scrollTop = log.scrollHeight; break;
+    case "done":
+      if (!bot) bot = add("bot", "");
+      bot.textContent = m.message; bot.classList.remove("live");
+      if ($("speak").checked && m.message) speak(m.message);
+      finishTurn("idle"); break;
+    case "error":
+      if (bot) { bot.classList.remove("live"); bot = null; }
+      add("err", m.code === "no_speech" ? "Não ouvi nenhuma fala." : (m.message || "Erro do servidor."));
+      finishTurn(m.code === "no_speech" ? "idle" : "error"); break;
+  }
+}
+function finishTurn(state) { busy = false; bot = null; userBubble = null; answer = ""; setState(state); refreshControls(); }
+function beginTurn(userText) {
+  busy = true; answer = ""; bot = null;
+  userBubble = add("user", userText);
+  setState("thinking"); refreshControls();
+}
+
+function sendText(value) {
+  const v = value.trim();
+  if (!v || !ready || busy) return;
+  beginTurn(v);
+  ws.send(v);
+}
+$("form").addEventListener("submit", (e) => { e.preventDefault(); sendText(text.value); text.value = ""; autosize(); });
+text.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); } });
+const autosize = () => { text.style.height = "auto"; text.style.height = Math.min(text.scrollHeight, 120) + "px"; };
+text.addEventListener("input", autosize);
+
+// ---- Microfone: MediaRecorder envia o áudio como está (webm/ogg/mp4); o servidor decodifica com o PyAV. ----
+// getUserMedia só existe em contexto seguro (HTTPS ou localhost). Em http://IP-da-rede o botão fica desativado.
+const micSupported = !!(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+if (!micSupported) {
+  notice.hidden = false;
+  notice.textContent = window.isSecureContext
+    ? "Este navegador não suporta gravação de áudio. O chat por texto funciona normalmente."
+    : "Microfone indisponível: o navegador só libera o microfone em HTTPS ou localhost. O chat por texto funciona normalmente (veja docs/contexto.md para ativar o microfone na rede).";
+}
+async function toggleMic() {
+  if (recorder) { recorder.stop(); return; }
+  if (!ready || busy) return;
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }); }
+  catch (e) { add("err", e.name === "NotAllowedError" ? "Permissão do microfone negada." : `Não foi possível abrir o microfone (${e.name}).`); return; }
+  const chunks = [];
+  const rec = new MediaRecorder(stream);
+  recorder = rec;
+  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  rec.onstop = async () => {
+    stream.getTracks().forEach((t) => t.stop());
+    recorder = null; mic.classList.remove("rec");
+    const blob = new Blob(chunks, { type: rec.mimeType });
+    if (!ready || blob.size < 1000) { setState(ready ? "idle" : "offline"); add("note", "Nada gravado."); refreshControls(); return; }
+    beginTurn("🎤 …");
+    ws.send(await blob.arrayBuffer());
+  };
+  rec.start();
+  mic.classList.add("rec"); setState("listening"); refreshControls();
+}
+mic.addEventListener("click", toggleMic);
+
+// ---- Voz opcional: pede o WAV a /voice/speak (Piper no servidor) ----
+let player = null;
+async function speak(msg) {
+  try {
+    const r = await fetch("/voice/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: msg }) });
+    if (!r.ok) throw new Error(r.status);
+    if (player) player.pause();
+    player = new Audio(URL.createObjectURL(await r.blob()));
+    await player.play();
+  } catch (e) { add("note", "Não consegui tocar a voz (o navegador pode exigir um toque antes)."); }
+}
+
+$("clear").addEventListener("click", () => {
+  session = newSid(); log.textContent = "";
+  add("note", "Nova conversa iniciada.");
+  if (ws) ws.close();     // reconecta já com a sessão nova
+});
+
+add("note", "Escreva ou use o microfone.");
+refreshControls();
+connect();
+</script>
+</body>
+</html>

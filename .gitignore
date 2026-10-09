@@ -1,0 +1,10 @@
+venv/
+__pycache__/
+*.pyc
+.env
+logs/*.log
+data/*
+!data/.gitkeep
+.pytest_cache/
+venv.old/
+.obsidian/workspace*.json

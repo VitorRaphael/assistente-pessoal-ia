@@ -1,0 +1,214 @@
+"""Agent loop: o LLM decide se chama ferramentas, o laço as executa e devolve a resposta final."""
+import json
+import logging
+import re
+from collections.abc import AsyncIterator
+
+from app.services.assistant import DEFAULT_SESSION, Assistant, assistant, estimate_tokens
+from app.services.brain import BrainError, OllamaBrain, brain as default_brain
+from app.services.history import history
+from app.services.tools import ToolRegistry, build_default_registry
+
+log = logging.getLogger(__name__)
+
+MAX_ITERATIONS = 5  # teto de rodadas LLM <-> ferramentas, para evitar laço infinito
+# O texto só começa a ser emitido depois de HOLD_CHARS caracteres sem '{': assim uma chamada de ferramenta
+# escrita como JSON no texto (quirk do qwen2.5) é detectada antes de vazar para o cliente.
+HOLD_CHARS = 24
+
+TOOL_HINT = (
+    "## Regras de uso de ferramentas (prioridade máxima)\n"
+    "1. Você controla o computador do usuário por ferramentas (luzes RGB da RAM, abrir aplicativos e sites, controlar a música). Estas regras valem mais do que "
+    "qualquer padrão visto no histórico da conversa.\n"
+    "2. Todo pedido para mudar cor, trocar efeito, apagar ou consultar as luzes EXIGE chamar a ferramenta "
+    "correspondente AGORA, nesta resposta, via tool_calls. O mesmo vale para pedidos de abrir aplicativo ou "
+    "site (open_application / open_url) e de música (media_control / media_now_playing / search_music). Não escreva a chamada como texto/JSON.\n"
+    "3. O histórico é só contexto: mensagens antigas do assistente sem ferramenta NÃO significam que agora "
+    "também deva ser sem ferramenta. Cada pedido de ação é decidido do zero.\n"
+    "4. Nunca diga 'pronto', 'feito', 'apaguei' etc. sem ter chamado a ferramenta nesta rodada. "
+    "Dizer que executou sem chamar é mentir ao usuário.\n"
+    "5. Para conversa comum e perguntas gerais (inclusive sobre o que é RGB), responda direto, sem ferramentas.\n"
+    "6. Depois da ferramenta, confirme o resultado em uma frase curta; se ela falhar ({\"ok\": false}), "
+    "diga o motivo sem fingir sucesso."
+)
+
+# Turnos sintéticos inseridos entre o system prompt e o histórico real (não vão ao histórico): mostram o
+# formato correto (tool_calls estruturado + resultado + confirmação) e um caso em que NÃO se usa ferramenta.
+FEW_SHOT: list[dict] = [
+    {"role": "user", "content": "deixa a RAM vermelha"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"function": {"name": "set_ram_color", "arguments": {"r": 255, "g": 0, "b": 0}}}]},
+    {"role": "tool", "tool_name": "set_ram_color", "content": '{"ok": true, "color": {"r": 255, "g": 0, "b": 0}, "modules": 2}'},
+    {"role": "assistant", "content": "Pronto, a RAM está vermelha."},
+    {"role": "user", "content": "o que significa RGB?"},
+    {"role": "assistant", "content": "RGB é o sistema de cores que mistura vermelho, verde e azul (Red, Green, Blue)."},
+    {"role": "user", "content": "apaga as luzes"},
+    {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "turn_off_ram_lights", "arguments": {}}}]},
+    {"role": "tool", "tool_name": "turn_off_ram_lights", "content": '{"ok": true, "modules": 2}'},
+    {"role": "assistant", "content": "Luzes apagadas."},
+    {"role": "user", "content": "abre o gemini"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"function": {"name": "open_url", "arguments": {"url": "https://gemini.google.com"}}}]},
+    {"role": "tool", "tool_name": "open_url", "content": '{"ok": true, "opened": "https://gemini.google.com"}'},
+    {"role": "assistant", "content": "Abri o Gemini no navegador."},
+    {"role": "user", "content": "pausa a música"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"function": {"name": "media_control", "arguments": {"action": "pause"}}}]},
+    {"role": "tool", "tool_name": "media_control", "content": '{"ok": true, "player": "spotify", "action": "Pause", "status": "Paused"}'},
+    {"role": "assistant", "content": "Música pausada."},
+]
+
+MAX_CORRECTIONS = 2  # reenvios com lembrete quando o modelo ignora a ferramenta num pedido de ação
+FALLBACK_NO_TOOL = "Não consegui executar essa ação agora (o modelo não acionou a ferramenta). Pode repetir o pedido?"
+CORRECTION = (
+    "ERRO: o usuário pediu uma ação (luzes, abrir app/site) e você respondeu sem chamar nenhuma ferramenta, então nada foi "
+    "executado. Chame agora a ferramenta correta via tool_calls (sem texto) para o último pedido do usuário."
+)
+
+_LIGHT_WORDS = re.compile(r"\b(ram|mem[oó]ria|luz(?:es)?|leds?|rgb|ilumina\w*)\b", re.I)
+_ACTION_WORDS = re.compile(
+    r"\b(mud\w*|troc\w*|coloc\w*|deix\w*|p[oõ]e|pon\w*|acend\w*|acen\w*|apag\w*|desliga\w*|lig\w*|defin\w*|"
+    r"ajust\w*|muda\w*|qual|quais|status|mostr\w*|list\w*|efeito|modo|cor)\b", re.I)
+_OPEN_VERBS = re.compile(r"\b(abr\w*|inici\w*|execut\w*|lan[cç]\w*|acess\w*|entr\w*)\b", re.I)
+_OPEN_TARGETS = re.compile(
+    r"\b(navegador|firefox|site|p[aá]gina|gemini|claude|google|youtube|gmail|calculadora|arquivos|editor|"
+    r"notas|app|aplicativo|programa|janela|https?|www)\b|\.(com|org|net|br)\b", re.I)
+_MEDIA_VERBS = re.compile(
+    r"\b(toc\w*|paus\w*|pul\w*|continu\w*|retom\w*|p[aá]ra\w*|avan\w*|volt\w*|pr[oó]xim\w*|anterior|"
+    r"qual|que|busc\w*|procur\w*|p[oõ]e|coloc\w*|d[aá])\b", re.I)
+_MEDIA_TARGETS = re.compile(
+    r"\b(m[uú]sicas?|faixas?|spotify|player|can[cç][aã]o|playlist|[aá]lbum|reprodu\w+|tocando)\b", re.I)
+_CLAIM = re.compile(
+    r"\b(pronto|feito|abri|pausei|toquei|pulei|retomei|deixei|apaguei|mudei|alterei|troquei|desliguei|acendi|defini|coloquei|ajustei|"
+    r"(?:foi|est[aá]|ficou|foram|est[aã]o)\s+(?:\w+\s+)?(?:alterad|apagad|desligad|mudad|acesa|vermelh|azul|verde))", re.I)
+
+
+def looks_like_action_request(message: str) -> bool:
+    """Heurística barata: o pedido mexe nas luzes (palavra de luz + verbo/ação)? Usada só para verificar o modelo."""
+    lights = _LIGHT_WORDS.search(message) and _ACTION_WORDS.search(message)
+    opening = _OPEN_VERBS.search(message) and _OPEN_TARGETS.search(message)
+    media = _MEDIA_VERBS.search(message) and _MEDIA_TARGETS.search(message)
+    return bool(lights or opening or media)
+
+
+def claims_action(text: str) -> bool:
+    return bool(_CLAIM.search(text))
+
+
+class AgentError(Exception):
+    """O laço não conseguiu produzir uma resposta (resposta vazia ou limite de rodadas)."""
+
+
+class AgentUnavailableError(AgentError):
+    """O LLM está fora do ar ou respondeu algo inválido."""
+
+
+def _inline_tool_call(content: str, known: set[str]) -> dict | None:
+    """Modelos pequenos às vezes escrevem a chamada como JSON no texto em vez de usar `tool_calls`.
+
+    Aceita só objetos `{"name": <ferramenta registrada>, "arguments": {...}}`, para não confundir com conversa.
+    """
+    decoder = json.JSONDecoder()
+    for i, ch in enumerate(content):
+        if ch != "{":
+            continue
+        try:
+            obj, _ = decoder.raw_decode(content, i)
+        except ValueError:
+            continue
+        if isinstance(obj, dict) and obj.get("name") in known:
+            return {"function": {"name": obj["name"], "arguments": obj.get("arguments") or obj.get("parameters") or {}}}
+    return None
+
+
+class Agent:
+    def __init__(self, llm: OllamaBrain | None = None, tools: ToolRegistry | None = None) -> None:
+        self._llm = llm or default_brain
+        self._tools = tools or build_default_registry()
+
+    async def run(self, message: str, session_id: str = DEFAULT_SESSION) -> str:
+        """Versão não incremental: junta tudo o que `stream()` emitiria."""
+        return "".join([piece async for piece in self.stream(message, session_id)]).strip()
+
+    async def stream(self, message: str, session_id: str = DEFAULT_SESSION) -> AsyncIterator[str]:
+        """Roda o laço e emite a resposta ao usuário em pedaços, conforme o LLM a escreve.
+
+        Toda rodada é pedida em streaming, mas só o texto sai para o chamador. Uma rodada com `tool_calls`
+        não escreve texto: as ferramentas rodam em silêncio e o laço segue. A rodada sem `tool_calls`
+        é a resposta final e é emitida incrementalmente, sem uma segunda chamada ao Ollama.
+        O par pergunta/resposta só vai ao histórico se o laço terminar por completo.
+        """
+        schemas = self._tools.schemas()
+        # Reaproveita o montador de prompt do Assistant (system + resumo + histórico dentro do orçamento de
+        # tokens), descontando o que os schemas das ferramentas ocupam na janela.
+        reserve = estimate_tokens(json.dumps(schemas)) + estimate_tokens(json.dumps(FEW_SHOT))
+        messages = Assistant._payload(message, session_id, stream=False, reserve=reserve)["messages"]
+        messages[0] = {"role": "system", "content": f"{messages[0]['content']}\n\n{TOOL_HINT}"}
+        messages[1:1] = [dict(m) for m in FEW_SHOT]  # exemplos antes do histórico real
+        emitted: list[str] = []  # tudo o que o cliente já recebeu
+        # Pedido de ação sem nenhuma ferramenta chamada ainda: a resposta é retida inteira até ser verificada,
+        # para uma "mentira" (diz que fez sem chamar) nunca chegar ao cliente.
+        verify = looks_like_action_request(message)
+        tool_used, corrections = False, 0
+
+        for _ in range(MAX_ITERATIONS):
+            # "\n\n" separa de um texto introdutório já emitido numa rodada anterior (raro).
+            lead = "\n\n" if emitted else ""
+            held, flushing, reply = "", False, None
+            try:
+                async for item in self._llm.chat_stream(messages, schemas):
+                    if isinstance(item, dict):
+                        reply = item
+                    elif flushing:
+                        emitted.append(item)
+                        yield item
+                    else:
+                        held += item
+                        if len(held) >= HOLD_CHARS and "{" not in held and not (verify and not tool_used):
+                            flushing = True
+                            emitted.append(lead + held)
+                            yield lead + held
+                            held = ""
+            except BrainError as exc:
+                raise AgentUnavailableError(str(exc)) from exc
+            if reply is None:
+                raise AgentUnavailableError("O Ollama encerrou o stream sem a mensagem final")
+
+            calls = reply.get("tool_calls") or []
+            if not calls and not flushing and (inline := _inline_tool_call(held, self._tools.names())):
+                log.warning("chamada de ferramenta veio como texto; tratada como tool_call")
+                calls = reply["tool_calls"] = [inline]
+                reply["content"] = ""
+            if not calls and verify and not tool_used and not flushing:
+                if corrections < MAX_CORRECTIONS:
+                    corrections += 1
+                    log.warning("pedido de ação sem tool_call (%d/%d); reenviando com lembrete", corrections, MAX_CORRECTIONS)
+                    messages.append({"role": "system", "content": CORRECTION})
+                    continue
+                if claims_action(held):
+                    log.warning("modelo alegou ação sem chamar ferramenta; resposta substituída")
+                    held = FALLBACK_NO_TOOL
+            if not calls:
+                if held and not flushing:  # resposta curta (ou com '{'): ainda estava retida
+                    emitted.append(lead + held)
+                    yield lead + held
+                answer = "".join(emitted).strip()
+                if not answer:
+                    raise AgentError("O modelo devolveu uma resposta vazia")
+                history.add(session_id, ("user", message), ("assistant", answer))
+                assistant.schedule_summary(session_id)  # resumo em segundo plano, como no fluxo legado
+                return
+
+            messages.append(reply)  # o Ollama exige a mensagem com tool_calls antes dos resultados
+            tool_used = True
+            for call in calls:
+                fn = call.get("function", {})
+                name, args = fn.get("name", ""), fn.get("arguments")
+                result = await self._tools.execute(name, args)
+                log.info("tool %s(%s) -> %s", name, args, result)
+                messages.append({"role": "tool", "tool_name": name, "content": json.dumps(result, ensure_ascii=False)})
+
+        raise AgentError(f"Limite de {MAX_ITERATIONS} rodadas de ferramentas atingido sem resposta final")
+
+
+agent = Agent()

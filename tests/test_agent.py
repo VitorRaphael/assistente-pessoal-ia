@@ -1,0 +1,331 @@
+import asyncio
+import json
+
+import pytest
+
+from app.services import tools as tools_mod
+from app.services.agent import Agent, AgentError, MAX_ITERATIONS
+from app.services.history import history
+from app.services.lighting import LightingError
+from app.services.tools import build_default_registry
+
+
+class FakeBrain:
+    """Devolve respostas roteirizadas e guarda o que recebeu."""
+
+    def __init__(self, replies):
+        self.replies = list(replies)
+        self.calls = []
+        self.order = []  # ordem relativa entre o fim do stream do LLM e os pedaços entregues ao consumidor
+
+    async def chat_stream(self, messages, tools=None):
+        """Como o OllamaBrain: pedaços de texto e, por último, a mensagem completa."""
+        self.calls.append([dict(m) for m in messages])
+        reply = self.replies.pop(0)
+        content = reply.get("content") or ""
+        for i in range(0, len(content), 5):
+            yield content[i : i + 5]
+        self.order.append("brain:final")
+        yield dict(reply)
+
+
+def tool_call(name, **args):
+    return {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": name, "arguments": args}}]}
+
+
+@pytest.fixture
+def fake_lighting(monkeypatch):
+    seen = {}
+
+    class Fake:
+        async def set_color(self, r, g, b):
+            seen["color"] = (r, g, b)
+            return 2
+
+        async def off(self):
+            seen["off"] = True
+            return 2
+
+        async def set_mode(self, mode):
+            raise LightingError("OpenRGB fora do ar")
+
+        async def status(self):
+            return {"connected": True, "devices": []}
+
+    monkeypatch.setattr(tools_mod, "lighting", Fake())
+    return seen
+
+
+@pytest.fixture
+def session():
+    sid = "agent-test"
+    history.clear(sid)
+    yield sid
+    history.clear(sid)
+
+
+def test_conversa_sem_ferramenta(session):
+    brain = FakeBrain([{"role": "assistant", "content": "Olá!"}])
+    assert asyncio.run(Agent(brain).run("oi", session)) == "Olá!"
+    assert len(brain.calls) == 1
+    assert [m["content"] for m in history.recent(session)] == ["oi", "Olá!"]
+
+
+def test_chama_ferramenta_e_responde(session, fake_lighting):
+    brain = FakeBrain([
+        tool_call("set_ram_color", r=255, g=0, b=0),
+        {"role": "assistant", "content": "Pronto, a RAM está vermelha."},
+    ])
+    answer = asyncio.run(Agent(brain).run("deixa a RAM vermelha", session))
+    assert answer == "Pronto, a RAM está vermelha."
+    assert fake_lighting["color"] == (255, 0, 0)
+    tool_msg = brain.calls[1][-1]
+    assert tool_msg["role"] == "tool" and tool_msg["tool_name"] == "set_ram_color"
+    assert json.loads(tool_msg["content"])["ok"] is True
+
+
+def test_chamada_inline_no_texto(session, fake_lighting):
+    brain = FakeBrain([
+        {"role": "assistant", "content": '-toast\n{"name": "turn_off_ram_lights", "arguments": {}}'},
+        {"role": "assistant", "content": "Luzes apagadas."},
+    ])
+    assert asyncio.run(Agent(brain).run("apaga", session)) == "Luzes apagadas."
+    assert fake_lighting["off"] is True
+
+
+def test_json_comum_na_conversa_nao_vira_ferramenta(session):
+    texto = 'Exemplo: {"name": "João", "idade": 3}'
+    brain = FakeBrain([{"role": "assistant", "content": texto}])
+    assert asyncio.run(Agent(brain).run("dá um json", session)) == texto
+
+
+def test_erro_da_ferramenta_volta_ao_llm(session, fake_lighting):
+    brain = FakeBrain([
+        tool_call("set_ram_mode", mode="Rainbow"),
+        {"role": "assistant", "content": "Não consegui: o OpenRGB está fora do ar."},
+    ])
+    asyncio.run(Agent(brain).run("arco-íris", session))
+    result = json.loads(brain.calls[1][-1]["content"])
+    assert result == {"ok": False, "error": "OpenRGB fora do ar"}
+
+
+@pytest.mark.parametrize("args", [{"r": 300, "g": 0, "b": 0}, {"r": 1}, {"r": "x", "g": 0, "b": 0}])
+def test_argumentos_invalidos(fake_lighting, args):
+    result = asyncio.run(build_default_registry().execute("set_ram_color", args))
+    assert result["ok"] is False and "color" not in fake_lighting
+
+
+def test_ferramenta_desconhecida_e_argumentos_em_texto(fake_lighting):
+    registry = build_default_registry()
+    assert asyncio.run(registry.execute("hackear", {}))["ok"] is False
+    assert asyncio.run(registry.execute("set_ram_color", '{"r": 0, "g": 0, "b": 255}'))["ok"] is True
+    assert fake_lighting["color"] == (0, 0, 255)
+
+
+def test_limite_de_iteracoes(session, fake_lighting):
+    brain = FakeBrain([tool_call("turn_off_ram_lights")] * MAX_ITERATIONS)
+    with pytest.raises(AgentError):
+        asyncio.run(Agent(brain).run("desliga", session))
+    assert history.recent(session) == []  # falha não grava no histórico
+
+
+# --- streaming da resposta final ---
+
+LONGA = "Claro! A capital do Brasil é Brasília, inaugurada em 1960."
+
+
+def coletar(agent, msg, session):
+    async def go():
+        return [p async for p in agent.stream(msg, session)]
+
+    return asyncio.run(go())
+
+
+def test_resposta_final_sai_em_pedacos_antes_do_fim_do_stream(session):
+    brain = FakeBrain([{"role": "assistant", "content": LONGA}])
+    agent = Agent(brain)
+
+    async def go():
+        pieces = []
+        async for p in agent.stream("capital?", session):
+            brain.order.append("piece")
+            pieces.append(p)
+        return pieces
+
+    pieces = asyncio.run(go())
+    assert len(pieces) > 1 and "".join(pieces) == LONGA
+    assert brain.order.index("piece") < brain.order.index("brain:final")  # começou a emitir antes de acabar
+    assert [m["content"] for m in history.recent(session)] == ["capital?", LONGA]
+
+
+def test_fase_de_ferramentas_e_silenciosa(session, fake_lighting):
+    brain = FakeBrain([
+        tool_call("set_ram_color", r=0, g=0, b=255),
+        {"role": "assistant", "content": LONGA},
+    ])
+    pieces = coletar(Agent(brain), "azul", session)
+    assert "".join(pieces) == LONGA  # nada da rodada de ferramenta chega ao cliente
+    assert fake_lighting["color"] == (0, 0, 255)
+
+
+def test_chamada_inline_nao_vaza_no_stream(session, fake_lighting):
+    brain = FakeBrain([
+        {"role": "assistant", "content": '-toast\n{"name": "turn_off_ram_lights", "arguments": {}}'},
+        {"role": "assistant", "content": LONGA},
+    ])
+    pieces = coletar(Agent(brain), "apaga", session)
+    assert "".join(pieces) == LONGA and fake_lighting["off"] is True
+
+
+def test_resposta_curta_e_emitida_no_fim(session):
+    brain = FakeBrain([{"role": "assistant", "content": "Olá!"}])
+    assert coletar(Agent(brain), "oi", session) == ["Olá!"]
+
+
+def test_stream_interrompido_nao_grava_historico(session):
+    agent = Agent(FakeBrain([{"role": "assistant", "content": LONGA}]))
+
+    async def go():
+        gen = agent.stream("oi", session)
+        await gen.__anext__()
+        await gen.aclose()  # cliente caiu no meio
+
+    asyncio.run(go())
+    assert history.recent(session) == []
+
+
+def test_falha_do_llm_vira_agent_unavailable(session):
+    from app.services.agent import AgentUnavailableError
+    from app.services.brain import BrainError
+
+    class Down:
+        async def chat_stream(self, messages, tools=None):
+            raise BrainError("off")
+            yield  # pragma: no cover
+
+    with pytest.raises(AgentUnavailableError):
+        coletar(Agent(Down()), "oi", session)
+
+
+# --- parser do stream do Ollama ---
+
+
+def _mock_ollama(monkeypatch, lines):
+    import httpx
+
+    from app.services import brain as brain_module
+
+    def handler(request):
+        body = json.loads(request.content)
+        assert body["stream"] is True and body["tools"]
+        return httpx.Response(200, content="\n".join(json.dumps(x) for x in lines).encode())
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(brain_module.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+
+
+def test_brain_chat_stream_texto_e_tool_calls(monkeypatch):
+    from app.services.brain import OllamaBrain
+
+    call = {"function": {"name": "turn_off_ram_lights", "arguments": {}}}
+    _mock_ollama(monkeypatch, [
+        {"message": {"content": "Ok"}, "done": False},
+        {"message": {"content": ", já", "tool_calls": [call]}, "done": False},
+        {"message": {"content": ""}, "done": True, "prompt_eval_count": 10, "eval_count": 2},
+    ])
+
+    async def go():
+        return [x async for x in OllamaBrain().chat_stream([{"role": "user", "content": "oi"}], [{"type": "function"}])]
+
+    out = asyncio.run(go())
+    assert out[:2] == ["Ok", ", já"]
+    assert out[-1] == {"role": "assistant", "content": "Ok, já", "tool_calls": [call]}
+
+
+def test_brain_chat_stream_erro_do_ollama(monkeypatch):
+    from app.services.brain import BrainError, OllamaBrain
+
+    _mock_ollama(monkeypatch, [{"error": "model not found"}])
+
+    async def go():
+        return [x async for x in OllamaBrain().chat_stream([], [{"type": "function"}])]
+
+    with pytest.raises(BrainError, match="model not found"):
+        asyncio.run(go())
+
+
+# --- determinismo no uso de ferramentas (few-shot, verificador, deriva de histórico) ---
+
+from app.services.agent import FALLBACK_NO_TOOL, FEW_SHOT, claims_action, looks_like_action_request  # noqa: E402
+
+
+def texto(content):
+    return {"role": "assistant", "content": content}
+
+
+def test_few_shot_entre_system_e_historico(session):
+    history.add(session, ("user", "oi"), ("assistant", "Olá!"))
+    brain = FakeBrain([texto("Tudo bem?")])
+    asyncio.run(Agent(brain).run("como vai?", session))
+    sent = brain.calls[0]
+    assert sent[0]["role"] == "system" and "Regras de uso de ferramentas" in sent[0]["content"]
+    assert sent[1 : 1 + len(FEW_SHOT)] == FEW_SHOT
+    assert [m["content"] for m in sent[1 + len(FEW_SHOT) :]] == ["oi", "Olá!", "como vai?"]
+    assert any(m.get("tool_calls") for m in FEW_SHOT) and any(m["role"] == "tool" for m in FEW_SHOT)
+    assert [m["content"] for m in history.recent(session)][-2:] == ["como vai?", "Tudo bem?"]  # few-shot não vaza
+
+
+def test_deriva_de_historico_modelo_ignora_ferramenta_e_e_corrigido(session, fake_lighting):
+    # histórico só de texto, incluindo "mentiras" anteriores: o padrão que induz o qwen a imitar
+    history.add(session, ("user", "quem é você?"), ("assistant", "Sou o JARVIS."))
+    history.add(session, ("user", "deixa a RAM verde"), ("assistant", "Pronto, a RAM está verde."))
+    brain = FakeBrain([
+        texto("Pronto, deixei a RAM azul."),  # mentira: sem tool_calls
+        tool_call("set_ram_color", r=0, g=0, b=255),
+        texto("A RAM está azul."),
+    ])
+    pieces = coletar(Agent(brain), "agora deixa a RAM azul", session)
+    assert fake_lighting["color"] == (0, 0, 255)
+    assert "".join(pieces) == "A RAM está azul."  # a mentira nunca chegou ao cliente
+    assert brain.calls[1][-1]["role"] == "system" and "ERRO" in brain.calls[1][-1]["content"]
+
+
+def test_modelo_teimoso_vira_resposta_honesta(session, fake_lighting):
+    brain = FakeBrain([texto("Pronto, apaguei as luzes.")] * 3)
+    answer = asyncio.run(Agent(brain).run("apaga as luzes da RAM", session))
+    assert answer == FALLBACK_NO_TOOL and "off" not in fake_lighting
+    assert len(brain.calls) == 3
+
+
+def test_pergunta_geral_nao_dispara_verificador(session):
+    brain = FakeBrain([texto("RGB é vermelho, verde e azul, as cores primárias da luz.")])
+    asyncio.run(Agent(brain).run("o que é RGB?", session))
+    assert len(brain.calls) == 1
+
+
+def test_pedido_de_acao_respondido_sem_alegar_acao_passa_apos_retries(session):
+    brain = FakeBrain([texto("Qual cor você prefere?")] * 3)
+    assert asyncio.run(Agent(brain).run("muda a cor da RAM", session)) == "Qual cor você prefere?"
+
+
+def test_json_em_bloco_markdown_e_detectado(session, fake_lighting):
+    brain = FakeBrain([
+        texto('```json\n{"name": "set_ram_color", "arguments": {"r": 0, "g": 255, "b": 0}}\n```'),
+        texto("A RAM está verde."),
+    ])
+    assert asyncio.run(Agent(brain).run("deixa a RAM verde", session)) == "A RAM está verde."
+    assert fake_lighting["color"] == (0, 255, 0)
+
+
+@pytest.mark.parametrize("msg,esperado", [
+    ("deixa a RAM vermelha", True), ("apaga as luzes", True), ("qual o status da ram?", True),
+    ("muda o efeito do rgb para rainbow", True), ("o que é RGB?", False), ("bom dia", False),
+    ("quanta RAM tem o computador?", False),
+])
+def test_heuristica_de_pedido_de_acao(msg, esperado):
+    assert looks_like_action_request(msg) is esperado
+
+
+def test_deteccao_de_alegacao():
+    assert claims_action("Pronto, a RAM está vermelha.") and claims_action("Luzes apagadas, feito!")
+    assert not claims_action("Qual cor você prefere?")
