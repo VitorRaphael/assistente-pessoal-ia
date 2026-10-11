@@ -9,6 +9,8 @@ Bem-vindo ao núcleo de documentação do JARVIS, um assistente inteligente e pr
 * [[Registo-Ferramentas]] - As ferramentas (*tools*) disponíveis para o agente.
 * [[Acesso-Remoto-Tailscale]] - Acesso global seguro via Tailscale (VPN de malha), clientes e firewall.
 * [[Sexta-Feira]] - Protocolo que junta PC, notebook, tablet e celular (áudio, teclado/mouse, janelas Android) com o notebook como mesa.
+* [[Jarvis-1.0-Estudo]] - Documento de estudo da versão 1.0: IA, redes neurais, segurança, Claude Code e o que foi construído.
+* [[Roadmap-Upgrade]] - Plano de evolução por fases.
 * [[contexto]] - Estado atual completo do projeto (fonte da verdade).
 * [[Diario-de-Sessoes]] - Registro cronológico do que foi conversado, decidido e feito.
 
@@ -21,6 +23,12 @@ graph LR
         API[FastAPI] --> Agente[Agent loop]
         Agente --> Ollama[Ollama qwen2.5:7b]
         Agente --> Tools[Tools]
+        API --> Auth[Token opcional]
+        Agente --> Rota[Roteador de intenções sem LLM]
+        Rota --> Tools
+        Tools --> Pol[Política: níveis read/action/sensitive]
+        Pol --> Audit[(Auditoria JSONL)]
+        Tools --> Info[Status do sistema e saúde]
         API --> Voz[STT Faster-Whisper / TTS Piper]
         Tools --> RGB[OpenRGB - RAM]
         Tools --> Sistema[Apps, URLs, MPRIS]
