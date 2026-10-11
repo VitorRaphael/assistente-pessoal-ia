@@ -150,6 +150,7 @@ class Agent:
         # para uma "mentira" (diz que fez sem chamar) nunca chegar ao cliente.
         verify = looks_like_action_request(message)
         tool_used, corrections = False, 0
+        trace: list[tuple] = []  # chamadas e resultados desta rodada, gravados no histórico junto da resposta
 
         for _ in range(MAX_ITERATIONS):
             # "\n\n" separa de um texto introdutório já emitido numa rodada anterior (raro).
@@ -195,18 +196,20 @@ class Agent:
                 answer = "".join(emitted).strip()
                 if not answer:
                     raise AgentError("O modelo devolveu uma resposta vazia")
-                history.add(session_id, ("user", message), ("assistant", answer))
+                history.add(session_id, ("user", message), *trace, ("assistant", answer))
                 assistant.schedule_summary(session_id)  # resumo em segundo plano, como no fluxo legado
                 return
 
             messages.append(reply)  # o Ollama exige a mensagem com tool_calls antes dos resultados
             tool_used = True
+            trace.append(("assistant", "", {"tool_calls": calls}))
             for call in calls:
                 fn = call.get("function", {})
                 name, args = fn.get("name", ""), fn.get("arguments")
                 result = await self._tools.execute(name, args)
                 log.info("tool %s(%s) -> %s", name, args, result)
                 messages.append({"role": "tool", "tool_name": name, "content": json.dumps(result, ensure_ascii=False)})
+                trace.append(("tool", messages[-1]["content"], {"tool_name": name}))
 
         raise AgentError(f"Limite de {MAX_ITERATIONS} rodadas de ferramentas atingido sem resposta final")
 

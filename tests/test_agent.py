@@ -329,3 +329,51 @@ def test_heuristica_de_pedido_de_acao(msg, esperado):
 def test_deteccao_de_alegacao():
     assert claims_action("Pronto, a RAM está vermelha.") and claims_action("Luzes apagadas, feito!")
     assert not claims_action("Qual cor você prefere?")
+
+
+# --- trace de ferramentas no histórico (evita o modelo imitar respostas só de texto) ---
+
+def test_trace_da_ferramenta_vai_ao_historico_mas_nao_a_api(session, fake_lighting):
+    brain = FakeBrain([tool_call("set_ram_color", r=255, g=0, b=0), texto("Pronto, a RAM está vermelha.")])
+    asyncio.run(Agent(brain).run("deixa a RAM vermelha", session))
+    assert [m["content"] for m in history.recent(session)] == ["deixa a RAM vermelha", "Pronto, a RAM está vermelha."]
+    _, ctx = history.context(session)
+    assert [m["role"] for m in ctx] == ["user", "assistant", "tool", "assistant"]
+    assert ctx[1]["tool_calls"][0]["function"]["name"] == "set_ram_color"
+    assert ctx[2]["tool_name"] == "set_ram_color" and json.loads(ctx[2]["content"])["ok"] is True
+
+
+def test_proximo_turno_recebe_o_trace_anterior(session, fake_lighting):
+    asyncio.run(Agent(FakeBrain([tool_call("turn_off_ram_lights"), texto("Luzes apagadas.")])).run("apaga as luzes", session))
+    brain = FakeBrain([tool_call("set_ram_color", r=0, g=0, b=255), texto("Azul.")])
+    asyncio.run(Agent(brain).run("deixa a RAM azul", session))
+    sent = brain.calls[0]
+    assert [m["role"] for m in sent[1 + len(FEW_SHOT) :]] == ["user", "assistant", "tool", "assistant", "user"]
+    assert sent[1 + len(FEW_SHOT) + 1]["tool_calls"][0]["function"]["name"] == "turn_off_ram_lights"
+
+
+def test_corte_do_historico_nao_deixa_trace_orfao(session, fake_lighting, monkeypatch):
+    from app.core.config import settings
+    from app.services.assistant import Assistant
+    asyncio.run(Agent(FakeBrain([tool_call("turn_off_ram_lights"), texto("Luzes apagadas.")])).run("apaga as luzes", session))
+    monkeypatch.setattr(settings, "history_max_messages", 3)  # corta no meio: sobram tool + assistant + (nada antes)
+    msgs = Assistant._payload("oi", session, stream=False)["messages"]
+    assert [m["role"] for m in msgs] == ["system", "assistant", "user"]
+
+
+def test_resumo_ignora_o_trace(session, fake_lighting):
+    asyncio.run(Agent(FakeBrain([tool_call("turn_off_ram_lights"), texto("Luzes apagadas.")])).run("apaga as luzes", session))
+    assert [role for _, role, _ in history.pending(session)] == ["user", "assistant"]
+
+
+def test_banco_antigo_sem_coluna_meta_e_migrado(tmp_path, monkeypatch):
+    import sqlite3
+    from app.core.config import settings
+    db = tmp_path / "old.db"
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, role TEXT NOT NULL, "
+                 "content TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
+    conn.execute("INSERT INTO messages (session_id, role, content) VALUES ('s', 'user', 'antigo')")
+    conn.commit(); conn.close()
+    monkeypatch.setattr(settings, "history_db_path", str(db))
+    assert history.recent("s") == [{"role": "user", "content": "antigo"}]

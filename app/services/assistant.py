@@ -60,11 +60,14 @@ class Assistant:
         used = sum(estimate_tokens(m["content"]) for m in (*head, user))
         kept: list[dict] = []
         for m in reversed(recent):
-            used += estimate_tokens(m["content"])
+            used += estimate_tokens(m["content"] + (json.dumps(m["tool_calls"]) if "tool_calls" in m else ""))
             if used > budget:
                 break
             kept.append(m)
         kept.reverse()
+        # O corte (orçamento/teto) não pode deixar um trace de ferramenta órfão no começo do histórico.
+        while kept and (kept[0]["role"] == "tool" or "tool_calls" in kept[0]):
+            kept.pop(0)
         if len(kept) < len(recent):
             log.info("sessão=%s: %d mensagens antigas fora do prompt (orçamento de %d tokens)", session_id, len(recent) - len(kept), budget)
         return {
