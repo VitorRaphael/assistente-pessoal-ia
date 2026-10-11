@@ -19,6 +19,8 @@ O **PC é o data center** (headless, roda a IA do JARVIS); o **notebook** tem te
 
 Um único script, `scripts/sexta-feira`, vai nos dois (PC: chamado direto pelo serviço; notebook: `~/.local/bin/sexta-feira`, SSH com comando forçado).
 
+> **Escopo atual (2026-10-11):** a Sexta Feira une só **PC e notebook** (ordem padrão `PC, notebook`). Tablet e celular ficaram de fora por decisão do usuário; o código do scrcpy segue disponível se forem pedidos na ordem, mas exige adb em rede (cabo uma vez por reinício do aparelho). O KDE Connect foi testado e não permite controlar o tablet com o mouse do notebook.
+
 ## Voz/texto
 
 - Ligar: "ativar sexta feira", "ligar sexta feira", "Jarvis, ative o protocolo sexta feira" (o STT às vezes escreve "setx feira"; o verificador aceita).

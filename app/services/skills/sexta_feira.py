@@ -38,7 +38,7 @@ ALIASES: dict[str, str] = {
     "celular": "phone", "telefone": "phone", "phone": "phone", "smartphone": "phone", "s24": "phone",
     "galaxy": "phone", "cel": "phone",
 }
-DEFAULT_ORDER = ["pc", "notebook", "tablet", "phone"]
+DEFAULT_ORDER = ["pc", "notebook"]  # tablet/celular ficaram fora (decisão do usuário, 2026-10-11); entram só se pedidos na ordem
 ANDROID = ("tablet", "phone")
 
 DESKFLOW_CORE = "deskflow-core"

@@ -24,6 +24,8 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "sexta_state_path", str(tmp_path / "state.json"))
     monkeypatch.setattr(settings, "sexta_run_dir", str(tmp_path / "run"))
     monkeypatch.setattr(sf, "INPUT_SETTLE", 0)
+    (tmp_path / "state.json").write_text(  # a ordem padrão real é só PC+notebook; os testes usam a mesa completa
+        json.dumps({"active": False, "order": ["pc", "notebook", "tablet", "phone"], "android": []}))
     monkeypatch.setattr(sf, "USER_STATE", tmp_path / "user")
     (tmp_path / "user").mkdir()
     monkeypatch.setattr(sf.shutil, "which", lambda exe: f"/usr/bin/{exe}")
@@ -133,6 +135,11 @@ def test_servidor_do_teclado_sobe_antes_do_cliente(env):
     ordem = [("ssh" if a[0] == "ssh" else "popen", a[-1]) for a in env.run if a[0] == "ssh" and "input server on" in a[-1]]
     assert ordem  # o servidor foi pedido ao notebook; o cliente (popen) só depois, na mesma rotina
     assert env.popen and env.popen[0][0][1] == "client"
+
+
+def test_ordem_padrao_e_so_pc_e_notebook(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "sexta_state_path", str(tmp_path / "nada.json"))
+    assert SextaFeiraService().status()["order"] == ["PC", "notebook"]
 
 
 def test_sem_pc_na_ordem_so_ha_janelas_android_no_notebook(env):
