@@ -3,6 +3,7 @@ import asyncio
 import pytest
 from fastapi.testclient import TestClient
 
+from app.core.config import settings
 from app.main import app
 from app.services.agent import agent
 from app.services.assistant import assistant
@@ -845,3 +846,32 @@ def test_cors_tailscale_so_com_ip_cgnat_e_dominio_configurado(monkeypatch):
     assert config.origin_allowed("https://tablet.tail1a2b.ts.net:443")
     for origin in ["https://jarvis-machine.outra.ts.net", "https://tail1a2b.ts.net.evil.com", "https://x.tail1a2bxts.net"]:
         assert not config.origin_allowed(origin), origin
+
+
+# --- token opcional da API ---------------------------------------------------------------------------
+
+def test_sem_token_configurado_a_api_continua_aberta(monkeypatch):
+    monkeypatch.setattr(settings, "api_token", "")
+    assert client.get("/lighting/state").status_code == 200
+
+
+def test_com_token_a_api_exige_e_o_painel_continua_publico(monkeypatch):
+    monkeypatch.setattr(settings, "api_token", "segredo")
+    assert client.get("/").status_code == 200 and client.get("/health").status_code == 200
+    assert client.get("/manifest.webmanifest").status_code == 200
+    r = client.get("/lighting/state")
+    assert r.status_code == 401 and r.headers["www-authenticate"] == "Bearer"
+    assert client.get("/lighting/state", headers={"X-Jarvis-Token": "errado"}).status_code == 401
+    assert client.get("/lighting/state", headers={"X-Jarvis-Token": "segredo"}).status_code == 200
+    assert client.get("/lighting/state", headers={"Authorization": "Bearer segredo"}).status_code == 200
+
+
+def test_websocket_com_token(monkeypatch):
+    from starlette.websockets import WebSocketDisconnect
+    monkeypatch.setattr(settings, "api_token", "segredo")
+    with pytest.raises(WebSocketDisconnect) as exc:
+        with client.websocket_connect("/ws"):
+            pass
+    assert exc.value.code == 4401
+    with client.websocket_connect("/ws?token=segredo") as ws:
+        assert ws.receive_json()["type"] == "ready"

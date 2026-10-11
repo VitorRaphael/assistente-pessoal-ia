@@ -149,15 +149,25 @@ function add(cls, content) {
   return el;
 }
 
+// Token da API (só se o servidor exigir): guardado neste navegador; pedido uma vez quando o servidor recusa com 4401.
+const tokenStore = { get() { try { return localStorage.getItem("jarvis-token") || ""; } catch (e) { return ""; } },
+                     set(v) { try { localStorage.setItem("jarvis-token", v); } catch (e) {} } };
+const authHeaders = () => (tokenStore.get() ? { "X-Jarvis-Token": tokenStore.get() } : {});
+
 function connect() {
   clearTimeout(reconnectTimer);
   setConn(false, retry ? `reconectando (${retry})…` : "conectando…");
   setState("offline");
   const proto = location.protocol === "https:" ? "wss" : "ws";
-  ws = new WebSocket(`${proto}://${location.host}/ws?session_id=${encodeURIComponent(session)}`);
+  const tk = tokenStore.get() ? `&token=${encodeURIComponent(tokenStore.get())}` : "";
+  ws = new WebSocket(`${proto}://${location.host}/ws?session_id=${encodeURIComponent(session)}${tk}`);
   ws.binaryType = "arraybuffer";
   ws.onmessage = (ev) => handle(JSON.parse(ev.data));
-  ws.onclose = () => {
+  ws.onclose = (ev) => {
+    if (ev.code === 4401 && !ready) {
+      const t = window.prompt("Este Jarvis exige um token de acesso. Cole o token:");
+      if (t) tokenStore.set(t.trim());
+    }
     const wasBusy = busy;
     ready = false; busy = false; ws = null;
     if (bot) { bot.classList.remove("live"); if (wasBusy) bot.textContent += "  [conexão interrompida]"; bot = null; }
@@ -242,7 +252,7 @@ mic.addEventListener("click", toggleMic);
 let player = null;
 async function speak(msg) {
   try {
-    const r = await fetch("/voice/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: msg }) });
+    const r = await fetch("/voice/speak", { method: "POST", headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify({ text: msg }) });
     if (!r.ok) throw new Error(r.status);
     if (player) player.pause();
     player = new Audio(URL.createObjectURL(await r.blob()));

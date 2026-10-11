@@ -2,12 +2,13 @@ import logging
 from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import router
 from app.core.config import full_origin_regex, settings
+from app.core.security import extract_token, token_required, token_valid
 
 logging.getLogger("app").setLevel(logging.INFO)  # uso de tokens e cortes de contexto
 if not logging.getLogger().handlers:
@@ -20,10 +21,24 @@ app.add_middleware(
     allow_origin_regex=full_origin_regex(),  # localhost, rede privada e tailnet configurada; nunca "*"
     allow_credentials=False,
     allow_methods=["GET", "POST", "DELETE"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "Authorization", "X-Jarvis-Token"],
     expose_headers=["X-Transcript", "X-Response"],  # /voice/chat devolve os textos nesses cabeçalhos
 )
 app.include_router(router)
+
+# Só o painel (HTML/PWA) e o /health são públicos; o resto da API exige o token quando JARVIS_API_TOKEN está definido.
+# (O WebSocket confere o token na própria rota: este middleware não vê conexões WebSocket.)
+PUBLIC_PATHS = {"/", "/ui", "/health", "/manifest.webmanifest", "/sw.js"}
+
+
+@app.middleware("http")
+async def require_token(request: Request, call_next):
+    path = request.url.path
+    if token_required() and request.method != "OPTIONS" and path not in PUBLIC_PATHS and not path.startswith("/pwa/"):
+        if not token_valid(extract_token(request.headers)):
+            return JSONResponse({"detail": "Token ausente ou inválido"}, status_code=401, headers={"WWW-Authenticate": "Bearer"})
+    return await call_next(request)
+
 
 STATIC = Path(__file__).parent / "static"
 INDEX_HTML = STATIC / "index.html"

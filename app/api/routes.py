@@ -5,6 +5,7 @@ from fastapi import APIRouter, File, HTTPException, Response, UploadFile, WebSoc
 from pydantic import BaseModel, Field
 
 from app.core.config import origin_allowed, settings
+from app.core.security import token_valid
 from app.services.agent import AgentError, AgentUnavailableError, agent
 from app.services.assistant import DEFAULT_SESSION
 from app.services.history import history
@@ -165,7 +166,7 @@ async def _ws_answer(ws: WebSocket, text: str, session_id: str) -> None:
 
 
 @router.websocket("/ws")
-async def websocket_endpoint(ws: WebSocket, session_id: str = DEFAULT_SESSION):
+async def websocket_endpoint(ws: WebSocket, session_id: str = DEFAULT_SESSION, token: str | None = None):
     """Quadro de texto = pergunta; quadro binário = áudio (WAV) a transcrever antes de perguntar.
 
     Resposta: `ready`; (só para áudio) `transcript` ou `error` com `code: "no_speech"`/`"stt"`;
@@ -173,6 +174,9 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = DEFAULT_SESSION):
     """
     if not origin_allowed(ws.headers.get("origin")):  # CORS não vale para WebSocket: sem isso, qualquer site abre o /ws
         await ws.close(code=1008)
+        return
+    if not token_valid(token or ws.headers.get("x-jarvis-token")):  # 4401 = não autenticado (o painel pede o token)
+        await ws.close(code=4401)
         return
     await ws.accept()
     await ws.send_json({"type": "ready", "message": f"{settings.app_name} online"})

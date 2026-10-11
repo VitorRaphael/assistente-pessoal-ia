@@ -377,3 +377,52 @@ def test_banco_antigo_sem_coluna_meta_e_migrado(tmp_path, monkeypatch):
     conn.commit(); conn.close()
     monkeypatch.setattr(settings, "history_db_path", str(db))
     assert history.recent("s") == [{"role": "user", "content": "antigo"}]
+
+
+# --- caminho rápido (roteador): pedidos básicos sem LLM -------------------------------------------------
+
+def test_roteador_resolve_sem_chamar_o_llm(session, fake_lighting):
+    from app.services.router import router
+    brain = FakeBrain([])  # se o LLM fosse chamado, pop() de lista vazia estouraria
+    answer = asyncio.run(Agent(brain, router=router).run("deixa a ram azul claro", session))
+    assert answer == "RAM em azul claro." and fake_lighting["color"] == (60, 160, 255)
+    assert brain.calls == []
+    assert [m["content"] for m in history.recent(session)] == ["deixa a ram azul claro", "RAM em azul claro."]
+
+
+def test_roteador_nao_diz_pronto_quando_a_ferramenta_falha(session, monkeypatch):
+    from app.services.router import router
+
+    class Quebrada:
+        async def off(self):
+            raise LightingError("OpenRGB fora do ar")
+
+    monkeypatch.setattr(tools_mod, "lighting", Quebrada())
+    answer = asyncio.run(Agent(FakeBrain([]), router=router).run("apaga as luzes", session))
+    assert answer == "Não consegui: OpenRGB fora do ar"
+
+
+def test_sem_casar_o_roteador_passa_para_o_llm(session):
+    from app.services.router import router
+    brain = FakeBrain([{"role": "assistant", "content": "RGB significa Red, Green, Blue."}])
+    assert asyncio.run(Agent(brain, router=router).run("o que significa RGB?", session)).startswith("RGB")
+    assert len(brain.calls) == 1
+
+
+def test_confirmacao_pelo_roteador(session):
+    from app.core.security import Tier
+    from app.services.router import router
+    from app.services.tools import Tool, ToolRegistry
+    feito = []
+
+    async def apagar():
+        feito.append(1)
+        return {"ok": True}
+
+    registry = ToolRegistry()
+    registry.register(Tool("apagar", "x", {"type": "object", "properties": {}}, apagar, Tier.SENSITIVE))
+    agent = Agent(FakeBrain([]), tools=registry, router=router)
+    assert asyncio.run(registry.execute("apagar", {}, session))["needs_confirmation"]
+    assert feito == []
+    assert "Confirmado" in asyncio.run(agent.run("confirmo", session)) and feito == [1]
+    assert "Não há nada" in asyncio.run(agent.run("confirmo", session))
