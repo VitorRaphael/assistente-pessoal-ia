@@ -298,6 +298,22 @@ for o in json.load(sys.stdin):
         print("%s | %s | %s" % (c, p.get("node.name"), o["info"].get("state")))' | head -25
 }
 
+keep_tokens() {  # $1 = ini novo: copia para ele os "...Token=" do ini anterior (guardado em $1.old) — lembra permissões do portal
+  [[ -s "$1.old" ]] || return 0
+  python3 - "$1.old" "$1" <<'PY'
+import configparser, sys
+old, new = configparser.RawConfigParser(), configparser.RawConfigParser()
+old.optionxform = new.optionxform = str
+old.read(sys.argv[1]); new.read(sys.argv[2])
+for sec in old.sections():
+    for k, v in old.items(sec):
+        if k.lower().endswith("token"):
+            if not new.has_section(sec): new.add_section(sec)
+            new.set(sec, k, v)
+with open(sys.argv[2], "w") as f: new.write(f, space_around_delimiters=False)
+PY
+}
+
 input_server_on() {
   need_args 2 3; local IP="${REST[0]}" PORT="${REST[1]}" SIDE="${REST[2]:-}"
   valid_tailnet_ip "$IP" || die "IP fora da tailnet: $IP"
@@ -313,8 +329,10 @@ input_server_on() {
   # TLS desligado: o tráfego já vai dentro do WireGuard do Tailscale (precisa bater com o cliente do PC)
   # Deskflow >= 1.27 (Flatpak) lê as telas dos grupos "computer_*" do próprio ini e ignora a seção "screens" do
   # layout (sem isso: 'unknown computer name'); a 1.26 (apt) ainda exige a seção. Mandamos as duas formas.
+  cp -f "$DK_DIR/sexta-feira-server.ini" "$DK_DIR/sexta-feira-server.ini.old" 2>/dev/null || true
   printf '[core]\nscreenName=notebook\nport=%s\ninterface=%s\n[server]\nexternalConfig=true\nexternalConfigFile=%s\n[security]\ntlsEnabled=false\n[computer_notebook]\nname=notebook\n[computer_pc]\nname=pc\n' \
     "$PORT" "$IP" "$DK_DIR/sexta-feira-layout.conf" >"$DK_DIR/sexta-feira-server.ini"
+  keep_tokens "$DK_DIR/sexta-feira-server.ini"
   stop_proc input-server "sexta-feira-server.ini"  # a ordem pode ter mudado: reinicia com o layout novo
   start_proc input-server "sexta-feira-server.ini" "${DESKFLOW[@]}" server -s "$DK_DIR/sexta-feira-server.ini" --new-instance
   echo "teclado/mouse: servidor no notebook em $IP:$PORT (PC à $SIDE)"
@@ -328,8 +346,10 @@ input_client_on() {
   deskflow_cmd
   mkdir -p "$DK_DIR"
   # TLS desligado: o tráfego já vai dentro do WireGuard do Tailscale (precisa bater com o servidor)
+  cp -f "$DK_DIR/sexta-feira-client.ini" "$DK_DIR/sexta-feira-client.ini.old" 2>/dev/null || true
   printf '[core]\nscreenName=%s\n[client]\nremoteHost=%s:%s\n[security]\ntlsEnabled=false\n' \
     "$NAME" "$IP" "$PORT" >"$DK_DIR/sexta-feira-client.ini"
+  keep_tokens "$DK_DIR/sexta-feira-client.ini"
   stop_proc input-client "sexta-feira-client.ini"  # a config pode ter mudado
   start_proc input-client "sexta-feira-client.ini" "${DESKFLOW[@]}" client -s "$DK_DIR/sexta-feira-client.ini" --new-instance
   echo "teclado/mouse: cliente '$NAME' conectando a $IP:$PORT"

@@ -83,12 +83,22 @@ def pc_side(order: list[str]) -> str | None:
     return "left" if order.index("pc") < order.index("notebook") else "right"
 
 
-def deskflow_client_settings(host: str, port: int) -> str:
+def read_restore_token(ini: Path) -> str | None:
+    """Token do portal (`xdpRestoreToken`) que o Deskflow grava no próprio .ini: é ele que faz o GNOME lembrar a permissão."""
+    try:
+        match = re.search(r"^xdpRestoreToken=([\w-]+)$", ini.read_text(), re.MULTILINE)
+    except OSError:
+        return None
+    return match.group(1) if match else None
+
+
+def deskflow_client_settings(host: str, port: int, token: str | None = None) -> str:
     """Settings (QSettings .ini) do `deskflow-core client -s` do PC: conecta no servidor do notebook pela tailnet.
 
     TLS desligado: o tráfego já vai dentro do WireGuard do Tailscale e o aceite de fingerprint seria interativo.
     """
-    return f"[core]\nscreenName=pc\n[client]\nremoteHost={host}:{port}\n[security]\ntlsEnabled=false\n"
+    keep = f"xdpRestoreToken={token}\n" if token else ""
+    return f"[core]\nscreenName=pc\n[client]\nremoteHost={host}:{port}\n{keep}[security]\ntlsEnabled=false\n"
 
 
 def _check_tailnet_ip(value: str) -> str:
@@ -301,7 +311,8 @@ class SextaFeiraService:
         run_dir = Path(settings.sexta_run_dir)
         run_dir.mkdir(parents=True, exist_ok=True)
         ini = run_dir / "deskflow-client.ini"
-        ini.write_text(deskflow_client_settings(nb_ip, port))
+        # Reescrever o .ini sem o token faria o portal pedir permissão na tela do PC a cada ativação.
+        ini.write_text(deskflow_client_settings(nb_ip, port, read_restore_token(ini)))
         await asyncio.to_thread(self.input_cli.stop)  # a ordem pode ter mudado: reinicia com a config nova
         await self._notebook("input", "server", "on", nb_ip, str(port), side)  # o servidor sobe primeiro
         await asyncio.to_thread(self.input_cli.start, [DESKFLOW_CORE, "client", "-s", str(ini.resolve()), "--new-instance"])

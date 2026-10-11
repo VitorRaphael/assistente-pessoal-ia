@@ -9,7 +9,7 @@ from app.services.agent import claims_action, looks_like_action_request
 from app.services.skills import sexta_feira as sf
 from app.services.skills.base import SkillError
 from app.services.skills.sexta_feira import (
-    SextaFeiraService, _check_tailnet_ip, deskflow_client_settings, normalize_device, pc_side, validate_order,
+    SextaFeiraService, _check_tailnet_ip, deskflow_client_settings, normalize_device, read_restore_token, pc_side, validate_order,
 )
 from app.services.tools import build_default_registry
 
@@ -255,3 +255,13 @@ def test_estado_velho_depois_de_reboot_nao_conta_como_ativa(env):
     assert svc.status()["active"] is False
     with pytest.raises(SkillError, match="não está ativa"):
         run(svc.configure(["pc", "notebook"]))
+
+
+def test_cliente_deskflow_preserva_token_do_portal(tmp_path):
+    ini = tmp_path / "deskflow-client.ini"
+    assert read_restore_token(ini) is None
+    ini.write_text("[client]\nxdpRestoreToken=abc-123\n")
+    token = read_restore_token(ini)
+    assert token == "abc-123"
+    assert "xdpRestoreToken=abc-123" in deskflow_client_settings("100.1.2.3", 24800, token)
+    assert "xdpRestoreToken" not in deskflow_client_settings("100.1.2.3", 24800)
