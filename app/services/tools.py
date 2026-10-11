@@ -11,6 +11,7 @@ from app.services.skills.base import SkillError
 from app.services.skills.media import ACTIONS, media, spotify_search_url
 from app.services.skills.sexta_feira import sexta_feira
 from app.services.skills.sites import sites
+from app.services.skills.sleep import sleep
 from app.services.skills.sysinfo import sysinfo
 from app.services.skills.system import APPS, system
 
@@ -175,6 +176,18 @@ async def _sexta_feira_status() -> dict:
 async def _turn_off_screens() -> dict:
     result = await sexta_feira.screens_off()
     return {"ok": any(r["ok"] for r in result["components"].values()), **result}
+
+
+async def _sleep_on() -> dict:
+    return {"ok": True, **await sleep.start()}
+
+
+async def _sleep_off() -> dict:
+    return {"ok": True, **await sleep.stop()}
+
+
+async def _sleep_status() -> dict:
+    return {"ok": True, **sleep.status()}
 
 
 async def _open_site_tool(site, destino="pc") -> dict:
@@ -378,6 +391,29 @@ def build_default_registry() -> ToolRegistry:
         description="Lista as últimas ações que o Jarvis executou (ferramenta, resultado, hora). Use para 'o que você fez', 'histórico de ações'.",
         parameters={"type": "object", "properties": {"quantidade": {"type": "integer", "description": "padrão 15, máximo 100"}}},
         handler=_recent_audit_tool,
+        tier=Tier.READ,
+    ))
+    registry.register(Tool(
+        name="modo_dormir_on",
+        description=(
+            "Ativa o modo sono: apaga as telas do PC e do notebook e a luz da RAM. Das 20:00 às 05:00 as telas voltam a apagar "
+            "sozinhas se o usuário esbarrar no mouse/teclado (mesmo com a Sexta Feira ativa); o modo só termina às 05:00 ou com "
+            "modo_dormir_off. Use para 'dormir', 'soneca', 'iniciar modo sono', 'vou dormir'."
+        ),
+        parameters={"type": "object", "properties": {}},
+        handler=_sleep_on,
+    ))
+    registry.register(Tool(
+        name="modo_dormir_off",
+        description="Encerra o modo sono (devolve as luzes da RAM e o comportamento normal das telas). Use para 'acordar', 'sair do modo sono'.",
+        parameters={"type": "object", "properties": {}},
+        handler=_sleep_off,
+    ))
+    registry.register(Tool(
+        name="modo_dormir_status",
+        description="Diz se o modo sono está ativo, até que horas e se o modo noite das telas está valendo.",
+        parameters={"type": "object", "properties": {}},
+        handler=_sleep_status,
         tier=Tier.READ,
     ))
     registry.register(Tool(

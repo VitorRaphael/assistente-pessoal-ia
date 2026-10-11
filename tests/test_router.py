@@ -116,3 +116,18 @@ def test_email_com_hifen_e_numero_so_em_digito():
 def test_cancelar_so_com_a_palavra_exata():
     assert router.is_cancel("não") and router.is_cancel("cancela")
     assert not router.is_cancel("não sei") and not router.is_cancel("não quero isso")
+
+
+@pytest.mark.parametrize("message,tool", [
+    ("dormir", "modo_dormir_on"), ("Soneca", "modo_dormir_on"), ("iniciar soneca", "modo_dormir_on"),
+    ("iniciar modo sono", "modo_dormir_on"), ("iniciar hora de dormir", "modo_dormir_on"), ("vou dormir", "modo_dormir_on"),
+    ("acordar", "modo_dormir_off"), ("sair do modo sono", "modo_dormir_off"), ("encerrar soneca", "modo_dormir_off"),
+    ("o modo sono está ativo?", "modo_dormir_status"),
+])
+def test_comandos_do_modo_sono(message, tool):
+    assert tool_of(message) == (tool, {})
+
+
+@pytest.mark.parametrize("message", ["não vou dormir", "preciso dormir mais cedo amanhã", "estou com sono"])
+def test_conversa_sobre_sono_nao_ativa_o_modo(message):
+    assert router.match(message) is None

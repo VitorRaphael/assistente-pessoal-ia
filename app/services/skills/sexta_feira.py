@@ -290,11 +290,16 @@ class SextaFeiraService:
 
     async def _screens_on(self) -> str:
         """Telas do PC e do notebook ficam ligadas (sem apagar/bloquear/suspender) até a Sexta Feira sair ou um 'desligar telas'."""
-        await self._notebook("screen", "awake", "on")
-        await self._local("screen", "awake", "on")
-        return "telas do PC e do notebook sempre ligadas"
+        from app.services.skills.sleep import sleep  # import tardio: o modo sono também usa a Sexta Feira
+        mode = ("night", "tela apaga sozinha (modo sono ativo)") if sleep.suspends_keepawake() else ("awake", "telas do PC e do notebook sempre ligadas")
+        await self._notebook("screen", mode[0], "on")
+        await self._local("screen", mode[0], "on")
+        return mode[1]
 
     async def _screens_restore(self) -> str:
+        from app.services.skills.sleep import sleep
+        if sleep.suspends_keepawake():  # dormindo: não volta ao tempo normal, mantém a tela apagando em 30 s
+            return "modo sono ativo: as telas seguem apagando sozinhas"
         notes = []
         for run in (self._local, self._notebook):
             try:

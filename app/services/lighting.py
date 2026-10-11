@@ -51,6 +51,9 @@ class LightingService:
         self._mock_until = 0.0  # enquanto time.monotonic() < isto, não tenta conectar (modo mock)
         # Aparência escolhida pelo usuário (cor/modo/desligado): vira o "repouso" no lugar do azul padrão.
         self._custom: tuple | None = None
+        # Modo sono: a RAM fica apagada em QUALQUER estado (conversar com o Jarvis não pode acender a luz de madrugada).
+        self._sleeping = False
+        self._custom_before_sleep: tuple | None = None
 
     def _connect(self) -> OpenRGBClient:
         if self._client is None:
@@ -146,7 +149,7 @@ class LightingService:
         if time.monotonic() < self._mock_until:
             return False
         color, mode = STATE_STYLES[state]
-        custom = self._custom if state is State.IDLE else None
+        custom = ("off",) if self._sleeping else (self._custom if state is State.IDLE else None)
         try:
             with self._lock:
                 devices = self._ram_devices()
@@ -176,6 +179,17 @@ class LightingService:
             if "direct" in names:
                 device.set_mode(names["direct"])
             device.set_color(RGBColor(*custom[1]))
+
+    def _set_sleeping(self, on: bool) -> None:
+        if on and not self._sleeping:
+            self._custom_before_sleep, self._sleeping = self._custom, True
+        elif not on and self._sleeping:
+            self._sleeping, self._custom = False, self._custom_before_sleep  # volta à cor/modo que o usuário tinha
+
+    async def sleep_mode(self, on: bool) -> bool:
+        """Liga/desliga o modo sono da iluminação e aplica já. True se o hardware respondeu."""
+        self._set_sleeping(on)
+        return await self.set_state(State.IDLE)
 
     def clear_custom(self) -> None:
         """Descarta a aparência escolhida pelo usuário; o repouso volta a ser o azul padrão."""

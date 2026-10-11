@@ -21,6 +21,7 @@
 #   input client off
 #   input status                           servidor e cliente (rodando ou não) e o fim do log existente
 #   screen awake on|off|status             mantém a tela ligada (sem apagar/bloquear/suspender) e restaura depois (GNOME)
+#   screen night on|off                    modo sono: a tela apaga sozinha em 30 s (sem suspender o sistema); off = normal
 #   screen off                             apaga o monitor agora
 #   open site <nome>                       abre um site da lista fixa (youtube, gmail-1, gmail-2, whatsapp, ...) no navegador
 #   system status                          estado da máquina (carga, memória, disco, temperatura, bateria) em chave=valor
@@ -90,7 +91,7 @@ fi
 AREA="${ARGS[0]:-}"; ACTION="${ARGS[1]:-}"; SUB=""
 # Só estas combinações têm sub-ação (3ª palavra); nas demais, os argumentos começam na 3ª posição.
 case "$AREA $ACTION" in
-  "audio send"|"audio recv"|"input server"|"input client"|"screen awake") SUB="${ARGS[2]:-}"; REST=("${ARGS[@]:3}") ;;
+  "audio send"|"audio recv"|"input server"|"input client"|"screen awake"|"screen night") SUB="${ARGS[2]:-}"; REST=("${ARGS[@]:3}") ;;
   *) REST=("${ARGS[@]:2}") ;;
 esac
 KEY="$AREA $ACTION${SUB:+ $SUB}"
@@ -129,9 +130,7 @@ SCREEN_KEYS=(
   "org.gnome.settings-daemon.plugins.power sleep-inactive-battery-type"
 )
 
-screen_awake_on() {
-  need_args 0 0
-  command -v gsettings >/dev/null || die "gsettings ausente (só GNOME)"
+save_screen_previous() {  # guarda os valores originais UMA vez (awake e night compartilham o mesmo "voltar ao normal")
   if [[ ! -s "$STATE/screen-previous" ]]; then
     local key
     local value tmp="$STATE/screen-previous.tmp"
@@ -142,6 +141,12 @@ screen_awake_on() {
     done
     mv "$tmp" "$STATE/screen-previous"
   fi
+}
+
+screen_awake_on() {
+  need_args 0 0
+  command -v gsettings >/dev/null || die "gsettings ausente (só GNOME)"
+  save_screen_previous
   gsettings set org.gnome.desktop.session idle-delay 0
   gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type "'nothing'"
   gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-battery-type "'nothing'"
@@ -160,6 +165,19 @@ screen_awake_off() {
   (( failed )) && die "não consegui restaurar a tela; tente de novo"
   rm -f "$STATE/screen-previous"
   echo "tela: voltou ao tempo normal de apagar/suspender"
+}
+
+# Modo noite: a tela volta a apagar sozinha logo (30 s) se alguém esbarrar no mouse/teclado. Nunca suspende o sistema:
+# o PC é o servidor do Jarvis. "night off" = voltar ao normal original (o Jarvis reaplica "awake on" se a Sexta Feira
+# estiver ativa).
+screen_night_on() {
+  need_args 0 0
+  command -v gsettings >/dev/null || die "gsettings ausente (só GNOME)"
+  save_screen_previous
+  gsettings set org.gnome.desktop.session idle-delay 30
+  gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type "'nothing'"
+  gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-battery-type "'nothing'"
+  echo "tela: modo noite (apaga sozinha em 30 s)"
 }
 
 screen_awake_status() {
@@ -538,6 +556,8 @@ case "$KEY" in
   "screen awake on") screen_awake_on ;;
   "screen awake off") screen_awake_off ;;
   "screen awake status") screen_awake_status ;;
+  "screen night on") screen_night_on ;;
+  "screen night off") screen_awake_off ;;
   "screen off") screen_off ;;
   "audio status") audio_status ;;
   "audio test") audio_test ;;

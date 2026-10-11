@@ -45,6 +45,10 @@ _COMPOUND = r"\b(toc\w*|pesquis\w*|procur\w*|busc\w*|manda\w*|escrev\w*|envi\w*|
 _QUESTION = r"^(o que (e|significa)|por que|porque|como funciona|quem (e|foi)|explic\w*|me fal\w*)\b"
 _SCREEN = r"\b(tela|telas|monitor|monitores)\b"
 _NOT_THE_PC = r"\b(sala|quarto|cozinha|banheiro|casa|garagem|lampada)\b"  # "apaga a luz da sala": não é a RAM
+_SLEEP_TERMS = r"\b(soneca|dormir|modo sono|modo dormir|hora de dormir)\b"
+_SLEEP_START = r"\b(inici(a|ar|e)|ativ(a|ar|e)|comec(a|ar|e)|entr(a|ar|e)|lig(a|ar|ue)|modo)\b"
+_SLEEP_STOP = r"\b(sai(r)?|encerr(a|ar|e)|par(a|ar|e)|desativ(a|ar|e)|termin(a|ar|e)|deslig(a|ar|ue))\b"
+_WAKE = r"^(acord(a|ar|e))( jarvis)?$"
 _COMMANDS = (r"\b(o que (voce )?(sabe|consegue|pode) fazer|quais (sao )?(os )?(seus )?comandos|list\w* (os |seus )?comandos|"
              r"ajuda|help|que comandos)\b")
 _CONFIRM = r"^(sim )?(confirm\w*|pode (confirmar|executar|fazer)|autorizo|autorizado|pode sim)\b"
@@ -100,9 +104,9 @@ class IntentRouter:
             return None
         if "?" in message or re.search(_NEGATION, n):
             # Pergunta ou negação ("a sexta feira ativou?", "não desliga") NUNCA executa ação: só consultas.
-            steps = (self._commands, self._system, self._sexta_question)
+            steps = (self._commands, self._system, self._sexta_question, self._sleep_question)
         else:
-            steps = (self._commands, self._screens, self._sexta, self._system, self._site, self._lights, self._media)
+            steps = (self._commands, self._sleep, self._screens, self._sexta, self._system, self._site, self._lights, self._media)
         for step in steps:
             route = step(n)
             if route:
@@ -128,6 +132,21 @@ class IntentRouter:
         if re.search(_SEXTA_ON, n):
             return Route("sexta_feira_on")
         return None
+
+    def _sleep(self, n: str) -> Route | None:
+        """"dormir", "soneca", "iniciar modo sono", "vou dormir" ligam; "acordar", "sair do modo sono" desligam."""
+        if re.search(_WAKE, n):
+            return Route("modo_dormir_off")
+        if not re.search(_SLEEP_TERMS, n):
+            return None
+        if re.search(_SLEEP_STOP, n):
+            return Route("modo_dormir_off")
+        if re.search(_SLEEP_START, n) or len(_words(n)) <= 3 or re.search(r"^(vou|quero|bora) ", n):
+            return Route("modo_dormir_on")
+        return None
+
+    def _sleep_question(self, n: str) -> Route | None:
+        return Route("modo_dormir_status") if re.search(_SLEEP_TERMS, n) and not re.search(_NEGATION, n) else None
 
     def _sexta_question(self, n: str) -> Route | None:
         """"A sexta feira está ativa?" é consulta de estado, nunca ativação."""
@@ -249,6 +268,15 @@ def render(route: Route, result: dict) -> str:
         return "Sexta Feira desativada."
     if tool == "sexta_feira_status":
         return ("Sexta Feira ativa: " + " → ".join(result.get("order", []))) if result.get("active") else "A Sexta Feira está desativada."
+    if tool == "modo_dormir_on":
+        until = (result.get("until") or "")[11:16]
+        night = "; se esbarrar no mouse, a tela apaga sozinha em 30 s" if result.get("night_mode") else ""
+        return f"Boa noite. Modo sono ativo até {until or 'amanhã'}: telas e luzes apagadas{night}."
+    if tool == "modo_dormir_off":
+        return "Modo sono encerrado." if result.get("was_active") else "O modo sono não estava ativo."
+    if tool == "modo_dormir_status":
+        return (f"Modo sono ativo até {result['until'][11:16]}." if result.get("active")
+                else f"Modo sono desligado (janela noturna {result.get('window')}).")
     if tool == "desligar_telas":
         bad = _failed_components(result)
         return "Telas apagadas." if not bad else f"Não consegui apagar: {', '.join(bad)}."

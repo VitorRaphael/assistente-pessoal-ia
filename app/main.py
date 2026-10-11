@@ -1,4 +1,6 @@
+import asyncio
 import logging
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import uvicorn
@@ -14,7 +16,19 @@ logging.getLogger("app").setLevel(logging.INFO)  # uso de tokens e cortes de con
 if not logging.getLogger().handlers:
     logging.basicConfig(format="%(levelname)s:%(name)s:%(message)s")
 
-app = FastAPI(title=settings.app_name, version=settings.version, debug=settings.debug)
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    """Tarefas de fundo do Jarvis: o modo sono confere o relógio a cada 30 s (entra/sai do modo noite, encerra às 05:00)."""
+    from app.services.skills.sleep import sleep
+    task = asyncio.create_task(sleep.run_forever())
+    try:
+        yield
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+app = FastAPI(title=settings.app_name, version=settings.version, debug=settings.debug, lifespan=lifespan)
 app.include_router(router)
 
 # Só o painel (HTML/PWA) e o /health são públicos; o resto da API exige o token quando JARVIS_API_TOKEN está definido.
