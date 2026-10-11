@@ -37,6 +37,7 @@ class OllamaBrain:
             "model": self._model or settings.ollama_model,
             "stream": True,
             "options": {"num_ctx": settings.ollama_num_ctx},
+            "keep_alive": settings.ollama_keep_alive,
             "messages": messages,
         }
         if tools:

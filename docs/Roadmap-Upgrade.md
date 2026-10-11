@@ -1,0 +1,70 @@
+# Roadmap de evolução do Jarvis
+
+Projeto contínuo de melhoria. Atualizar a cada etapa concluída (regra 5 do `CLAUDE.md`). Relacionado: [[JARVIS-Index]], [[Cérebro-Ollama]], [[Arquitetura-Agent-Loop]], [[Sexta-Feira]], [[Registo-Ferramentas]].
+
+## Visão (2026-10-11)
+- **PC = cérebro e back-end** (modelo, ferramentas, código, dados). **Notebook = mesa** (teclado, mouse, fone). **Tablet = rosto do Jarvis**: app fixo no setup, com voz, áudio e interface viva.
+- Jarvis **autoconsciente**: sabe o estado do PC, do notebook (bateria, memória, disco, temperatura, serviços) e dele mesmo (saúde de cada ferramenta, latência, erros).
+- Jarvis com **mais permissões, mas com camadas de segurança**: acessa arquivos e comandos no notebook por ações fixas, auditadas e com confirmação nas sensíveis.
+
+## Diagnóstico medido (2026-10-11, PC)
+| Fato | Medida | Consequência |
+|---|---|---|
+| Sem GPU dedicada (Vega integrada) | `qwen2.5:7b` a ~9,7 tok/s só na CPU | Modelos maiores que ~8B ficam inviáveis; ganho vem de arquitetura |
+| Modelo descarregado após 5 min parado | 1ª chamada: 13 s (7 s só de carga); seguintes: ~4 s | **Corrigido**: `ollama_keep_alive = 24h` |
+| LLM decide o RGB de cada cor | "azul claro" virou (0,255,255) = ciano | Cores devem vir de uma **tabela determinística**, não do modelo |
+| Comandos simples passam pelo LLM | ~4 s mesmo no caso bom | **Roteador de intenções** sem LLM para o básico |
+| Tool-calling instável (7/15 no teste antigo) | falhas e escolha errada de ferramenta | Avaliação automática (suíte de testes de fala→ferramenta) |
+
+## Princípios
+1. O básico (cor da RAM, ligar/desligar Sexta Feira, status) deve ser **instantâneo e exato**: código determinístico primeiro, LLM só para o que for ambíguo ou conversa.
+2. **Ollama é só o motor**; o que muda a qualidade é o *modelo* e a *arquitetura* em volta dele.
+3. Qualidade de segurança vem de **camadas bem desenhadas e testadas**, não de volume de código.
+4. Não usar código vazado/proprietário (ex.: fontes internas de outras empresas). Os padrões que importam (laço de agente, ferramentas, permissões, memória) são públicos e há projetos abertos equivalentes.
+
+## Fases
+
+### Fase 1 — Rápido e exato no básico (maior ganho, menor custo)
+- [x] Manter o modelo carregado (`keep_alive`).
+- [ ] **Roteador de intenções** (regex/normalização em português) que resolve sem LLM: cor da RAM, modos RGB, desligar RGB, ativar/desativar/status da Sexta Feira, desligar telas, listar comandos. Se não casar com segurança, cai no LLM.
+- [ ] **Tabela de cores** (nome PT-BR → RGB, com "claro/escuro", combinações) usada pelo roteador e como correção/validação do que o LLM mandar.
+- [ ] Ativar/desativar a Sexta Feira mais rápido: hoje os passos já rodam em paralelo; medir o tempo de cada componente (notebook via SSH, áudio, Deskflow) e cortar esperas fixas (`INPUT_SETTLE`).
+- [ ] Suíte de avaliação: ~50 frases reais (com gírias e erros) → ferramenta/argumentos esperados, rodada a cada mudança de modelo ou prompt.
+
+### Fase 2 — Autoconsciência
+- [ ] Skill `sistema`: CPU, RAM, disco, temperatura, uptime, serviços do Jarvis (`psutil` + `sensors`) no PC; no notebook, a mesma coisa por ação fixa do script (somente leitura), incluindo **bateria**.
+- [ ] Verificação de saúde periódica (barata, em segundo plano): Ollama vivo, Tailscale, notebook alcançável, espaço em disco; registro em `data/` e aviso proativo só quando algo piorar.
+- [ ] "Como você está?" responde com dados reais, não com texto inventado.
+
+### Fase 3 — Permissões e segurança (precede dar mais poder)
+- [ ] **Autenticação** na API (hoje a proteção é só estar na tailnet).
+- [ ] **Níveis de permissão por ferramenta**: `leitura` (livre), `ação` (registrada), `sensível` (exige confirmação do usuário, p.ex. digital/WebAuthn no celular).
+- [ ] **Log de auditoria** imutável (quem pediu, qual ferramenta, argumentos, resultado).
+- [ ] Limites: raízes de pastas permitidas, tamanho máximo de leitura, lista de comandos fixos; nada de shell livre vindo do LLM.
+- [ ] Defesa contra *prompt injection* (conteúdo de arquivo/web nunca vira instrução).
+
+### Fase 4 — Alcance no notebook e nos arquivos
+- [ ] Ações novas no script restrito do notebook: listar/ler arquivos em raízes permitidas, status do sistema, abrir app, ler área de transferência (se um dia necessário).
+- [ ] Busca de arquivos nos dois computadores (índice local, só nomes e trechos).
+- [ ] Escrita/remoção só com confirmação (Fase 3).
+
+### Fase 5 — Tablet como rosto do Jarvis
+- [ ] Modo quiosque: PWA em tela cheia no tablet, sempre ligada (a Fase "telas sempre ligadas" já ajuda), falando com o PC pela tailnet; **sem cabo é viável** (Wi-Fi/Tailscale); cabo USB só se a latência incomodar.
+- [ ] Voz: microfone do tablet → STT (Faster-Whisper no PC) → resposta → TTS (Piper no PC) tocando no tablet; palavra de ativação ("Jarvis") e *barge-in*.
+- [ ] Interface viva: animação reagindo ao áudio (orbe/forma de onda), estados (ouvindo/pensando/falando), cartões com o estado do PC/notebook/RGB, notificações.
+- [ ] Referências de código aberto para voz em tempo real: Pipecat, LiveKit Agents, OVOS; Open Wake Word / Porcupine para a palavra de ativação.
+
+### Fase 6 — Modelos e memória
+- [ ] Testar modelos locais com bom tool-calling dentro do limite de CPU/16 GB: família Qwen3 (4B/8B), Llama 3.x 8B, Mistral/Hermes 7–8B, Phi; comparar na suíte da Fase 1 (precisão × latência).
+- [ ] Dois modelos: um **pequeno e rápido** para roteamento/ferramentas, um **maior** só para conversa/raciocínio longo.
+- [ ] Memória de longo prazo (fatos sobre o usuário, preferências, rotinas) com resumo periódico; referências abertas: Letta (MemGPT), Mem0.
+- [ ] Opcional e só com consentimento explícito: modelo na nuvem para tarefas difíceis (quebra o "100% local"; decisão do usuário).
+- [ ] Hardware (se um dia valer): GPU dedicada de 12–16 GB de VRAM muda a ordem de grandeza (modelos de 14–32B a dezenas de tok/s).
+
+## Ordem sugerida
+Fase 1 → Fase 3 (autenticação e níveis) → Fase 2 → Fase 4 → Fase 5 → Fase 6 (modelos podem ser avaliados já na Fase 1 com a suíte).
+
+## Perguntas em aberto
+- Aceita, no futuro, um modelo de nuvem opcional para raciocínio pesado, ou o Jarvis fica 100% local?
+- Qual o tablet exato e o sistema dele (Android/DeX) para o app fixo? (já sabemos: Galaxy Tab S10 FE)
+- Quais pastas do notebook o Jarvis pode ler no começo?

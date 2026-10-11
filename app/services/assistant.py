@@ -74,6 +74,7 @@ class Assistant:
             "model": settings.ollama_model,
             "stream": stream,
             "options": {"num_ctx": settings.ollama_num_ctx},
+            "keep_alive": settings.ollama_keep_alive,
             "messages": [*head, *kept, user],
         }
 
@@ -115,6 +116,7 @@ class Assistant:
                 "model": settings.ollama_model,
                 "stream": False,
                 "options": {"num_ctx": settings.ollama_num_ctx},
+                "keep_alive": settings.ollama_keep_alive,
                 "messages": [{"role": "system", "content": SUMMARY_PROMPT}, {"role": "user", "content": prompt}],
             }
             try:

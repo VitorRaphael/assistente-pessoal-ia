@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     ollama_model: str = "qwen2.5:7b"
     ollama_timeout: float = 120.0
     ollama_num_ctx: int = 8192  # janela de contexto pedida ao Ollama (tokens)
+    ollama_keep_alive: str = "24h"  # mantém o modelo na RAM: sem isso o Ollama descarrega em 5 min e a 1ª fala custa ~7 s de carga
     reply_reserve_tokens: int = 768  # espaço da janela reservado para a resposta
     chars_per_token: float = 3.0  # estimativa conservadora para pt-BR (Qwen2.5)
     openrgb_host: str = "127.0.0.1"  # servidor OpenRGB (iluminação da RAM)

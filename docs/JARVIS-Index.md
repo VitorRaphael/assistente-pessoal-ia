@@ -41,3 +41,4 @@ graph LR
     Scrcpy -->|adb sem fio| Tablet[Tablet / celular Android]
 ```
 
+- [[Roadmap-Upgrade]] — projeto de evolução: rapidez e precisão, autoconsciência, permissões, tablet como rosto, modelos.
