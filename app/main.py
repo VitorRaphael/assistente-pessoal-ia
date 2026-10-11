@@ -15,15 +15,6 @@ if not logging.getLogger().handlers:
     logging.basicConfig(format="%(levelname)s:%(name)s:%(message)s")
 
 app = FastAPI(title=settings.app_name, version=settings.version, debug=settings.debug)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_extra_origins,
-    allow_origin_regex=full_origin_regex(),  # localhost, rede privada e tailnet configurada; nunca "*"
-    allow_credentials=False,
-    allow_methods=["GET", "POST", "DELETE"],
-    allow_headers=["Content-Type", "Authorization", "X-Jarvis-Token"],
-    expose_headers=["X-Transcript", "X-Response"],  # /voice/chat devolve os textos nesses cabeçalhos
-)
 app.include_router(router)
 
 # Só o painel (HTML/PWA) e o /health são públicos; o resto da API exige o token quando JARVIS_API_TOKEN está definido.
@@ -38,6 +29,17 @@ async def require_token(request: Request, call_next):
         if not token_valid(extract_token(request.headers)):
             return JSONResponse({"detail": "Token ausente ou inválido"}, status_code=401, headers={"WWW-Authenticate": "Bearer"})
     return await call_next(request)
+
+# CORS por ÚLTIMO = camada mais externa: assim até a resposta 401 do token leva os cabeçalhos CORS.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_extra_origins,
+    allow_origin_regex=full_origin_regex(),  # localhost, rede privada e tailnet configurada; nunca "*"
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "DELETE"],
+    allow_headers=["Content-Type", "Authorization", "X-Jarvis-Token"],
+    expose_headers=["X-Transcript", "X-Response"],  # /voice/chat devolve os textos nesses cabeçalhos
+)
 
 
 STATIC = Path(__file__).parent / "static"

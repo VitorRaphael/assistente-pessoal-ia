@@ -31,21 +31,24 @@ class Route:
 # --- reconhecedores ------------------------------------------------------------------------------
 _LIGHTS = r"\b(ram|memoria|luz|luzes|led|leds|rgb|iluminacao)\b"
 _LIGHTS_STRICT = r"\b(luz|luzes|led|leds|rgb|iluminacao)\b"
+_LIGHTS_OFF = r"\b(ram|luz|luzes|led|leds|rgb|iluminacao)\b"  # sem "memoria": "apaga a memória" não é a RAM
+_NEGATION = r"\b(nao|nunca|nem|sem)\b"
 _COLOR_VERBS = r"\b(mud\w*|troc\w*|coloc\w*|deix\w*|poe|pon\w*|acend\w*|defin\w*|ajust\w*|quero|fic\w*|bot\w*|pint\w*)\b"
-_OFF_VERBS = r"\b(apag\w*|deslig\w*|desacend\w*)\b"
+_OFF_VERBS = r"\b(apag(a|ue|ar)|deslig(a|ue|ar)|desacend(a|e|er))\b"
 _SEXTA = r"\b(?:sext\w*|setx\w*|sest\w*)\W+feira\b"
-_SEXTA_OFF = r"\b(desativ\w*|deslig\w*|encerr\w*|termin\w*|finaliz\w*|sai(r|a)|par(a|e|ar) (a|o|com)? ?(sext\w*|setx\w*|sest\w*|protocolo))\b"
-_SEXTA_ON = r"\b(ativ\w*|lig\w*|inici\w*|comec\w*|sobe|habilit\w*)\b"
-_SEXTA_STATUS = r"\b(status|esta ativ\w*|como esta|ativa\?)"
-_OPEN_VERBS = r"\b(abr\w*|acess\w*|entr\w*|va para|vai pra|carreg\w*)\b"
-_COMPOUND = r"\b(toc\w*|pesquis\w*|procur\w*|busc\w*|manda\w*|escrev\w*|envi\w*|le|leia)\b"
+_SEXTA_OFF = (r"\b(desativ(a|e|ar)|deslig(a|ue|ar)|encerr(a|e|ar)|termin(a|e|ar)|finaliz(a|e|ar)|sai(r)?|"
+              r"par(a|e|ar) (a |o |com )?(sext\w*|setx\w*|sest\w*|protocolo))\b")
+_SEXTA_ON = r"\b(ativ(a|e|ar)|lig(a|ue|ar)|inici(a|e|ar)|comec(a|e|ar)|sobe|habilit(a|e|ar))\b"
+_SEXTA_STATUS = r"\b(status|esta ativ\w*|como esta)\b"
+_OPEN_VERBS = r"\b(abr(e|a|ir)|acess(a|e|ar)|entr(a|e|ar)|va para|vai pra|carreg(a|ue|ar))\b"
+_COMPOUND = r"\b(toc\w*|pesquis\w*|procur\w*|busc\w*|manda\w*|escrev\w*|envi\w*|le|leia|pergunt\w*|mostr\w*|me)\b"
 _QUESTION = r"^(o que (e|significa)|por que|porque|como funciona|quem (e|foi)|explic\w*|me fal\w*)\b"
 _SCREEN = r"\b(tela|telas|monitor|monitores)\b"
 _NOT_THE_PC = r"\b(sala|quarto|cozinha|banheiro|casa|garagem|lampada)\b"  # "apaga a luz da sala": não é a RAM
 _COMMANDS = (r"\b(o que (voce )?(sabe|consegue|pode) fazer|quais (sao )?(os )?(seus )?comandos|list\w* (os |seus )?comandos|"
              r"ajuda|help|que comandos)\b")
 _CONFIRM = r"^(sim )?(confirm\w*|pode (confirmar|executar|fazer)|autorizo|autorizado|pode sim)\b"
-_CANCEL = r"^(cancel\w*|nao\b|deixa pra la|esquece|aborta\w*)"
+_CANCEL = r"^(nao|cancel\w*|esquece|aborta\w*|deixa pra la)$"
 
 _SITE_ALIASES: dict[str, str] = {  # palavra (ou frase) normalizada -> atalho (gmail e youtube têm tratamento especial)
     "spotify": "spotify", "whatsapp": "whatsapp", "whats": "whatsapp", "zap": "whatsapp", "wpp": "whatsapp", "linkedin": "linkedin",
@@ -75,7 +78,7 @@ def _fuzzy_site(n: str) -> str | None:
 
 
 def _destination(n: str) -> str:
-    if re.search(r"\b(no|do|pro|pra|para o|para) notebook\b|\bnotebook\b", n) and not re.search(r"\b(no|do|pro) pc\b", n):
+    if re.search(r"\bnotebook\b", n) and not re.search(r"\b(no|do|pro) pc\b", n):
         return "notebook"
     return "pc"
 
@@ -95,7 +98,12 @@ class IntentRouter:
         n = normalize(message)
         if not n or len(_words(n)) > MAX_WORDS or re.search(_QUESTION, n):
             return None
-        for step in (self._commands, self._screens, self._sexta, self._system, self._site, self._lights, self._media):
+        if "?" in message or re.search(_NEGATION, n):
+            # Pergunta ou negação ("a sexta feira ativou?", "não desliga") NUNCA executa ação: só consultas.
+            steps = (self._commands, self._system, self._sexta_question)
+        else:
+            steps = (self._commands, self._screens, self._sexta, self._system, self._site, self._lights, self._media)
+        for step in steps:
             route = step(n)
             if route:
                 return route
@@ -119,6 +127,12 @@ class IntentRouter:
             return Route("sexta_feira_status")
         if re.search(_SEXTA_ON, n):
             return Route("sexta_feira_on")
+        return None
+
+    def _sexta_question(self, n: str) -> Route | None:
+        """"A sexta feira está ativa?" é consulta de estado, nunca ativação."""
+        if re.search(_SEXTA, n) and not re.search(_NEGATION, n):
+            return Route("sexta_feira_status")
         return None
 
     def _system(self, n: str) -> Route | None:
@@ -150,10 +164,10 @@ class IntentRouter:
         args = {"destino": dest} if dest != "pc" else {}
         if re.search(r"renato|cariani", n):
             return Route("abrir_site", {"site": "youtube-renato-cariani", **args}, "canal do Renato Cariani")
-        if re.search(r"\b(gmail|e ?mail|correio|caixa de entrada)\b", n) or _fuzzy_site(n) == "gmail":
-            if re.search(r"\b(2|dois|segunda|outra)\b", n):
+        if re.search(r"\b(gmail|e[ -]?mail|correio|caixa de entrada)\b", n) or _fuzzy_site(n) == "gmail":
+            if re.search(r"\b(2|segunda|outra)\b", n):
                 return Route("abrir_site", {"site": "gmail-2", **args}, "Gmail da conta 2")
-            if re.search(r"\b(1|um|primeira|principal)\b", n):
+            if re.search(r"\b(1|primeira|principal)\b", n):
                 return Route("abrir_site", {"site": "gmail-1", **args}, "Gmail da conta 1")
             return Route(reply="Qual conta do Gmail: a 1 ou a 2?")
         for word, site in _SITE_ALIASES.items():
@@ -167,7 +181,7 @@ class IntentRouter:
     def _lights(self, n: str) -> Route | None:
         if not re.search(_LIGHTS, n) or re.search(_NOT_THE_PC, n):
             return None
-        if re.search(_OFF_VERBS, n) and not re.search(_SCREEN, n):
+        if re.search(_OFF_VERBS, n) and re.search(_LIGHTS_OFF, n) and not re.search(_SCREEN, n):
             return Route("turn_off_ram_lights")
         if re.search(r"\b(status|como (esta|estao)|qual (e )?a cor|que cor)\b", n):
             return Route("get_ram_status")
@@ -182,9 +196,9 @@ class IntentRouter:
         return None
 
     def _media(self, n: str) -> Route | None:
-        short = len(_words(n)) <= 4
+        tiny = len(_words(n)) <= 2  # "próxima", "pausa", "play": só vale sozinho; em frase maior exige palavra de mídia
         has_media = re.search(r"\b(musica|faixa|som|spotify|player|cancao)\b", n)
-        if not (short or has_media):
+        if re.search(_SEXTA, n) or not (tiny or has_media):
             return None
         if re.search(r"\b(que|qual) (musica|faixa|cancao)\b.*\b(toca|tocando|esta|e essa)\b|\bmusica atual\b", n):
             return Route("media_now_playing")
@@ -198,7 +212,7 @@ class IntentRouter:
             (r"\b(continu\w*|retom\w*|toca de novo)\b", "play", True),
             (r"\b(par[ae] (a |essa )?(musica|faixa|som)|stop)\b", "stop", True),
         ):
-            if re.search(pattern, n) and (has_media or not needs_media):
+            if re.search(pattern, n) and (has_media or (tiny and not needs_media)):
                 return Route("media_control", {"action": action}, action)
         return None
 

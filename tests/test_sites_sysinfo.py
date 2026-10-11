@@ -146,3 +146,7 @@ def test_report_junta_pc_notebook_e_saude(monkeypatch):
     assert rep["jarvis"]["problems"] == ["serviço openrgb está failed"]
     with pytest.raises(SkillError):
         run(SysInfo().report("tablet"))
+
+
+def test_summarize_aguenta_saida_truncada():
+    assert "memória" in summarize("notebook", {"mem_total_mb": 100})  # script antigo/truncado: sem KeyError

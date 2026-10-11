@@ -5,7 +5,7 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
-from app.core.security import Tier, audit, confirmations
+from app.core.security import Tier, audit, confirmations, redact
 from app.services.lighting import LightingError, lighting
 from app.services.skills.base import SkillError
 from app.services.skills.media import ACTIONS, media, spotify_search_url
@@ -69,8 +69,9 @@ class ToolRegistry:
             args = arguments or {}
             if tool.tier is Tier.SENSITIVE and not confirmed:
                 confirmations.request(session, name, args)
-                result = {"ok": False, "needs_confirmation": True,
-                          "error": "Ação sensível: avise o usuário e peça que diga 'confirmo' (ou 'cancela'). Nada foi executado."}
+                what = f"{name}({redact(args)})"  # o usuário confirma sabendo EXATAMENTE o que vai rodar
+                result = {"ok": False, "needs_confirmation": True, "pending": what,
+                          "error": f"Ação sensível pendente: {what}. Diga ao usuário exatamente isso e peça 'confirmo' ou 'cancela'. Nada foi executado."}
             else:
                 result = await tool.handler(**args)
         except (LightingError, SkillError) as exc:
@@ -84,6 +85,12 @@ class ToolRegistry:
                      error=result.get("error"), needs_confirmation=result.get("needs_confirmation"),
                      ms=round((time.monotonic() - started) * 1000))
         return result
+
+    def cancel_pending(self, session: str) -> bool:
+        return confirmations.cancel(session)
+
+    def has_pending(self, session: str) -> bool:
+        return confirmations.pending(session)
 
     async def confirm(self, session: str) -> dict | None:
         """O usuário disse 'confirmo': executa a ação pendente da sessão (ou None se não há/expirou)."""

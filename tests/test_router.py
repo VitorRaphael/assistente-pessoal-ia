@@ -90,3 +90,29 @@ def test_ativar_com_para_mim_ativa_e_nao_desativa():
 
 def test_texto_gigante_nem_passa_pelas_regex():
     assert router.match("ativa a sexta feira " + "x" * 500) is None
+
+
+@pytest.mark.parametrize("message", [
+    "não ativa a sexta feira", "nao desliga as telas", "o monitor desligou sozinho", "a tela desligou",
+    "nao pausa", "nao desliga a luz", "a luz está vermelha?", "quando é a próxima", "próxima semana tem aula",
+    "pausa a sexta feira", "o spotify abriu sozinho", "abri o github ontem", "apaga a memória",
+    "abre o claude e pergunta algo",
+])
+def test_negacao_pergunta_e_relato_nunca_executam_acao(message):
+    """Achados da revisão independente: cada frase aqui já executou uma ação indevida."""
+    assert router.match(message) is None
+
+
+@pytest.mark.parametrize("message", ["sexta feira ativa?", "a sexta feira está ligada?", "a sexta feira ativou?"])
+def test_pergunta_sobre_a_sexta_feira_consulta_o_estado(message):
+    assert tool_of(message) == ("sexta_feira_status", {})
+
+
+def test_email_com_hifen_e_numero_so_em_digito():
+    assert tool_of("abre meu e-mail 1") == ("abrir_site", {"site": "gmail-1"})
+    assert tool_of("abre o gmail 2") == ("abrir_site", {"site": "gmail-2"})
+
+
+def test_cancelar_so_com_a_palavra_exata():
+    assert router.is_cancel("não") and router.is_cancel("cancela")
+    assert not router.is_cancel("não sei") and not router.is_cancel("não quero isso")

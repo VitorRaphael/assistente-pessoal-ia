@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator
 
 from app.services.assistant import DEFAULT_SESSION, Assistant, assistant, estimate_tokens
 from app.services.brain import BrainError, OllamaBrain, brain as default_brain
-from app.core.security import confirmations
+from app.core.security import redact
 from app.services.history import history
 from app.services.router import IntentRouter, render, router as default_router
 from app.services.tools import ToolRegistry, build_default_registry
@@ -153,12 +153,12 @@ class Agent:
         if self._router is None:
             return None
         # "confirmo"/"cancela" só são tratados aqui quando HÁ algo pendente; senão é conversa normal ("pode fazer isso?").
-        if self._router.is_confirm(message) and confirmations.pending(session_id):
+        if self._router.is_confirm(message) and self._tools.has_pending(session_id):
             done = await self._tools.confirm(session_id)
             answer = render_confirmed(done) if done else "O pedido de confirmação expirou."
             history.add(session_id, ("user", message), ("assistant", answer))
             return answer
-        if self._router.is_cancel(message) and confirmations.cancel(session_id):
+        if self._router.is_cancel(message) and self._tools.cancel_pending(session_id):
             history.add(session_id, ("user", message), ("assistant", "Cancelado."))
             return "Cancelado."
         route = self._router.match(message)
@@ -169,8 +169,8 @@ class Agent:
             history.add(session_id, ("user", message), ("assistant", answer))
             return answer
         result = await self._tools.execute(route.tool, route.arguments, session_id)
-        log.info("roteador: %s(%s) -> ok=%s", route.tool, route.arguments, result.get("ok"))
-        answer = ("Essa ação precisa de confirmação. Diga 'confirmo' para executar ou 'cancela'."
+        log.info("roteador: %s(%s) -> ok=%s", route.tool, redact(route.arguments), result.get("ok"))
+        answer = (f"Vou executar {result['pending']}. Diga 'confirmo' para executar ou 'cancela'."
                   if result.get("needs_confirmation") else render(route, result))
         call = {"function": {"name": route.tool, "arguments": route.arguments}}
         history.add(session_id, ("user", message), ("assistant", "", {"tool_calls": [call]}),
@@ -262,7 +262,7 @@ class Agent:
                 fn = call.get("function", {})
                 name, args = fn.get("name", ""), fn.get("arguments")
                 result = await self._tools.execute(name, args, session_id)
-                log.info("tool %s(%s) -> %s", name, args, result)
+                log.info("tool %s(%s) -> ok=%s", name, redact(args), result.get("ok"))
                 messages.append({"role": "tool", "tool_name": name, "content": json.dumps(result, ensure_ascii=False)})
                 trace.append(("tool", messages[-1]["content"], {"tool_name": name}))
 

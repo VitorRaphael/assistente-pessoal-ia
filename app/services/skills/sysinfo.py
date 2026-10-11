@@ -59,7 +59,7 @@ def summarize(name: str, data: dict) -> str:
     """Uma frase com os números principais, para o LLM ou o roteador responderem sem inventar."""
     parts = [f"{name}: carga {data.get('load1', '?')} em {data.get('cpus', '?')} núcleos"]
     if "mem_total_mb" in data:
-        parts.append(f"memória {data['mem_avail_mb']} MB livres de {data['mem_total_mb']} MB")
+        parts.append(f"memória {data.get('mem_avail_mb', '?')} MB livres de {data['mem_total_mb']} MB")
     if "disk_used_pct" in data:
         parts.append(f"disco {data['disk_used_pct']}% usado")
     if "temp_max_c" in data:
@@ -72,12 +72,15 @@ def summarize(name: str, data: dict) -> str:
 async def _systemd_active(unit: str) -> str:
     if shutil.which("systemctl") is None:
         return "desconhecido"
-    proc = await asyncio.create_subprocess_exec(
-        "systemctl", "--user", "is-active", unit, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
     try:
+        proc = await asyncio.create_subprocess_exec(
+            "systemctl", "--user", "is-active", unit, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
         out, _ = await asyncio.wait_for(proc.communicate(), timeout=4.0)
+    except OSError:
+        return "desconhecido"
     except TimeoutError:
         proc.kill()
+        await proc.wait()  # sem isso o processo morto vira zumbi
         return "desconhecido"
     return out.decode().strip() or "desconhecido"
 

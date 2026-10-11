@@ -134,7 +134,13 @@ screen_awake_on() {
   command -v gsettings >/dev/null || die "gsettings ausente (só GNOME)"
   if [[ ! -s "$STATE/screen-previous" ]]; then
     local key
-    for key in "${SCREEN_KEYS[@]}"; do echo "$key $(gsettings get $key)"; done >"$STATE/screen-previous"
+    local value tmp="$STATE/screen-previous.tmp"
+    : >"$tmp"
+    for key in "${SCREEN_KEYS[@]}"; do
+      value="$(gsettings get $key)" || { rm -f "$tmp"; die "não consegui ler $key"; }  # sem o valor original não dá para restaurar
+      echo "$key $value" >>"$tmp"
+    done
+    mv "$tmp" "$STATE/screen-previous"
   fi
   gsettings set org.gnome.desktop.session idle-delay 0
   gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type "'nothing'"
@@ -145,10 +151,13 @@ screen_awake_on() {
 screen_awake_off() {
   need_args 0 0
   command -v gsettings >/dev/null || die "gsettings ausente (só GNOME)"
-  local schema key value
+  local schema key value failed=0
   while read -r schema key value; do
-    [[ -n "$key" ]] && gsettings set "$schema" "$key" "$value" || true
+    [[ -n "$key" ]] || continue
+    gsettings set "$schema" "$key" "$value" || failed=1
   done <"$STATE/screen-previous" 2>/dev/null
+  # só esquece os valores originais se TODOS foram restaurados; senão dá para tentar de novo
+  (( failed )) && die "não consegui restaurar a tela; tente de novo"
   rm -f "$STATE/screen-previous"
   echo "tela: voltou ao tempo normal de apagar/suspender"
 }
@@ -407,7 +416,10 @@ keep_tokens() {  # $1 = ini novo: copia para ele os "...Token=" do ini anterior 
 import configparser, sys
 old, new = configparser.RawConfigParser(), configparser.RawConfigParser()
 old.optionxform = new.optionxform = str
-old.read(sys.argv[1]); new.read(sys.argv[2])
+try:
+    old.read(sys.argv[1]); new.read(sys.argv[2])
+except configparser.Error:
+    sys.exit(0)  # .old corrompido: segue sem os tokens (o portal só pede a permissão de novo)
 for sec in old.sections():
     for k, v in old.items(sec):
         if k.lower().endswith("token"):
@@ -432,10 +444,11 @@ input_server_on() {
   # TLS desligado: o tráfego já vai dentro do WireGuard do Tailscale (precisa bater com o cliente do PC)
   # Deskflow >= 1.27 (Flatpak) lê as telas dos grupos "computer_*" do próprio ini e ignora a seção "screens" do
   # layout (sem isso: 'unknown computer name'); a 1.26 (apt) ainda exige a seção. Mandamos as duas formas.
+  rm -f "$DK_DIR/sexta-feira-server.ini.old"  # nunca restaurar tokens de uma execução antiga
   cp -f "$DK_DIR/sexta-feira-server.ini" "$DK_DIR/sexta-feira-server.ini.old" 2>/dev/null || true
   printf '[core]\nscreenName=notebook\nport=%s\ninterface=%s\n[server]\nexternalConfig=true\nexternalConfigFile=%s\n[security]\ntlsEnabled=false\n[computer_notebook]\nname=notebook\n[computer_pc]\nname=pc\n' \
     "$PORT" "$IP" "$DK_DIR/sexta-feira-layout.conf" >"$DK_DIR/sexta-feira-server.ini"
-  keep_tokens "$DK_DIR/sexta-feira-server.ini"
+  keep_tokens "$DK_DIR/sexta-feira-server.ini" || true
   stop_proc input-server "sexta-feira-server.ini"  # a ordem pode ter mudado: reinicia com o layout novo
   start_proc input-server "sexta-feira-server.ini" "${DESKFLOW[@]}" server -s "$DK_DIR/sexta-feira-server.ini" --new-instance
   echo "teclado/mouse: servidor no notebook em $IP:$PORT (PC à $SIDE)"
@@ -449,10 +462,11 @@ input_client_on() {
   deskflow_cmd
   mkdir -p "$DK_DIR"
   # TLS desligado: o tráfego já vai dentro do WireGuard do Tailscale (precisa bater com o servidor)
+  rm -f "$DK_DIR/sexta-feira-client.ini.old"
   cp -f "$DK_DIR/sexta-feira-client.ini" "$DK_DIR/sexta-feira-client.ini.old" 2>/dev/null || true
   printf '[core]\nscreenName=%s\n[client]\nremoteHost=%s:%s\n[security]\ntlsEnabled=false\n' \
     "$NAME" "$IP" "$PORT" >"$DK_DIR/sexta-feira-client.ini"
-  keep_tokens "$DK_DIR/sexta-feira-client.ini"
+  keep_tokens "$DK_DIR/sexta-feira-client.ini" || true
   stop_proc input-client "sexta-feira-client.ini"  # a config pode ter mudado
   start_proc input-client "sexta-feira-client.ini" "${DESKFLOW[@]}" client -s "$DK_DIR/sexta-feira-client.ini" --new-instance
   echo "teclado/mouse: cliente '$NAME' conectando a $IP:$PORT"

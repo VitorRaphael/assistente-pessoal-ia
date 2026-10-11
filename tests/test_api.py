@@ -869,9 +869,21 @@ def test_com_token_a_api_exige_e_o_painel_continua_publico(monkeypatch):
 def test_websocket_com_token(monkeypatch):
     from starlette.websockets import WebSocketDisconnect
     monkeypatch.setattr(settings, "api_token", "segredo")
-    with pytest.raises(WebSocketDisconnect) as exc:
-        with client.websocket_connect("/ws"):
-            pass
+    with client.websocket_connect("/ws") as ws:  # aceita e fecha com 4401: é o que o navegador consegue enxergar
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_json()
     assert exc.value.code == 4401
     with client.websocket_connect("/ws", subprotocols=["jarvis", "tk.segredo"]) as ws:
         assert ws.receive_json()["type"] == "ready"
+
+
+def test_token_nao_ascii_nao_causa_erro_500(monkeypatch):
+    monkeypatch.setattr(settings, "api_token", "segredo")
+    r = client.get("/lighting/state", headers={"X-Jarvis-Token": "é".encode("latin-1")})
+    assert r.status_code == 401
+
+
+def test_resposta_401_leva_cabecalhos_cors(monkeypatch):
+    monkeypatch.setattr(settings, "api_token", "segredo")
+    r = client.get("/lighting/state", headers={"Origin": "http://localhost:8000"})
+    assert r.status_code == 401 and r.headers.get("access-control-allow-origin") == "http://localhost:8000"

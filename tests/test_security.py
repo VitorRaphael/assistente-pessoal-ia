@@ -107,3 +107,20 @@ def test_ferramentas_reais_tem_nivel_definido():
     assert registry.get("status_sistema").tier is Tier.READ
     assert registry.get("get_ram_status").tier is Tier.READ
     assert registry.get("abrir_site").tier is Tier.ACTION
+
+
+def test_redact_mascara_segredo_dentro_de_texto():
+    out = redact({"url": "https://x.com/a?token=abc123&b=1", "txt": "use Bearer xyz agora"})
+    assert "abc123" not in out["url"] and "xyz" not in out["txt"] and "b=1" in out["url"]
+
+
+def test_token_nao_ascii_so_e_invalido(monkeypatch):
+    monkeypatch.setattr(settings, "api_token", "segredo")
+    assert security.token_valid("é") is False  # antes: TypeError
+
+
+def test_confirmacao_diz_exatamente_o_que_vai_rodar():
+    registry = make_registry([])
+    out = run(registry.execute("apagar", {"nome": "a.txt", "token": "s3"}, "sess"))
+    assert out["pending"] == "apagar({'nome': 'a.txt', 'token': '***'})" and "pendente" in out["error"]
+    assert registry.has_pending("sess") and registry.cancel_pending("sess") and not registry.has_pending("sess")

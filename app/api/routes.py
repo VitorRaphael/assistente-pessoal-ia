@@ -179,10 +179,10 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = DEFAULT_SESSION):
     # (a URL vai para os logs de acesso). 4401 = não autenticado: o painel pede o token.
     protocols = [p.strip() for p in ws.headers.get("sec-websocket-protocol", "").split(",") if p.strip()]
     token = next((p[3:] for p in protocols if p.startswith("tk.")), None) or ws.headers.get("x-jarvis-token")
-    if not token_valid(token):
+    await ws.accept(subprotocol="jarvis" if "jarvis" in protocols else None)
+    if not token_valid(token):  # aceita e fecha: fechar antes do accept vira 403 e o navegador nunca vê o código 4401
         await ws.close(code=4401)
         return
-    await ws.accept(subprotocol="jarvis" if "jarvis" in protocols else None)
     await ws.send_json({"type": "ready", "message": f"{settings.app_name} online"})
     try:
         while True:

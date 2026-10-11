@@ -28,6 +28,7 @@ class Tier(str, Enum):
 
 
 _SECRET_KEY = re.compile(r"token|senha|password|passwd|secret|chave|key|authorization|cookie", re.I)
+_SECRET_IN_TEXT = re.compile(r"(?i)\b(token|access_token|api[_-]?key|key|secret|password|senha|bearer)\b[=:\s]+[^\s&\"']+")
 _MAX_VALUE = 200
 
 
@@ -35,6 +36,8 @@ def redact(value, key: str = ""):
     """Copia os argumentos para o log: mascara segredos e corta textos longos (nada de dump de arquivo no log)."""
     if _SECRET_KEY.search(key):
         return "***"
+    if isinstance(value, str):
+        value = _SECRET_IN_TEXT.sub(r"\1=***", value)  # "?token=abc", "Bearer xyz" dentro de URLs e textos
     if isinstance(value, dict):
         return {str(k): redact(v, str(k)) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
@@ -130,7 +133,8 @@ def token_valid(candidate: str | None) -> bool:
     """Comparação em tempo constante. Sem token configurado, tudo é aceito (comportamento anterior)."""
     if not settings.api_token:
         return True
-    return bool(candidate) and hmac.compare_digest(str(candidate), settings.api_token)
+    # em bytes: compare_digest levanta TypeError com str não-ASCII (cabeçalho "X-Jarvis-Token: é" viraria erro 500)
+    return bool(candidate) and hmac.compare_digest(str(candidate).encode(), settings.api_token.encode())
 
 
 def extract_token(headers, query_token: str | None = None) -> str | None:
