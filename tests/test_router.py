@@ -66,3 +66,27 @@ def test_render_usa_o_resultado_real():
     assert "falhou" in on and "input" in on
     off = render(Route("sexta_feira_on"), {"ok": False, "active": False, "components": {"audio": {"ok": False, "error": "x"}}})
     assert off.startswith("Não consegui ativar") and "audio: x" in off
+
+
+@pytest.mark.parametrize("message", [
+    "ativa a sexta feira para mim",           # "para" não é "parar"
+    "pode fazer isso?",
+    "continua",                               # conversa, não música
+    "mostra o que o claude fez ontem",        # não abre o site
+    "apaga a luz da sala",                    # não é a RAM
+    "continue explicando",
+    "para",
+])
+def test_frases_comuns_nao_viram_acao(message):
+    route = router.match(message)
+    assert route is None or route.tool == "sexta_feira_on" and "ativa" in message
+
+
+def test_ativar_com_para_mim_ativa_e_nao_desativa():
+    assert tool_of("ativa a sexta feira para mim") == ("sexta_feira_on", {})
+    assert tool_of("para a sexta feira") == ("sexta_feira_off", {})
+    assert tool_of("continua a música") == ("media_control", {"action": "play"})
+
+
+def test_texto_gigante_nem_passa_pelas_regex():
+    assert router.match("ativa a sexta feira " + "x" * 500) is None

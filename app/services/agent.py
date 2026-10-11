@@ -24,7 +24,7 @@ TOOL_HINT = (
     "qualquer padrão visto no histórico da conversa.\n"
     "2. Todo pedido para mudar cor, trocar efeito, apagar ou consultar as luzes EXIGE chamar a ferramenta "
     "correspondente AGORA, nesta resposta, via tool_calls. O mesmo vale para pedidos de abrir aplicativo ou "
-    "site (open_application / open_url) e de música (media_control / media_now_playing / search_music), e de ativar/desativar/configurar a Sexta Feira (sexta_feira_on / sexta_feira_off / sexta_feira_configure; sem a ordem dos aparelhos, pergunte antes de configurar). Não escreva a chamada como texto/JSON.\n"
+    "site (open_application / abrir_site / open_url; para YouTube, Gmail, Spotify, WhatsApp, LinkedIn use abrir_site) e de música (media_control / media_now_playing / search_music), e de ativar/desativar/configurar a Sexta Feira (sexta_feira_on / sexta_feira_off / sexta_feira_configure; sem a ordem dos aparelhos, pergunte antes de configurar), de estado do PC/notebook (status_sistema), de apagar as telas (desligar_telas), do que já foi feito (ver_auditoria) e do que você sabe fazer (listar_comandos). Se uma ferramenta devolver needs_confirmation, diga ao usuário para responder 'confirmo' ou 'cancela' e NÃO tente de novo. Não escreva a chamada como texto/JSON.\n"
     "3. O histórico é só contexto: mensagens antigas do assistente sem ferramenta NÃO significam que agora "
     "também deva ser sem ferramenta. Cada pedido de ação é decidido do zero.\n"
     "4. Nunca diga 'pronto', 'feito', 'apaguei' etc. sem ter chamado a ferramenta nesta rodada. "
@@ -53,6 +53,11 @@ FEW_SHOT: list[dict] = [
         {"function": {"name": "open_url", "arguments": {"url": "https://gemini.google.com"}}}]},
     {"role": "tool", "tool_name": "open_url", "content": '{"ok": true, "opened": "https://gemini.google.com"}'},
     {"role": "assistant", "content": "Abri o Gemini no navegador."},
+    {"role": "user", "content": "abre o whatsapp web"},
+    {"role": "assistant", "content": "", "tool_calls": [
+        {"function": {"name": "abrir_site", "arguments": {"site": "whatsapp"}}}]},
+    {"role": "tool", "tool_name": "abrir_site", "content": '{"ok": true, "site": "whatsapp", "label": "WhatsApp Web", "target": "pc"}'},
+    {"role": "assistant", "content": "Abrindo o WhatsApp Web."},
     {"role": "user", "content": "ativar sexta feira"},
     {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "sexta_feira_on", "arguments": {}}}]},
     {"role": "tool", "tool_name": "sexta_feira_on", "content": '{"ok": true, "active": true, "components": {"audio": {"ok": true}, "input": {"ok": true}}}'},
@@ -80,7 +85,7 @@ _SEXTA_VERBS = re.compile(
     r"\b(ativ\w*|lig\w*|inici\w*|desativ\w*|desl\w*|encerr\w*|par\w*|status|est[aá])\b", re.I)
 _OPEN_VERBS = re.compile(r"\b(abr\w*|inici\w*|execut\w*|lan[cç]\w*|acess\w*|entr\w*)\b", re.I)
 _OPEN_TARGETS = re.compile(
-    r"\b(navegador|firefox|site|p[aá]gina|gemini|claude|google|youtube|gmail|calculadora|arquivos|editor|"
+    r"\b(navegador|firefox|site|p[aá]gina|gemini|claude|google|youtube|gmail|whats\w*|linked\w*|spotify|github|calculadora|arquivos|editor|"
     r"notas|app|aplicativo|programa|janela|https?|www)\b|\.(com|org|net|br)\b", re.I)
 _MEDIA_VERBS = re.compile(
     r"\b(toc\w*|paus\w*|pul\w*|continu\w*|retom\w*|p[aá]ra\w*|avan\w*|volt\w*|pr[oó]xim\w*|anterior|"
@@ -147,9 +152,10 @@ class Agent:
         """Pedidos básicos sem LLM: confirmação/cancelamento, ou ferramenta escolhida pelo roteador. None = segue para o LLM."""
         if self._router is None:
             return None
-        if self._router.is_confirm(message):
+        # "confirmo"/"cancela" só são tratados aqui quando HÁ algo pendente; senão é conversa normal ("pode fazer isso?").
+        if self._router.is_confirm(message) and confirmations.pending(session_id):
             done = await self._tools.confirm(session_id)
-            answer = (render_confirmed(done) if done else "Não há nada aguardando confirmação (ou o pedido expirou).")
+            answer = render_confirmed(done) if done else "O pedido de confirmação expirou."
             history.add(session_id, ("user", message), ("assistant", answer))
             return answer
         if self._router.is_cancel(message) and confirmations.cancel(session_id):

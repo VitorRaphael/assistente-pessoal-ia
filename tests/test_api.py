@@ -873,5 +873,5 @@ def test_websocket_com_token(monkeypatch):
         with client.websocket_connect("/ws"):
             pass
     assert exc.value.code == 4401
-    with client.websocket_connect("/ws?token=segredo") as ws:
+    with client.websocket_connect("/ws", subprotocols=["jarvis", "tk.segredo"]) as ws:
         assert ws.receive_json()["type"] == "ready"

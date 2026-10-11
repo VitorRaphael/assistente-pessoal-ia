@@ -421,8 +421,10 @@ def test_confirmacao_pelo_roteador(session):
 
     registry = ToolRegistry()
     registry.register(Tool("apagar", "x", {"type": "object", "properties": {}}, apagar, Tier.SENSITIVE))
-    agent = Agent(FakeBrain([]), tools=registry, router=router)
+    brain = FakeBrain([{"role": "assistant", "content": "Confirmar o quê?"}])
+    agent = Agent(brain, tools=registry, router=router)
     assert asyncio.run(registry.execute("apagar", {}, session))["needs_confirmation"]
     assert feito == []
     assert "Confirmado" in asyncio.run(agent.run("confirmo", session)) and feito == [1]
-    assert "Não há nada" in asyncio.run(agent.run("confirmo", session))
+    # sem nada pendente, "confirmo" é só conversa: vai para o LLM (não inventa uma confirmação)
+    assert asyncio.run(agent.run("confirmo", session)) == "Confirmar o quê?" and feito == [1]

@@ -31,7 +31,7 @@ SITES: dict[str, tuple[str, str]] = {
 # Nomes que o notebook (script restrito) conhece; precisa bater com `open site` em scripts/sexta-feira.
 NOTEBOOK_SITES = frozenset(SITES)
 TARGETS = ("pc", "notebook")
-USER_SITES = Path("data/sites.json")  # {"nome": {"url": "https://...", "label": "..."}} — opcional
+USER_SITES = Path(__file__).resolve().parents[3] / "data" / "sites.json"  # {"nome": {"url": "https://...", "label": "..."}} — opcional
 
 
 def load_sites(extra: Path | None = None) -> dict[str, tuple[str, str]]:

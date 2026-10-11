@@ -159,8 +159,9 @@ function connect() {
   setConn(false, retry ? `reconectando (${retry})…` : "conectando…");
   setState("offline");
   const proto = location.protocol === "https:" ? "wss" : "ws";
-  const tk = tokenStore.get() ? `&token=${encodeURIComponent(tokenStore.get())}` : "";
-  ws = new WebSocket(`${proto}://${location.host}/ws?session_id=${encodeURIComponent(session)}${tk}`);
+  // o token vai no subprotocolo (fora da URL, que aparece nos logs); o servidor responde "jarvis"
+  const protocols = tokenStore.get() ? ["jarvis", "tk." + tokenStore.get()] : [];
+  ws = new WebSocket(`${proto}://${location.host}/ws?session_id=${encodeURIComponent(session)}`, protocols);
   ws.binaryType = "arraybuffer";
   ws.onmessage = (ev) => handle(JSON.parse(ev.data));
   ws.onclose = (ev) => {

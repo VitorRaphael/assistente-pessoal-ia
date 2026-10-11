@@ -74,7 +74,11 @@ async def _systemd_active(unit: str) -> str:
         return "desconhecido"
     proc = await asyncio.create_subprocess_exec(
         "systemctl", "--user", "is-active", unit, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
-    out, _ = await proc.communicate()
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(), timeout=4.0)
+    except TimeoutError:
+        proc.kill()
+        return "desconhecido"
     return out.decode().strip() or "desconhecido"
 
 

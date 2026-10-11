@@ -17,6 +17,7 @@ from app.services.colors import parse_color
 from app.services.text import normalize
 
 MAX_WORDS = 14  # frases longas são conversa ou pedido composto: LLM
+MAX_CHARS = 200
 
 
 @dataclass(frozen=True)
@@ -33,20 +34,21 @@ _LIGHTS_STRICT = r"\b(luz|luzes|led|leds|rgb|iluminacao)\b"
 _COLOR_VERBS = r"\b(mud\w*|troc\w*|coloc\w*|deix\w*|poe|pon\w*|acend\w*|defin\w*|ajust\w*|quero|fic\w*|bot\w*|pint\w*)\b"
 _OFF_VERBS = r"\b(apag\w*|deslig\w*|desacend\w*)\b"
 _SEXTA = r"\b(?:sext\w*|setx\w*|sest\w*)\W+feira\b"
-_SEXTA_OFF = r"\b(desativ\w*|deslig\w*|encerr\w*|par[ae]|termin\w*|finaliz\w*|sai\w*)\b"
+_SEXTA_OFF = r"\b(desativ\w*|deslig\w*|encerr\w*|termin\w*|finaliz\w*|sai(r|a)|par(a|e|ar) (a|o|com)? ?(sext\w*|setx\w*|sest\w*|protocolo))\b"
 _SEXTA_ON = r"\b(ativ\w*|lig\w*|inici\w*|comec\w*|sobe|habilit\w*)\b"
 _SEXTA_STATUS = r"\b(status|esta ativ\w*|como esta|ativa\?)"
-_OPEN_VERBS = r"\b(abr\w*|acess\w*|entr\w*|va para|vai pra|mostr\w*|quero ver|carreg\w*)\b"
+_OPEN_VERBS = r"\b(abr\w*|acess\w*|entr\w*|va para|vai pra|carreg\w*)\b"
 _COMPOUND = r"\b(toc\w*|pesquis\w*|procur\w*|busc\w*|manda\w*|escrev\w*|envi\w*|le|leia)\b"
 _QUESTION = r"^(o que (e|significa)|por que|porque|como funciona|quem (e|foi)|explic\w*|me fal\w*)\b"
 _SCREEN = r"\b(tela|telas|monitor|monitores)\b"
+_NOT_THE_PC = r"\b(sala|quarto|cozinha|banheiro|casa|garagem|lampada)\b"  # "apaga a luz da sala": não é a RAM
 _COMMANDS = (r"\b(o que (voce )?(sabe|consegue|pode) fazer|quais (sao )?(os )?(seus )?comandos|list\w* (os |seus )?comandos|"
              r"ajuda|help|que comandos)\b")
 _CONFIRM = r"^(sim )?(confirm\w*|pode (confirmar|executar|fazer)|autorizo|autorizado|pode sim)\b"
 _CANCEL = r"^(cancel\w*|nao\b|deixa pra la|esquece|aborta\w*)"
 
 _SITE_ALIASES: dict[str, str] = {  # palavra (ou frase) normalizada -> atalho (gmail e youtube têm tratamento especial)
-    "spotify": "spotify", "whatsapp": "whatsapp", "zap": "whatsapp", "linkedin": "linkedin",
+    "spotify": "spotify", "whatsapp": "whatsapp", "whats": "whatsapp", "zap": "whatsapp", "wpp": "whatsapp", "linkedin": "linkedin",
     "github": "github", "gemini": "gemini", "claude": "claude", "youtube": "youtube",
 }
 _FUZZY_WORDS = ["spotify", "whatsapp", "linkedin", "github", "gemini", "youtube", "gmail"]
@@ -88,6 +90,8 @@ class IntentRouter:
         return len(_words(n)) <= 4 and bool(re.search(_CANCEL, n))
 
     def match(self, message: str) -> Route | None:
+        if len(message) > MAX_CHARS:  # texto grande nunca é um comando curto (e nem passa pelas regex)
+            return None
         n = normalize(message)
         if not n or len(_words(n)) > MAX_WORDS or re.search(_QUESTION, n):
             return None
@@ -161,7 +165,7 @@ class IntentRouter:
         return None
 
     def _lights(self, n: str) -> Route | None:
-        if not re.search(_LIGHTS, n):
+        if not re.search(_LIGHTS, n) or re.search(_NOT_THE_PC, n):
             return None
         if re.search(_OFF_VERBS, n) and not re.search(_SCREEN, n):
             return Route("turn_off_ram_lights")
@@ -184,14 +188,17 @@ class IntentRouter:
             return None
         if re.search(r"\b(que|qual) (musica|faixa|cancao)\b.*\b(toca|tocando|esta|e essa)\b|\bmusica atual\b", n):
             return Route("media_now_playing")
-        for pattern, action in (
-            (r"\b(proxim\w*|pul[ae]\w*|avanc\w*|next)\b", "next"),
-            (r"\b(anterior|previous|volta (a |essa )?(musica|faixa))\b", "previous"),
-            (r"\b(paus\w*|pause)\b", "pause"),
-            (r"\b(continu\w*|retom\w*|despaus\w*|da play|play|toca de novo)\b", "play"),
-            (r"\b(par[ae] (a |essa )?(musica|faixa|som)|stop)\b", "stop"),
+        # (padrão, ação, precisa de palavra de mídia?) — palavras comuns em conversa ("continua", "para") só valem com "música"
+        for pattern, action, needs_media in (
+            (r"\b(proxim[ao]|next)\b", "next", False),
+            (r"\b(pul[ae]|avanc[ae])\b", "next", True),
+            (r"\b(anterior|previous|volta (a |essa )?(musica|faixa))\b", "previous", True),
+            (r"\b(paus[ae]|pause)\b", "pause", False),
+            (r"\b(da play|play|despausa)\b", "play", False),
+            (r"\b(continu\w*|retom\w*|toca de novo)\b", "play", True),
+            (r"\b(par[ae] (a |essa )?(musica|faixa|som)|stop)\b", "stop", True),
         ):
-            if re.search(pattern, n):
+            if re.search(pattern, n) and (has_media or not needs_media):
                 return Route("media_control", {"action": action}, action)
         return None
 

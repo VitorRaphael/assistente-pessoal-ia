@@ -65,8 +65,11 @@ class AuditLog:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 if path.exists() and path.stat().st_size + len(line) > (self._max or settings.audit_max_bytes):
                     path.replace(path.with_suffix(path.suffix + ".1"))
+                fresh = not path.exists()
                 with path.open("a", encoding="utf-8") as f:
                     f.write(line)
+                if fresh:
+                    path.chmod(0o600)  # os argumentos das ações são privados
         except OSError:
             log.exception("não consegui gravar a auditoria")
 
@@ -99,8 +102,14 @@ class Confirmations:
         self._clock = clock
         self._items: dict[str, Pending] = {}
 
+    def pending(self, session: str) -> bool:
+        item = self._items.get(session)
+        return item is not None and item.expires >= self._clock()
+
     def request(self, session: str, tool: str, arguments: dict) -> None:
         ttl = self._ttl if self._ttl is not None else settings.confirm_ttl_seconds
+        now = self._clock()
+        self._items = {k: v for k, v in self._items.items() if v.expires >= now}  # descarta as vencidas
         self._items[session] = Pending(tool, dict(arguments), self._clock() + ttl)
 
     def take(self, session: str) -> Pending | None:
