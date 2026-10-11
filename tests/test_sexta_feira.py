@@ -287,3 +287,7 @@ def test_listar_comandos_lista_todas_as_ferramentas():
     out = run(registry.execute("listar_comandos", {}))
     assert out["ok"] and {c["name"] for c in out["commands"]} == registry.names()
     assert all(c["description"] for c in out["commands"]) and "desligar_telas" in registry.names()
+
+
+def test_deskflow_liga_o_wl_clipboard_no_wayland():
+    assert "wlClipboard=true" in deskflow_client_settings("100.1.2.3", 24800)  # sem isso a cópia entre máquinas não passa

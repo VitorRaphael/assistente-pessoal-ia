@@ -98,7 +98,7 @@ def deskflow_client_settings(host: str, port: int, token: str | None = None) -> 
     TLS desligado: o tráfego já vai dentro do WireGuard do Tailscale e o aceite de fingerprint seria interativo.
     """
     keep = f"xdpRestoreToken={token}\n" if token else ""
-    return f"[core]\nscreenName=pc\n[client]\nremoteHost={host}:{port}\n{keep}[security]\ntlsEnabled=false\n"
+    return f"[core]\nscreenName=pc\nwlClipboard=true\n[client]\nremoteHost={host}:{port}\n{keep}[security]\ntlsEnabled=false\n"
 
 
 def _check_tailnet_ip(value: str) -> str:
