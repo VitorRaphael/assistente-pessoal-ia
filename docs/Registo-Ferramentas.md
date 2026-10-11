@@ -18,3 +18,8 @@ Mídia (`app/services/skills/media.py`): fala MPRIS pelo `gdbus` do sistema (sem
 Segurança das tools de sistema: o LLM nunca passa comandos; `Popen` com lista de argumentos (sem shell), `start_new_session=True`, saída descartada. Para liberar um app novo, adicione-o a `APPS`.
 
 Relacionado com: [[JARVIS-Index]], [[Controlo-Hardware-OpenRGB]]
+
+## Atualização 2026-10-11
+
+Hoje são 13 tools: RGB da RAM (4), `open_application`, `open_url`, mídia (`media_control`, `media_now_playing`, `search_music`) e Sexta Feira (`sexta_feira_on/off/configure/status`, ver [[Sexta-Feira]]). Lista e detalhes em [[contexto]].
+

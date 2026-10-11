@@ -1,14 +1,28 @@
 #!/usr/bin/env bash
-# Script do NOTEBOOK para o protocolo Sexta Feira do JARVIS. Instalar em ~/.local/bin/sexta-feira.
+# Script do protocolo Sexta Feira do JARVIS. Instalar em ~/.local/bin/sexta-feira no PC e no notebook.
 #
-# Roda como "comando forçado" do SSH (authorized_keys: command="~/.local/bin/sexta-feira"), então o PC nunca
-# executa comandos livres aqui: só estas ações, com argumentos validados.
-#   audio on <IP-tailnet-do-PC> <porta>   cria uma saída "Sexta Feira" que manda o áudio ao PC por RTP e a torna padrão
-#   audio off                              desfaz e restaura a saída anterior
+# No PC roda direto; no notebook roda como "comando forçado" do SSH (authorized_keys:
+# command="~/.local/bin/sexta-feira"), então o outro lado nunca executa comandos livres aqui: só estas ações,
+# com argumentos validados. Gramática: AREA ACTION [SUB] args...  (formas antigas "audio on"/"input on" são recusadas)
+#   audio send on <IP-tailnet-destino> <porta>
+#                                          cria a saída "Sexta Feira (saida)", manda o áudio ao destino por RTP,
+#                                          a torna padrão e move os apps que já tocam
+#   audio send off                         desfaz e restaura a saída anterior
+#   audio recv on <porta>                  recebe áudio RTP pela tailscale0 (fonte "sexta-feira-rtp-in")
+#   audio recv off
 #   audio status                           diagnóstico: saída padrão, envio RTP e para onde cada app toca
-#   input on <IP-tailnet-do-PC> [porta]    conecta o teclado/mouse compartilhado (cliente Deskflow)
-#   input off
-#   input status                           diz se o cliente roda e mostra o fim do log (diagnóstico)
+#   audio test                             toca um tom de 2 s na saída padrão
+#   input server on <IP-tailnet-desta-máquina> <porta> <left|right>
+#                                          sobe o servidor Deskflow DESTA máquina (a outra, "pc", é o cliente); o
+#                                          último argumento diz de que lado desta máquina ("notebook") ela fica
+#   input server off
+#   input client on <IP-tailnet-do-servidor> <porta> <nome-da-tela>
+#                                          sobe o cliente Deskflow desta máquina; o nome casa com ^[a-z][a-z0-9-]{0,15}$
+#   input client off
+#   input status                           servidor e cliente (rodando ou não) e o fim do log existente
+#   android on <IP-tailnet-do-aparelho> <porta-adb> <título>
+#                                          adb connect + scrcpy numa janela com o título dado (precisa de adb e scrcpy)
+#   android off <IP-tailnet-do-aparelho> <porta-adb>
 set -euo pipefail
 
 STATE="${XDG_CACHE_HOME:-$HOME/.cache}/sexta-feira"
@@ -55,7 +69,7 @@ restore_streams() {
   rm -f "$STATE/moved-streams"
 }
 
-# Vigia interno (iniciado por audio_on): move para a saída "Sexta Feira" os apps que abrirem depois, a cada 2 s.
+# Vigia interno (iniciado por audio_send_on): move para a saída "Sexta Feira" os apps que abrirem depois, a cada 2 s.
 # Só roda com SEXTA_WATCH definido pelo próprio script; o SSH não consegue definir variáveis de ambiente.
 if [[ "${SEXTA_WATCH:-}" == "1" ]]; then
   while true; do move_streams "$SEXTA_SINK_ID"; sleep 2; done
@@ -69,13 +83,22 @@ if [[ -n "${SSH_ORIGINAL_COMMAND:-}" ]]; then
 else
   ARGS=("$@")
 fi
-AREA="${ARGS[0]:-}"; ACTION="${ARGS[1]:-}"; IP="${ARGS[2]:-}"; PORT="${ARGS[3]:-}"
+AREA="${ARGS[0]:-}"; ACTION="${ARGS[1]:-}"; SUB=""
+# Só estas combinações têm sub-ação (3ª palavra); nas demais, os argumentos começam na 3ª posição.
+case "$AREA $ACTION" in
+  "audio send"|"audio recv"|"input server"|"input client") SUB="${ARGS[2]:-}"; REST=("${ARGS[@]:3}") ;;
+  *) REST=("${ARGS[@]:2}") ;;
+esac
+KEY="$AREA $ACTION${SUB:+ $SUB}"
 
 
 valid_tailnet_ip() {  # 100.64.0.0/10 -> 100.64.x.x a 100.127.x.x
   [[ "$1" =~ ^100\.([0-9]{2,3})\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || return 1
   local o2=${BASH_REMATCH[1]}; (( o2 >= 64 && o2 <= 127 )) || return 1
   local IFS=.; read -r -a o <<<"$1"; for x in "${o[@]}"; do (( x <= 255 )) || return 1; done
+}
+need_args() {  # mínimo e máximo de argumentos restantes
+  (( ${#REST[@]} >= $1 && ${#REST[@]} <= $2 )) || die "número de argumentos inválido"
 }
 valid_port() { [[ "$1" =~ ^[0-9]{1,5}$ ]] && (( $1 >= 1 && $1 <= 65535 )); }
 
@@ -94,7 +117,8 @@ start_proc() {  # nome, marcador, comando...
   echo $! >"$STATE/$name.pid"
 }
 
-audio_on() {
+audio_send_on() {
+  need_args 2 2; local IP="${REST[0]}" PORT="${REST[1]}"
   valid_tailnet_ip "$IP" || die "IP fora da tailnet: $IP"
   valid_port "$PORT" || die "porta inválida: $PORT"
   command -v pipewire >/dev/null && command -v wpctl >/dev/null || die "pipewire/wpctl ausentes"
@@ -132,7 +156,8 @@ EOF
   echo "áudio: saída padrão agora manda para $IP:$PORT"
 }
 
-audio_off() {
+audio_send_off() {
+  need_args 0 0
   stop_proc audio-watch "sexta-feira"
   restore_streams
   local prev; prev="$(cat "$STATE/previous-sink" 2>/dev/null || true)"
@@ -140,6 +165,38 @@ audio_off() {
   rm -f "$STATE/previous-sink"
   stop_proc audio-tx "rtp-sink.conf"
   echo "áudio: restaurado"
+}
+
+audio_recv_on() {
+  need_args 1 1; local PORT="${REST[0]}"
+  valid_port "$PORT" || die "porta inválida: $PORT"
+  command -v pipewire >/dev/null || die "pipewire ausente"
+  cat >"$STATE/rtp-source.conf" <<EOF
+context.modules = [
+  { name = libpipewire-module-protocol-native }
+  { name = libpipewire-module-client-node }
+  { name = libpipewire-module-adapter }
+  { name = libpipewire-module-rtp-source
+    args = {
+      local.ifname = tailscale0
+      source.ip = 0.0.0.0
+      source.port = $PORT
+      sess.latency.msec = 80
+      node.name = sexta-feira-rtp-in
+      node.description = "Sexta Feira (audio do notebook)"
+      stream.props = { media.class = Stream/Output/Audio }
+    }
+  }
+]
+EOF
+  start_proc audio-rx "rtp-source.conf" pipewire -c "$STATE/rtp-source.conf"
+  echo "áudio: recebendo RTP na porta $PORT"
+}
+
+audio_recv_off() {
+  need_args 0 0
+  stop_proc audio-rx "rtp-source.conf"
+  echo "áudio: recepção desligada"
 }
 
 # Deskflow: pacote do sistema ou Flatpak (Ubuntu 24.04 não tem o pacote; versão do Flathub).
@@ -151,7 +208,8 @@ deskflow_cmd() {
   else die "Deskflow ausente (flatpak install flathub org.deskflow.deskflow)"; fi
 }
 
-audio_test() {  # toca um tom de 2 s gerado aqui na saída padrão (deve sair no fone do PC com a Sexta Feira ativa)
+audio_test() {
+  need_args 0 0  # toca um tom de 2 s gerado aqui na saída padrão (deve sair no fone do PC com a Sexta Feira ativa)
   command -v pw-play >/dev/null || die "pw-play ausente"
   local wav="$STATE/test-tone.wav"
   python3 - "$wav" <<'PYEOF'
@@ -169,8 +227,10 @@ PYEOF
 }
 
 audio_status() {
+  need_args 0 0
   echo "saída padrão: $(wpctl inspect @DEFAULT_AUDIO_SINK@ 2>/dev/null | grep -E 'node.description' | head -1 | cut -d'"' -f2) ($(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>&1))"
   is_ours audio-tx "rtp-sink.conf" && echo "envio RTP: em execução" || echo "envio RTP: parado"
+  is_ours audio-rx "rtp-source.conf" && echo "recepção RTP: em execução" || echo "recepção RTP: parada"
   is_ours audio-watch "sexta-feira" && echo "vigia de apps: em execução" || echo "vigia de apps: parado"
   echo "--- apps tocando (app | id | estado | saída | alvo forçado)"
   pw-dump 2>/dev/null | python3 -c '
@@ -215,37 +275,110 @@ for o in json.load(sys.stdin):
         print("%s | %s | %s" % (c, p.get("node.name"), o["info"].get("state")))' | head -25
 }
 
-input_on() {
+input_server_on() {
+  need_args 2 3; local IP="${REST[0]}" PORT="${REST[1]}" SIDE="${REST[2]:-}"
   valid_tailnet_ip "$IP" || die "IP fora da tailnet: $IP"
-  PORT="${PORT:-24800}"; valid_port "$PORT" || die "porta inválida: $PORT"
+  valid_port "$PORT" || die "porta inválida: $PORT"
+  [[ "$SIDE" == "left" || "$SIDE" == "right" ]] || die "lado inválido: $SIDE"
+  deskflow_cmd
+  mkdir -p "$DK_DIR"
+  local other=left; [[ "$SIDE" == "left" ]] && other=right
+  # O notebook é o servidor: o pedido de permissão do portal (captura de entrada) aparece AQUI, onde o usuário está.
+  # Layout: o PC fica do lado $SIDE do notebook.
+  printf 'section: screens\n\tnotebook:\n\tpc:\nend\nsection: links\n\tnotebook:\n\t\t%s = pc\n\tpc:\n\t\t%s = notebook\nend\n' \
+    "$SIDE" "$other" >"$DK_DIR/sexta-feira-layout.conf"
+  # TLS desligado: o tráfego já vai dentro do WireGuard do Tailscale (precisa bater com o cliente do PC)
+  printf '[core]\nscreenName=notebook\nport=%s\ninterface=%s\n[server]\nexternalConfig=true\nexternalConfigFile=%s\n[security]\ntlsEnabled=false\n' \
+    "$PORT" "$IP" "$DK_DIR/sexta-feira-layout.conf" >"$DK_DIR/sexta-feira-server.ini"
+  stop_proc input-server "sexta-feira-server.ini"  # a ordem pode ter mudado: reinicia com o layout novo
+  start_proc input-server "sexta-feira-server.ini" "${DESKFLOW[@]}" server -s "$DK_DIR/sexta-feira-server.ini" --new-instance
+  echo "teclado/mouse: servidor no notebook em $IP:$PORT (PC à $SIDE)"
+}
+
+input_client_on() {
+  need_args 3 3; local IP="${REST[0]}" PORT="${REST[1]}" NAME="${REST[2]}"
+  valid_tailnet_ip "$IP" || die "IP fora da tailnet: $IP"
+  valid_port "$PORT" || die "porta inválida: $PORT"
+  [[ "$NAME" =~ ^[a-z][a-z0-9-]{0,15}$ ]] || die "nome de tela inválido: $NAME"
   deskflow_cmd
   mkdir -p "$DK_DIR"
   # TLS desligado: o tráfego já vai dentro do WireGuard do Tailscale (precisa bater com o servidor)
-  printf '[core]\nscreenName=notebook\n[client]\nremoteHost=%s:%s\n[security]\ntlsEnabled=false\n' "$IP" "$PORT" >"$DK_DIR/sexta-feira-client.ini"
+  printf '[core]\nscreenName=%s\n[client]\nremoteHost=%s:%s\n[security]\ntlsEnabled=false\n' \
+    "$NAME" "$IP" "$PORT" >"$DK_DIR/sexta-feira-client.ini"
+  stop_proc input-client "sexta-feira-client.ini"  # a config pode ter mudado
   start_proc input-client "sexta-feira-client.ini" "${DESKFLOW[@]}" client -s "$DK_DIR/sexta-feira-client.ini" --new-instance
-  echo "teclado/mouse: cliente conectando em $IP:$PORT"
+  echo "teclado/mouse: cliente '$NAME' conectando a $IP:$PORT"
+}
+
+input_client_off() {
+  need_args 0 0
+  stop_proc input-client "sexta-feira-client.ini"
+  echo "teclado/mouse: cliente desligado"
 }
 
 input_status() {
-  if is_ours input-client "sexta-feira-client.ini" || flatpak ps 2>/dev/null | grep -q org.deskflow.deskflow; then
-    echo "cliente: em execução"; else echo "cliente: parado"; fi
+  need_args 0 0
+  if is_ours input-server "sexta-feira-server.ini"; then echo "servidor: em execução"; else echo "servidor: parado"; fi
+  if is_ours input-client "sexta-feira-client.ini"; then echo "cliente: em execução"; else echo "cliente: parado"; fi
+  flatpak ps 2>/dev/null | grep -q org.deskflow.deskflow && echo "(Deskflow Flatpak ativo)" || true
   echo "--- ambiente: sessão=$XDG_SESSION_TYPE wayland=$WAYLAND_DISPLAY display=$DISPLAY; sockets: $(ls "$XDG_RUNTIME_DIR" | grep -E '^wayland' | tr '\n' ' ')"
-  echo "--- log (últimas linhas)"; tail -n 15 "$STATE/input-client.log" 2>/dev/null || echo "(sem log)"
+  local log found=0
+  for log in input-server input-client; do
+    [[ -f "$STATE/$log.log" ]] || continue
+    found=1; echo "--- log $log (últimas linhas)"; tail -n 15 "$STATE/$log.log" 2>/dev/null || true
+  done
+  (( found )) || echo "--- (sem log)"
 }
 
-input_off() {
-  stop_proc input-client "sexta-feira-client.ini"
-  flatpak kill org.deskflow.deskflow 2>/dev/null || true  # no Flatpak o processo real é o do sandbox
-  echo "teclado/mouse: desligado"
+input_server_off() {
+  need_args 0 0
+  stop_proc input-server "sexta-feira-server.ini"
+  # no Flatpak o processo real é o do sandbox; só derruba se o cliente não estiver rodando
+  is_ours input-client "sexta-feira-client.ini" || flatpak kill org.deskflow.deskflow 2>/dev/null || true
+  echo "teclado/mouse: servidor desligado"
 }
 
-case "$AREA $ACTION" in
-  "audio on") audio_on ;;
-  "audio off") audio_off ;;
+android_check() {  # valida host/porta e dependências; define HOST, APORT, SERIAL
+  HOST="${REST[0]}"; APORT="${REST[1]}"
+  valid_tailnet_ip "$HOST" || die "IP fora da tailnet: $HOST"
+  valid_port "$APORT" || die "porta inválida: $APORT"
+  SERIAL="$HOST:$APORT"
+}
+
+android_on() {
+  need_args 3 20; android_check
+  local title="${REST[*]:2}"
+  [[ "$title" =~ ^[A-Za-z0-9\ _.-]{1,40}$ ]] || die "título inválido: $title"
+  command -v adb >/dev/null && command -v scrcpy >/dev/null || die "adb/scrcpy ausentes (sudo apt install scrcpy adb)"
+  adb start-server >/dev/null 2>&1 || true
+  local out; out="$(timeout 10 adb connect "$SERIAL" 2>&1)" || true
+  if [[ "$out" != *"connected to"* || "$out" == *"cannot"* || "$out" == *"failed"* ]]; then
+    die "aparelho inacessível por adb (${out:-sem resposta}). Com o cabo USB, rode uma vez: adb tcpip $APORT (zera quando o aparelho reinicia)"
+  fi
+  start_proc "scrcpy-${HOST//./-}" "scrcpy" scrcpy --serial "$SERIAL" --window-title "$title"
+  echo "android: janela de $SERIAL aberta"
+}
+
+android_off() {
+  need_args 2 2; android_check
+  stop_proc "scrcpy-${HOST//./-}" "scrcpy"
+  command -v adb >/dev/null && { timeout 10 adb disconnect "$SERIAL" >/dev/null 2>&1 || true; }
+  echo "android: $SERIAL desconectado"
+}
+
+case "$KEY" in
+  "audio send on") audio_send_on ;;
+  "audio send off") audio_send_off ;;
+  "audio recv on") audio_recv_on ;;
+  "audio recv off") audio_recv_off ;;
   "audio status") audio_status ;;
   "audio test") audio_test ;;
-  "input on") input_on ;;
-  "input off") input_off ;;
+  "input server on") input_server_on ;;
+  "input server off") input_server_off ;;
+  "input client on") input_client_on ;;
+  "input client off") input_client_off ;;
   "input status") input_status ;;
+  "android on") android_on ;;
+  "android off") android_off ;;
   *) die "ação não permitida" ;;
 esac

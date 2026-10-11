@@ -1,15 +1,15 @@
-"""Protocolo Sexta Feira: junta os aparelhos do usuário numa "mesa" só, ligada/desligada sob demanda.
+"""Protocolo Sexta Feira: junta os aparelhos do usuário numa "mesa" controlada a partir do NOTEBOOK.
 
-Quando ativo:
-- **Áudio unificado**: o notebook manda o áudio dele por RTP (PipeWire) pela tailnet; o PC recebe e toca no fone
-  ligado ao PC. O áudio do tablet/celular chega pelo scrcpy (que já traz o som do Android).
-- **Teclado e mouse**: o PC (com os periféricos) é o servidor do Deskflow; o notebook é o cliente. A ordem dos
-  aparelhos (esquerda -> direita) define de que lado de cada tela o mouse atravessa.
-- **Tablet e celular (Android)**: viram janelas do scrcpy no PC, controladas pelo mouse/teclado do PC (adb via Tailscale).
+O PC é o data center (headless, roda a IA); o notebook é a mesa de trabalho (teclado, mouse, fone, tela). Quando ativo:
+- **Áudio**: o áudio do PC sai por RTP (PipeWire) pela tailnet e toca no fone do notebook.
+- **Teclado e mouse**: o notebook é o servidor do Deskflow (o pedido de permissão do portal aparece nele); o PC é o
+  cliente. A ordem dos aparelhos (esquerda -> direita) define de que lado o mouse atravessa.
+- **Tablet e celular (Android)**: viram janelas do scrcpy NO NOTEBOOK (adb sem fio pela tailnet), controladas pelo
+  teclado/mouse do notebook; o áudio deles sai no fone do notebook.
 
 Segurança: o LLM só escolhe entre ações fixas (ligar, desligar, ordem dos aparelhos). Nada é executado por shell;
-no notebook só roda o script restrito `scripts/notebook/sexta-feira` (SSH com comando forçado), e tudo que vai
-nele é validado aqui antes (IP da tailnet, porta numérica).
+as ações vão ao script restrito `scripts/sexta-feira` (no PC, chamado direto; no notebook, via SSH com comando
+forçado), e tudo que vai nele é validado aqui antes (IP da tailnet, porta numérica).
 """
 import asyncio
 import ipaddress
@@ -42,32 +42,12 @@ DEFAULT_ORDER = ["pc", "notebook", "tablet", "phone"]
 ANDROID = ("tablet", "phone")
 
 DESKFLOW_CORE = "deskflow-core"
-PIPEWIRE = "pipewire"
+INPUT_SETTLE = 2.0  # espera o cliente Deskflow conectar antes de conferir se ele continua vivo
+SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "sexta-feira"
+USER_STATE = Path.home() / ".cache" / "sexta-feira"  # onde o script guarda pidfiles (PC e notebook)
 SSH_TIMEOUT = 20.0
-ADB_TIMEOUT = 10.0
-INSTALL_HINT = "Instale com: sudo apt install scrcpy adb deskflow"
-
-# `source.ip` com um IP específico faz o PipeWire conectar o socket UDP a ele e descartar pacotes de qualquer outro
-# remetente (o notebook, que tem outro IP e porta de origem aleatória, ficava mudo). 0.0.0.0 aceita o notebook; a
-# exposição na rede local é barrada pelo firewall do PC (ufw nega entrada por padrão; o Tailscale libera tailscale0).
-_RTP_SOURCE_CONF = """context.modules = [
-  {{ name = libpipewire-module-protocol-native }}
-  {{ name = libpipewire-module-client-node }}
-  {{ name = libpipewire-module-adapter }}
-  {{ name = libpipewire-module-rtp-source
-    args = {{
-      local.ifname = tailscale0
-      source.ip = 0.0.0.0
-      source.port = {port}
-      sess.latency.msec = 80
-      node.name = sexta-feira-rtp-in
-      node.description = "Sexta Feira (audio do notebook)"
-      stream.props = {{ media.class = Stream/Output/Audio }}
-    }}
-  }}
-]
-"""
-
+LOCAL_TIMEOUT = 30.0
+PACKAGES = {"deskflow-core": "deskflow", "ssh": "openssh-client"}
 
 def normalize_device(name: str) -> str:
     """'Celular', 'telefone', 'Tab' ... -> id canônico (pc/notebook/tablet/phone). Desconhecido -> SkillError."""
@@ -80,7 +60,7 @@ def normalize_device(name: str) -> str:
 
 
 def validate_order(order) -> list[str]:
-    """Ordem da esquerda para a direita. Precisa conter o PC (ele é o centro da mesa) e não repetir aparelhos."""
+    """Ordem da esquerda para a direita. Precisa conter o notebook (é onde ficam os periféricos) e não repetir."""
     if isinstance(order, str):  # modelos pequenos mandam "pc, notebook, tablet" como texto
         order = [p for p in re.split(r"[,;]|\s+e\s+|\s+depois\s+", order) if p.strip()]
     if not isinstance(order, (list, tuple)) or not order:
@@ -88,36 +68,27 @@ def validate_order(order) -> list[str]:
     devices = [normalize_device(item) for item in order]
     if len(set(devices)) != len(devices):
         raise SkillError("Cada aparelho só pode aparecer uma vez na ordem")
-    if "pc" not in devices:
-        raise SkillError("O PC precisa estar na ordem: é nele que o teclado e o mouse estão ligados")
+    if "notebook" not in devices:
+        raise SkillError("O notebook precisa estar na ordem: é nele que o teclado, o mouse e o fone estão ligados")
     return devices
 
 
-def deskflow_config(order: list[str]) -> str | None:
-    """Config do servidor Deskflow para as telas que atravessam a borda (só PC e notebook).
+def pc_side(order: list[str]) -> str | None:
+    """De que lado do notebook o PC fica ("left"/"right"). None se o notebook não está na ordem.
 
-    Android (scrcpy) são janelas no PC, não telas do Deskflow. Devolve None se o notebook não está na ordem.
+    Android (scrcpy) são janelas no PC, não telas do Deskflow; só PC e notebook atravessam a borda.
     """
-    if "notebook" not in order:
+    if "notebook" not in order or "pc" not in order:
         return None
-    pc_left = order.index("pc") < order.index("notebook")
-    pc_side, nb_side = ("right", "left") if pc_left else ("left", "right")
-    return (
-        "section: screens\n\tpc:\n\tnotebook:\nend\n"
-        f"section: links\n\tpc:\n\t\t{pc_side} = notebook\n\tnotebook:\n\t\t{nb_side} = pc\nend\n"
-    )
+    return "left" if order.index("pc") < order.index("notebook") else "right"
 
 
-def deskflow_server_settings(ip: str, port: int, layout: Path) -> str:
-    """Settings (QSettings .ini) do `deskflow-core server -s` na 1.26: escuta só no IP da tailnet, layout externo.
+def deskflow_client_settings(host: str, port: int) -> str:
+    """Settings (QSettings .ini) do `deskflow-core client -s` do PC: conecta no servidor do notebook pela tailnet.
 
     TLS desligado: o tráfego já vai dentro do WireGuard do Tailscale e o aceite de fingerprint seria interativo.
     """
-    return (
-        f"[core]\nscreenName=pc\nport={port}\ninterface={ip}\n"
-        f"[server]\nexternalConfig=true\nexternalConfigFile={layout}\n"
-        "[security]\ntlsEnabled=false\n"
-    )
+    return f"[core]\nscreenName=pc\n[client]\nremoteHost={host}:{port}\n[security]\ntlsEnabled=false\n"
 
 
 def _check_tailnet_ip(value: str) -> str:
@@ -144,31 +115,47 @@ class _Slot:
     ainda é o nosso processo (e não um número reaproveitado).
     """
 
-    def __init__(self, name: str, marker: str) -> None:
+    def __init__(self, name: str, marker: str, base: Path | None = None) -> None:
         self.name = name
         self.marker = marker
+        self.base = base  # pidfile gerenciado por outro programa (o script) fica fora de sexta_run_dir
+        self._proc: subprocess.Popen | None = None  # para recolher (poll) o filho que morreu e não virar zumbi
 
     @property
     def pidfile(self) -> Path:
-        return Path(settings.sexta_run_dir) / f"{self.name}.pid"
+        return (self.base or Path(settings.sexta_run_dir)) / f"{self.name}.pid"
+
+    @property
+    def logfile(self) -> Path:
+        return (self.base or Path(settings.sexta_run_dir)) / f"{self.name}.log"
+
+    def log_tail(self, lines: int = 5) -> str:
+        try:
+            return " | ".join(self.logfile.read_text(errors="replace").strip().splitlines()[-lines:])
+        except OSError:
+            return ""
 
     def pid(self) -> int | None:
+        if self._proc is not None:
+            self._proc.poll()
         try:
             pid = int(self.pidfile.read_text().strip())
             cmdline = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")
-        except (OSError, ValueError):
+            state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+        except (OSError, ValueError, IndexError):
             return None
-        return pid if self.marker in cmdline else None
+        return pid if self.marker in cmdline and state != "Z" else None
 
     def start(self, argv: list[str]) -> int:
         current = self.pid()
         if current is not None:
             return current
         self.pidfile.parent.mkdir(parents=True, exist_ok=True)
-        proc = subprocess.Popen(
-            argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            start_new_session=True,
-        )
+        with open(self.logfile, "wb") as out:  # saída do processo guardada: sem ela não dá para saber por que morreu
+            proc = subprocess.Popen(
+                argv, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True,
+            )
+        self._proc = proc
         self.pidfile.write_text(str(proc.pid))
         return proc.pid
 
@@ -192,7 +179,10 @@ async def _run(argv: list[str], timeout: float) -> tuple[int, str]:
         )
         out, _ = await asyncio.wait_for(proc.communicate(), timeout)
     except asyncio.TimeoutError as exc:
-        proc.kill()
+        try:
+            proc.kill()
+        except ProcessLookupError:  # terminou entre o timeout e o kill
+            pass
         raise SkillError(f"Tempo esgotado em {argv[0]}") from exc
     except OSError as exc:
         raise SkillError(f"Não consegui executar {argv[0]}: {exc}") from exc
@@ -201,24 +191,24 @@ async def _run(argv: list[str], timeout: float) -> tuple[int, str]:
 
 def _need(exe: str) -> None:
     if shutil.which(exe) is None:
-        raise SkillError(f"O programa '{exe}' não está instalado no PC. {INSTALL_HINT}")
+        raise SkillError(f"O programa '{exe}' não está instalado no PC. Instale com: sudo apt install {PACKAGES.get(exe, exe)}")
 
 
 class SextaFeiraService:
     def __init__(self) -> None:
-        self.audio_rx = _Slot("audio-rx", "rtp-source.conf")
-        self.input_srv = _Slot("input-server", DESKFLOW_CORE)
-        self.android = {d: _Slot(f"scrcpy-{d}", "scrcpy") for d in ANDROID}
-        self._adb_lock = asyncio.Lock()
+        self.audio_tx = _Slot("audio-tx", "rtp-sink.conf", base=USER_STATE)  # iniciado pelo script, no PC
+        self.input_cli = _Slot("input-client", DESKFLOW_CORE)
 
     # --- estado persistido -----------------------------------------------------------------------
 
     def _load(self) -> dict:
         try:
             data = json.loads(Path(settings.sexta_state_path).read_text())
-            return {"active": bool(data.get("active")), "order": validate_order(data.get("order") or DEFAULT_ORDER)}
+            android = [d for d in data.get("android", []) if d in ANDROID]
+            return {"active": bool(data.get("active")), "order": validate_order(data.get("order") or DEFAULT_ORDER),
+                    "android": android}
         except (OSError, ValueError, SkillError):
-            return {"active": False, "order": list(DEFAULT_ORDER)}
+            return {"active": False, "order": list(DEFAULT_ORDER), "android": []}
 
     def _save(self, state: dict) -> None:
         path = Path(settings.sexta_state_path)
@@ -227,26 +217,31 @@ class SextaFeiraService:
         tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2))
         tmp.replace(path)
 
-    def _running(self) -> dict[str, bool]:
+    def _running(self, state: dict | None = None) -> dict[str, bool]:
+        android = (state or self._load())["android"]
         return {
-            "audio": self.audio_rx.pid() is not None,
-            "input": self.input_srv.pid() is not None,
-            **{DEVICE_LABELS[d]: slot.pid() is not None for d, slot in self.android.items()},
+            "audio": self.audio_tx.pid() is not None,
+            "input": self.input_cli.pid() is not None,
+            **{DEVICE_LABELS[d]: d in android for d in ANDROID},
         }
 
     def _is_active(self, state: dict) -> bool:
-        """Ativa de verdade = marcada no arquivo E com algo rodando (depois de um reboot o arquivo fica velho)."""
-        return state["active"] and any(self._running().values())
+        """Ativa de verdade = marcada no arquivo E com algo rodando (depois de um reboot o arquivo fica velho).
+
+        Só os processos do PC são conferidos; as janelas do Android contam pelo que o arquivo diz.
+        """
+        local = self._running(state)
+        return state["active"] and (local["audio"] or local["input"])
 
     def status(self) -> dict:
         state = self._load()
         return {
             "active": self._is_active(state),
             "order": [DEVICE_LABELS[d] for d in state["order"]],
-            "running": self._running(),
+            "running": self._running(state),
         }
 
-    # --- notebook (SSH, comando forçado) ---------------------------------------------------------
+    # --- script restrito (PC: direto; notebook: SSH com comando forçado) -------------------------
 
     def _ssh_argv(self, remote: str) -> list[str]:
         host = settings.sexta_notebook_host
@@ -261,85 +256,81 @@ class SextaFeiraService:
         _need("ssh")
         code, out = await _run(self._ssh_argv(" ".join(parts)), SSH_TIMEOUT)
         if code != 0:
-            raise SkillError(f"Notebook não respondeu ({parts[0]} {parts[1]}): {out or f'código {code}'}")
+            raise SkillError(f"Notebook não respondeu ({' '.join(parts[:3])}): {out or f'código {code}'}")
+        return out or "ok"
+
+    async def _local(self, *parts: str) -> str:
+        """Mesmo script, rodando aqui no PC."""
+        if not SCRIPT.exists():
+            raise SkillError(f"Script {SCRIPT} não encontrado")
+        code, out = await _run([str(SCRIPT), *parts], LOCAL_TIMEOUT)
+        if code != 0:
+            raise SkillError(f"PC ({' '.join(parts[:3])}): {out or f'código {code}'}")
         return out or "ok"
 
     # --- componentes -----------------------------------------------------------------------------
 
     async def _audio_on(self) -> str:
-        _need(PIPEWIRE)
+        """Áudio do PC -> fone do notebook: o receptor sobe no notebook antes, depois o PC passa a enviar."""
+        nb_ip = _check_tailnet_ip(settings.sexta_notebook_ip)
         port = _check_port(settings.sexta_audio_port)
-        ip = _check_tailnet_ip(settings.sexta_pc_ip)
-        conf = Path(settings.sexta_run_dir) / "rtp-source.conf"
-        conf.parent.mkdir(parents=True, exist_ok=True)
-        conf.write_text(_RTP_SOURCE_CONF.format(port=port))
-        await asyncio.to_thread(self.audio_rx.start, [PIPEWIRE, "-c", str(conf.resolve())])
-        await self._notebook("audio", "on", ip, str(port))
-        return "notebook -> PC (RTP)"
+        await self._notebook("audio", "recv", "on", str(port))
+        await self._local("audio", "send", "on", nb_ip, str(port))
+        return "PC -> fone do notebook (RTP)"
 
     async def _audio_off(self) -> str:
         notes = []
         try:
-            await self._notebook("audio", "off")
+            await self._local("audio", "send", "off")
+        except SkillError as exc:
+            notes.append(str(exc))
+        try:
+            await self._notebook("audio", "recv", "off")
         except SkillError as exc:
             notes.append(f"notebook: {exc}")
-        await asyncio.to_thread(self.audio_rx.stop)
         return "; ".join(notes) or "desligado"
 
     async def _input_on(self, order: list[str]) -> str:
-        config = deskflow_config(order)
-        if config is None:
+        side = pc_side(order)
+        if side is None:
             await self._input_off()
-            return "notebook fora da ordem: nada a compartilhar"
+            return "PC ou notebook fora da ordem: nada a compartilhar"
         _need(DESKFLOW_CORE)
-        ip = _check_tailnet_ip(settings.sexta_pc_ip)
+        nb_ip = _check_tailnet_ip(settings.sexta_notebook_ip)
         port = _check_port(settings.sexta_deskflow_port)
         run_dir = Path(settings.sexta_run_dir)
         run_dir.mkdir(parents=True, exist_ok=True)
-        layout = run_dir / "deskflow-layout.conf"
-        layout.write_text(config)
-        ini = run_dir / "deskflow-server.ini"
-        ini.write_text(deskflow_server_settings(ip, port, layout.resolve()))
-        await asyncio.to_thread(self.input_srv.stop)  # a ordem pode ter mudado: reinicia com a config nova
-        await asyncio.to_thread(self.input_srv.start, [DESKFLOW_CORE, "server", "-s", str(ini.resolve()), "--new-instance"])
-        await self._notebook("input", "on", ip, str(port))
-        return f"PC {'à esquerda' if order.index('pc') < order.index('notebook') else 'à direita'} do notebook"
+        ini = run_dir / "deskflow-client.ini"
+        ini.write_text(deskflow_client_settings(nb_ip, port))
+        await asyncio.to_thread(self.input_cli.stop)  # a ordem pode ter mudado: reinicia com a config nova
+        await self._notebook("input", "server", "on", nb_ip, str(port), side)  # o servidor sobe primeiro
+        await asyncio.to_thread(self.input_cli.start, [DESKFLOW_CORE, "client", "-s", str(ini.resolve()), "--new-instance"])
+        await asyncio.sleep(INPUT_SETTLE)
+        if await asyncio.to_thread(self.input_cli.pid) is None:
+            raise SkillError(f"O cliente Deskflow do PC encerrou logo depois de subir: {self.input_cli.log_tail() or 'sem log'}")
+        return f"PC {'à esquerda' if side == 'left' else 'à direita'} do notebook"
 
     async def _input_off(self) -> str:
         notes = []
+        await asyncio.to_thread(self.input_cli.stop)
         try:
-            await self._notebook("input", "off")
+            await self._notebook("input", "server", "off")
         except SkillError as exc:
             notes.append(f"notebook: {exc}")
-        await asyncio.to_thread(self.input_srv.stop)
         return "; ".join(notes) or "desligado"
 
+    def _android_host(self, device: str) -> str:
+        return _check_tailnet_ip({"tablet": settings.sexta_tablet_host, "phone": settings.sexta_phone_host}[device])
+
     async def _android_on(self, device: str) -> str:
-        _need("adb")
-        _need("scrcpy")
-        host = {"tablet": settings.sexta_tablet_host, "phone": settings.sexta_phone_host}[device]
-        serial = f"{host}:{_check_port(settings.sexta_adb_port)}"
-        async with self._adb_lock:  # dois `adb connect` ao mesmo tempo brigam para subir o daemon
-            await _run(["adb", "start-server"], ADB_TIMEOUT)
-            code, out = await _run(["adb", "connect", serial], ADB_TIMEOUT)
-        if code != 0 or "connected to" not in out or "cannot" in out or "failed" in out:
-            reason = next((ln for ln in reversed(out.splitlines()) if ln.strip()), "sem resposta")
-            raise SkillError(
-                f"{DEVICE_LABELS[device]} inacessível por adb ({reason}). Com o cabo USB, rode uma vez: "
-                f"adb tcpip {settings.sexta_adb_port} (zera quando o aparelho reinicia)"
-            )
-        argv = ["scrcpy", "--serial", serial, "--window-title", f"Sexta Feira - {DEVICE_LABELS[device]}"]
-        await asyncio.to_thread(self.android[device].start, argv)
-        return "janela aberta"
+        """A janela do scrcpy abre no notebook (adb dele, pela tailnet): usa o teclado/mouse/fone do notebook."""
+        host, port = self._android_host(device), _check_port(settings.sexta_adb_port)
+        await self._notebook("android", "on", host, str(port), f"Sexta-Feira-{DEVICE_LABELS[device]}")
+        return "janela aberta no notebook"
 
     async def _android_off(self, device: str) -> str:
-        await asyncio.to_thread(self.android[device].stop)
-        host = {"tablet": settings.sexta_tablet_host, "phone": settings.sexta_phone_host}[device]
-        if shutil.which("adb"):
-            try:
-                await _run(["adb", "disconnect", f"{host}:{settings.sexta_adb_port}"], ADB_TIMEOUT)
-            except SkillError:
-                pass
+        host, port = self._android_host(device), _check_port(settings.sexta_adb_port)
+        await self._notebook("android", "off", host, str(port))
         return "desligado"
 
     # --- API pública -----------------------------------------------------------------------------
@@ -357,15 +348,17 @@ class SextaFeiraService:
     async def activate(self) -> dict:
         state = self._load()
         order = state["order"]
-        steps: dict[str, object] = {"audio": self._audio_on() if "notebook" in order else None,
-                                    "input": self._input_on(order)}
+        both = "pc" in order  # áudio e teclado só fazem sentido com o PC na mesa
+        steps: dict[str, object] = {"audio": self._audio_on() if both else None,
+                                    "input": self._input_on(order) if both else None}
         for device in ANDROID:
             steps[DEVICE_LABELS[device]] = self._android_on(device) if device in order else None
         names = [n for n, coro in steps.items() if coro is not None]
         results = await asyncio.gather(*(self._guard(steps[n]) for n in names))
         components = dict(zip(names, results))
+        android = [d for d in ANDROID if components.get(DEVICE_LABELS[d], {}).get("ok")]
         any_ok = any(r["ok"] for r in components.values())
-        self._save({"active": any_ok or state["active"], "order": order})
+        self._save({"active": any_ok or state["active"], "order": order, "android": android})
         log.info("Sexta Feira ativada: %s", {n: r["ok"] for n, r in components.items()})
         return {"active": any_ok or state["active"], "order": [DEVICE_LABELS[d] for d in order], "components": components}
 
@@ -374,30 +367,34 @@ class SextaFeiraService:
         steps = {"audio": self._audio_off(), "input": self._input_off(),
                  **{DEVICE_LABELS[d]: self._android_off(d) for d in ANDROID}}
         results = await asyncio.gather(*(self._guard(c) for c in steps.values()))
-        self._save({"active": False, "order": state["order"]})
+        self._save({"active": False, "order": state["order"], "android": []})
         log.info("Sexta Feira desativada")
         return {"active": False, "components": dict(zip(steps, results))}
 
     async def configure(self, order) -> dict:
-        """Define a ordem esquerda -> direita. Só com a Sexta Feira ativa (pedido do usuário); reaplica o teclado/mouse."""
+        """Define a ordem esquerda -> direita. Só com a Sexta Feira ativa (pedido do usuário); reaplica tudo."""
         state = self._load()
         if not self._is_active(state):
             raise SkillError("A Sexta Feira não está ativa. Ative primeiro ('ativar sexta feira') e depois configure.")
         new_order = validate_order(order)
-        self._save({"active": True, "order": new_order})
+        android = list(state["android"])
         result: dict = {"order": [DEVICE_LABELS[d] for d in new_order],
-                        "note": "tablet e celular são janelas no PC: a posição só vale para o notebook"}
+                        "note": "tablet e celular são janelas no notebook: a posição só vale para o PC"}
         result["input"] = await self._guard(self._input_on(new_order))
-        # tablet/celular que entraram/saíram da ordem
+        if "pc" in new_order:
+            result["audio"] = await self._guard(self._audio_on())
+        else:
+            await self._guard(self._audio_off())
         for device in ANDROID:
+            label = DEVICE_LABELS[device]
             if device in new_order:
-                result[DEVICE_LABELS[device]] = await self._guard(self._android_on(device))
+                result[label] = await self._guard(self._android_on(device))
+                if result[label]["ok"] and device not in android:
+                    android.append(device)
             else:
                 await self._guard(self._android_off(device))
-        if "notebook" not in new_order:
-            await self._guard(self._audio_off())
-        else:
-            result["audio"] = await self._guard(self._audio_on())
+                android = [d for d in android if d != device]
+        self._save({"active": True, "order": new_order, "android": android})
         return result
 
 

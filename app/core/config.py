@@ -32,8 +32,8 @@ class Settings(BaseSettings):
     # Protocolo Sexta Feira (áudio unificado + teclado/mouse compartilhados + tablet/celular via scrcpy), tudo na tailnet
     sexta_state_path: str = "data/sexta_feira.json"  # estado (ativa?) e ordem dos aparelhos
     sexta_run_dir: str = "data/sexta_feira"  # pidfiles e configs geradas (rtp, deskflow)
-    sexta_pc_ip: str = "100.64.0.13"  # IP Tailscale deste PC: para onde o notebook manda o áudio e onde conecta o teclado
     sexta_notebook_host: str = "notebook-vitor"  # nome MagicDNS/IP Tailscale do notebook (SSH com comando forçado)
+    sexta_notebook_ip: str = "100.64.0.11"  # IP Tailscale do notebook: onde roda o servidor Deskflow (o PC é cliente)
     sexta_notebook_user: str = ""  # usuário no notebook; vazio = o mesmo usuário deste PC
     sexta_ssh_key: str = "~/.ssh/jarvis_notebook"
     sexta_tablet_host: str = "100.64.0.10"  # adb sem fio (porta 5555) via Tailscale

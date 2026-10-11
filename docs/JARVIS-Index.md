@@ -8,3 +8,36 @@ Bem-vindo ao núcleo de documentação do JARVIS, um assistente inteligente e pr
 * [[Controlo-Hardware-OpenRGB]] - A ponte de comunicação com o hardware físico.
 * [[Registo-Ferramentas]] - As ferramentas (*tools*) disponíveis para o agente.
 * [[Acesso-Remoto-Tailscale]] - Acesso global seguro via Tailscale (VPN de malha), clientes e firewall.
+* [[Sexta-Feira]] - Protocolo que junta PC, notebook, tablet e celular (áudio, teclado/mouse, janelas Android) com o notebook como mesa.
+* [[contexto]] - Estado atual completo do projeto (fonte da verdade).
+* [[Diario-de-Sessoes]] - Registro cronológico do que foi conversado, decidido e feito.
+
+## Grafo da arquitetura
+
+```mermaid
+graph LR
+    Cel[Celular / painel web] -->|HTTPS Tailscale Serve| API
+    subgraph PC[PC - data center headless]
+        API[FastAPI] --> Agente[Agent loop]
+        Agente --> Ollama[Ollama qwen2.5:7b]
+        Agente --> Tools[Tools]
+        API --> Voz[STT Faster-Whisper / TTS Piper]
+        Tools --> RGB[OpenRGB - RAM]
+        Tools --> Sistema[Apps, URLs, MPRIS]
+        Tools --> SF[Sexta Feira]
+        SF --> Script1[scripts/sexta-feira local]
+        SF --> DFC[Deskflow cliente]
+    end
+    subgraph NB[Notebook - mesa de trabalho]
+        Script2[scripts/sexta-feira via SSH forçado]
+        DFS[Deskflow servidor]
+        Fone[Fone: áudio do PC]
+        Scrcpy[scrcpy: janelas Android]
+    end
+    SF -->|SSH restrito| Script2
+    Script1 -->|RTP áudio| Fone
+    DFC <-->|teclado e mouse| DFS
+    Script2 --> Scrcpy
+    Scrcpy -->|adb sem fio| Tablet[Tablet / celular Android]
+```
+

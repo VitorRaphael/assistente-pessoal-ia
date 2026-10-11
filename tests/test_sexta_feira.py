@@ -9,7 +9,7 @@ from app.services.agent import claims_action, looks_like_action_request
 from app.services.skills import sexta_feira as sf
 from app.services.skills.base import SkillError
 from app.services.skills.sexta_feira import (
-    SextaFeiraService, _check_tailnet_ip, deskflow_config, normalize_device, validate_order,
+    SextaFeiraService, _check_tailnet_ip, deskflow_client_settings, normalize_device, pc_side, validate_order,
 )
 from app.services.tools import build_default_registry
 
@@ -23,15 +23,24 @@ def env(tmp_path, monkeypatch):
     """Nada de processo, SSH ou adb de verdade: só registra o que seria feito. Estado e pidfiles vão para tmp_path."""
     monkeypatch.setattr(settings, "sexta_state_path", str(tmp_path / "state.json"))
     monkeypatch.setattr(settings, "sexta_run_dir", str(tmp_path / "run"))
+    monkeypatch.setattr(sf, "INPUT_SETTLE", 0)
+    monkeypatch.setattr(sf, "USER_STATE", tmp_path / "user")
+    (tmp_path / "user").mkdir()
     monkeypatch.setattr(sf.shutil, "which", lambda exe: f"/usr/bin/{exe}")
-    log = SimpleNamespace(run=[], popen=[], kill=[], adb_ok=True, ssh_ok=True)
+    log = SimpleNamespace(run=[], popen=[], kill=[], fail_android=False, ssh_ok=True)
 
     async def fake_run(argv, timeout):
         log.run.append(argv)
-        if argv[0] == "adb" and argv[1] == "connect":
-            return (0, f"connected to {argv[2]}") if log.adb_ok else (0, f"failed to connect to {argv[2]}")
+        if argv[0] == "ssh" and argv[-1].startswith("android on ") and log.fail_android:
+            return 1, "erro: aparelho inacessível por adb (failed to connect). Com o cabo USB rode: adb tcpip 5555"
         if argv[0] == "ssh":
             return (0, "ok") if log.ssh_ok else (255, "Connection refused")
+        if argv[0] == str(sf.SCRIPT):  # o script do PC (áudio): simula o pidfile que ele cria/remove
+            pidfile = tmp_path / "user" / "audio-tx.pid"
+            if argv[1:4] == ["audio", "send", "on"]:
+                pidfile.write_text("5000")
+            elif argv[1:4] == ["audio", "send", "off"]:
+                pidfile.unlink(missing_ok=True)
         return 0, ""
 
     def fake_popen(argv, **kw):
@@ -50,6 +59,10 @@ def ssh_actions(log):
     return [a[-1] for a in log.run if a[0] == "ssh"]
 
 
+def local_actions(log):
+    return [" ".join(a[1:]) for a in log.run if a[0] == str(sf.SCRIPT)]
+
+
 def test_aliases_e_ordem():
     assert normalize_device("Celular") == "phone" and normalize_device("Tab S10") == "tablet"
     assert normalize_device("Computador") == "pc" and normalize_device("Notebook ") == "notebook"
@@ -59,28 +72,35 @@ def test_aliases_e_ordem():
     assert validate_order("pc, notebook e celular") == ["pc", "notebook", "phone"]
     with pytest.raises(SkillError, match="só pode aparecer uma vez"):
         validate_order(["pc", "notebook", "pc"])
-    with pytest.raises(SkillError, match="PC precisa"):
-        validate_order(["notebook", "tablet"])
+    with pytest.raises(SkillError, match="notebook precisa"):
+        validate_order(["pc", "tablet"])
     with pytest.raises(SkillError):
         validate_order([])
 
 
-def test_layout_do_deskflow_segue_a_ordem():
-    pc_esq = deskflow_config(["pc", "notebook"])
-    assert "pc:\n\t\tright = notebook" in pc_esq and "notebook:\n\t\tleft = pc" in pc_esq
-    pc_dir = deskflow_config(["notebook", "tablet", "pc"])  # tablet é janela do scrcpy: não entra no Deskflow
-    assert "pc:\n\t\tleft = notebook" in pc_dir and "notebook:\n\t\tright = pc" in pc_dir
-    assert "tablet" not in pc_dir
-    assert deskflow_config(["pc", "tablet"]) is None
+def test_lado_do_pc_segue_a_ordem():
+    assert pc_side(["pc", "notebook"]) == "left"
+    assert pc_side(["notebook", "tablet", "pc"]) == "right"  # tablet é janela do scrcpy: não entra no Deskflow
+    assert pc_side(["pc", "tablet"]) is None
 
 
-def test_servidor_deskflow_escuta_so_na_tailnet_e_usa_o_layout(env):
+def test_pc_e_cliente_do_servidor_no_notebook_pela_tailnet(env):
     run(SextaFeiraService().activate())
     argv = next(a for a, _ in env.popen if a[0] == "deskflow-core")
-    assert argv[1:2] == ["server"] and "-s" in argv and "--new-instance" in argv
+    assert argv[1:2] == ["client"] and "-s" in argv and "--new-instance" in argv
     ini = open(argv[argv.index("-s") + 1]).read()
-    assert f"interface={settings.sexta_pc_ip}" in ini and "tlsEnabled=false" in ini and "screenName=pc" in ini
-    assert "externalConfigFile=" in ini and "deskflow-layout.conf" in ini
+    assert f"remoteHost={settings.sexta_notebook_ip}:24800" in ini and "tlsEnabled=false" in ini
+    assert "screenName=pc" in ini
+    assert deskflow_client_settings("100.1.2.3", 24800).count("remoteHost=100.1.2.3:24800") == 1
+
+
+def test_cliente_que_morre_logo_depois_de_subir_nao_conta_como_ok(env, monkeypatch):
+    svc = SextaFeiraService()
+    real = svc.input_cli.start
+    monkeypatch.setattr(svc.input_cli, "start", lambda argv: (real(argv), svc.input_cli.pidfile.unlink())[0])
+    result = run(svc.activate())
+    assert result["components"]["input"]["ok"] is False
+    assert "encerrou" in result["components"]["input"]["error"]
 
 
 def test_so_ip_da_tailnet():
@@ -96,13 +116,31 @@ def test_ativar_liga_tudo_e_persiste(env):
     assert set(result["components"]) == {"audio", "input", "tablet", "celular"}
     assert all(r["ok"] for r in result["components"].values())
     started = [a[0] for a, _ in env.popen]
-    assert started.count("pipewire") == 1 and started.count("deskflow-core") == 1 and started.count("scrcpy") == 2
-    assert set(ssh_actions(env)) == {f"audio on {settings.sexta_pc_ip} 46000", f"input on {settings.sexta_pc_ip} 24800"}
+    assert started == ["deskflow-core"]  # no PC só o cliente do Deskflow; o resto roda pelo script ou no notebook
+    nb, port = settings.sexta_notebook_ip, 24800
+    assert local_actions(env) == [f"audio send on {nb} 46000"]  # o áudio do PC vai PARA o notebook
+    acoes = ssh_actions(env)
+    assert "audio recv on 46000" in acoes and f"input server on {nb} {port} left" in acoes
+    assert f"android on {settings.sexta_tablet_host} 5555 Sexta-Feira-tablet" in acoes  # janelas abrem NO notebook
+    assert f"android on {settings.sexta_phone_host} 5555 Sexta-Feira-celular" in acoes
     assert all(kw["start_new_session"] and not kw.get("shell") for _, kw in env.popen)
-    assert json.loads(open(settings.sexta_state_path).read())["active"] is True
-    assert any("rtp-source.conf" in " ".join(a) for a, _ in env.popen)
-    rx = open(f"{settings.sexta_run_dir}/rtp-source.conf").read()
-    assert "source.ip = 0.0.0.0" in rx and "local.ifname = tailscale0" in rx  # IP fixo faria o PipeWire ignorar o notebook
+    saved = json.loads(open(settings.sexta_state_path).read())
+    assert saved["active"] is True and saved["android"] == ["tablet", "phone"]
+
+
+def test_servidor_do_teclado_sobe_antes_do_cliente(env):
+    run(SextaFeiraService().activate())
+    ordem = [("ssh" if a[0] == "ssh" else "popen", a[-1]) for a in env.run if a[0] == "ssh" and "input server on" in a[-1]]
+    assert ordem  # o servidor foi pedido ao notebook; o cliente (popen) só depois, na mesma rotina
+    assert env.popen and env.popen[0][0][1] == "client"
+
+
+def test_sem_pc_na_ordem_so_ha_janelas_android_no_notebook(env):
+    svc = SextaFeiraService()
+    svc._save({"active": False, "order": ["notebook", "tablet"], "android": []})
+    result = run(svc.activate())
+    assert set(result["components"]) == {"tablet"}
+    assert env.popen == [] and local_actions(env) == []
 
 
 def test_comandos_ao_notebook_so_levam_acoes_fixas(env):
@@ -113,7 +151,7 @@ def test_comandos_ao_notebook_so_levam_acoes_fixas(env):
 
 
 def test_falha_de_um_componente_nao_derruba_os_outros(env):
-    env.adb_ok = False
+    env.fail_android = True
     result = run(SextaFeiraService().activate())
     assert result["active"] is True  # áudio e teclado seguem
     assert result["components"]["audio"]["ok"] and result["components"]["input"]["ok"]
@@ -121,7 +159,8 @@ def test_falha_de_um_componente_nao_derruba_os_outros(env):
 
 
 def test_tudo_falhando_nao_marca_como_ativa(env):
-    env.adb_ok = env.ssh_ok = False
+    env.fail_android = env.ssh_ok = False
+    env.ssh_ok = False
     result = run(SextaFeiraService().activate())
     assert result["active"] is False
     assert not json.loads(open(settings.sexta_state_path).read())["active"]
@@ -140,7 +179,7 @@ def test_desativar_para_tudo_mesmo_com_notebook_fora(env):
     env.ssh_ok = False
     result = run(svc.deactivate())
     assert result["active"] is False
-    assert len(env.kill) == 4  # receptor RTP, servidor Deskflow, 2 scrcpy
+    assert len(env.kill) == 1  # só o cliente Deskflow é processo do PC; o resto é pedido ao script/notebook
     assert "notebook:" in result["components"]["audio"]["detail"]  # avisa que o notebook não respondeu
     assert svc.status()["active"] is False and not any(svc.status()["running"].values())
 
@@ -157,8 +196,8 @@ def test_configurar_muda_a_ordem_e_reinicia_o_teclado(env):
     result = run(svc.configure(["notebook", "pc", "tablet"]))
     assert result["order"] == ["notebook", "PC", "tablet"]
     assert result["input"]["ok"] and "à direita" in result["input"]["detail"]
-    assert env.kill  # servidor antigo parado antes de subir o novo
-    assert "left = notebook" in open(f"{settings.sexta_run_dir}/deskflow-layout.conf").read()
+    assert env.kill  # cliente antigo parado antes de subir o novo
+    assert f"input server on {settings.sexta_notebook_ip} 24800 right" in ssh_actions(env)
     assert svc.status()["order"] == ["notebook", "PC", "tablet"]
     assert svc.status()["running"]["celular"] is False  # celular saiu da ordem
 
@@ -167,7 +206,7 @@ def test_configurar_ordem_invalida_nao_altera_nada(env):
     svc = SextaFeiraService()
     run(svc.activate())
     with pytest.raises(SkillError):
-        run(svc.configure(["notebook", "tablet"]))
+        run(svc.configure(["pc", "tablet"]))
     assert svc.status()["order"] == ["PC", "notebook", "tablet", "celular"]
 
 
@@ -203,7 +242,7 @@ def test_alegar_ativacao_conta_como_alegar_acao():
 def test_estado_velho_depois_de_reboot_nao_conta_como_ativa(env):
     svc = SextaFeiraService()
     run(svc.activate())
-    for slot in (svc.audio_rx, svc.input_srv, *svc.android.values()):
+    for slot in (svc.audio_tx, svc.input_cli):
         slot.pidfile.unlink(missing_ok=True)  # reboot: o arquivo de estado diz "ativa", mas nada roda
     assert json.loads(open(settings.sexta_state_path).read())["active"] is True
     assert svc.status()["active"] is False

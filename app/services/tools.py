@@ -239,7 +239,7 @@ def build_default_registry() -> ToolRegistry:
         name="sexta_feira_on",
         description=(
             "Ativa o protocolo Sexta Feira: junta os aparelhos do usuário (PC, notebook, tablet, celular) numa mesa só. "
-            "Unifica o áudio no fone do PC e compartilha o teclado e o mouse do PC com o notebook, tablet e celular. "
+            "A mesa é o notebook: o áudio do PC toca no fone do notebook, o teclado e o mouse do notebook controlam o PC e o tablet/celular abrem em janelas no notebook. "
             "Use para 'ativar/ligar/iniciar a Sexta Feira' (ou o protocolo Sexta Feira)."
         ),
         parameters={"type": "object", "properties": {}},
