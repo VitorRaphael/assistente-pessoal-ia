@@ -190,12 +190,33 @@ context.modules = [
 ]
 EOF
   start_proc audio-rx "rtp-source.conf" pipewire -c "$STATE/rtp-source.conf"
+  # Fone Bluetooth conectado vira a saída padrão enquanto a Sexta Feira estiver ativa (o som recebido e o do próprio
+  # aparelho vão para ele); a saída anterior é guardada para o "off" restaurar. Sem fone, nada muda.
+  local bt; bt="$(bluetooth_sink_id)"
+  if [[ -n "$bt" ]]; then
+    if [[ ! -s "$STATE/recv-previous-sink" ]]; then
+      wpctl inspect @DEFAULT_AUDIO_SINK@ 2>/dev/null | head -1 | grep -oE '^id [0-9]+' | cut -d' ' -f2 >"$STATE/recv-previous-sink" || true
+    fi
+    wpctl set-default "$bt" && echo "áudio: saída padrão agora é o fone Bluetooth (nó $bt)"
+  fi
   echo "áudio: recebendo RTP na porta $PORT"
+}
+
+bluetooth_sink_id() {  # id do primeiro sink Bluetooth (A2DP) conectado, ou vazio
+  pw-dump 2>/dev/null | python3 -c '
+import json, sys
+for o in json.load(sys.stdin):
+    p = o.get("info", {}).get("props", {}) if o.get("type") == "PipeWire:Interface:Node" else {}
+    if p.get("media.class") == "Audio/Sink" and str(p.get("node.name", "")).startswith("bluez_output"):
+        print(o["id"]); break' || true
 }
 
 audio_recv_off() {
   need_args 0 0
   stop_proc audio-rx "rtp-source.conf"
+  local prev; prev="$(cat "$STATE/recv-previous-sink" 2>/dev/null || true)"
+  [[ -n "$prev" ]] && wpctl set-default "$prev" 2>/dev/null || true
+  rm -f "$STATE/recv-previous-sink"
   echo "áudio: recepção desligada"
 }
 
