@@ -32,7 +32,7 @@ Você pediu um Jarvis que faça o básico **rápido e certo**, que **conheça a 
 | Segurança | A API não tinha autenticação; nada era registrado | Níveis de permissão, auditoria, confirmação, token opcional |
 | Telas apagando durante a Sexta Feira | Nada impedia | Telas sempre ligadas enquanto a Sexta Feira está ativa + `desligar_telas` |
 
-Números: de 207 para **mais de 290 testes**, todos passando. Tudo foi commitado por etapas na branch `docs/baseline-etapa-a` e enviado ao GitHub.
+Números: de 207 para **316 testes**, todos passando. Tudo foi commitado por etapas na branch `docs/baseline-etapa-a` e enviado ao GitHub.
 
 ---
 
@@ -184,7 +184,7 @@ Claude Code é o agente que você usa no terminal (o que está escrevendo isto).
 ### 6.4 Boas práticas de trabalho
 1. **Contexto é recurso.** Quanto mais longa a sessão, mais cara e mais "esquecidiça". Divida em etapas, commite, e deixe o estado nos arquivos (`contexto.md`, diário) em vez de na conversa.
 2. **Peça o plano antes de mudanças grandes** (modo plano) e revise.
-3. **Testes são a rede de segurança**: com testes bons o agente (e você) mexem sem medo; foi isso que permitiu 90 testes novos hoje sem quebrar nada.
+3. **Testes são a rede de segurança**: com testes bons o agente (e você) mexem sem medo; foi isso que permitiu mais de 100 testes novos hoje sem quebrar nada.
 4. **Revisão independente**: um segundo agente lendo o código com olhar adversarial acha o que o autor não vê (usamos hoje).
 5. **Trabalho noturno autônomo** (a ideia do clodfarm): só com tarefas bem delimitadas, em branch/worktree separada, com testes decidindo o que entra e limites de uso. Revisão humana de manhã.
 6. **Commits pequenos e com mensagem clara**: são sua máquina do tempo.
@@ -246,7 +246,24 @@ Uma única implementação (o script) roda no PC e, por SSH restrito, no noteboo
 | "como está o pc?" | sem ferramenta | ~1 s, dados reais |
 | Mudar cor da RAM | ~4 s (LLM) e podia errar | ~instantâneo via roteador (a latência restante é o OpenRGB) |
 | 1ª fala após ociosidade | 13 s (modelo descarregado) | modelo fica 24 h na memória |
-| Testes | 207 | mais de 290 |
+| Testes | 207 | 316 |
+
+### 7.8 A revisão independente (um caso de estudo)
+Depois de escrever tudo, pedi a um **segundo agente**, só de leitura e com instruções adversariais, que tentasse quebrar o código. Ele não achou injeção de comando nem ReDoS, mas achou **bugs reais que eu não tinha visto**, e eu reproduzi todos antes de corrigir:
+
+| Achado | Por que importa | Correção |
+|---|---|---|
+| "**não** ativa a sexta feira" e "sexta feira **ativa?**" ligavam a Sexta Feira | Negação e pergunta executavam ação: o pior tipo de bug de um roteador | Negação/pergunta só permitem **consultas**; "ativa?" vira `sexta_feira_status` |
+| "o monitor **desligou** sozinho" apagava as telas | Verbos no passado (relato) casavam como comando | Regex só no imperativo/infinitivo (`desliga/desligue/desligar`) |
+| "quando é a **próxima**", "pausa a sexta feira" pausavam a música | Palavras curtas sem contexto | Só valem sozinhas (≤2 palavras) ou com "música" |
+| `X-Jarvis-Token: é` gerava erro 500 | `compare_digest` não aceita não-ASCII em `str` | Comparar em **bytes** |
+| O painel nunca pedia o token | Fechar o WebSocket antes do `accept` vira 403; o navegador não vê o código 4401 | Aceitar e então fechar com 4401 |
+| A resposta 401 saía sem cabeçalhos CORS | Ordem dos middlewares | CORS registrado por último (camada mais externa) |
+| Segredos em URL (`?token=abc`) iam para auditoria e logs | `redact` só olhava o nome da chave | Também mascara padrões dentro do texto; logs passam por `redact` |
+| A confirmação não dizia **o que** seria executado | Um "pode sim" poderia aprovar algo injetado | A pergunta mostra `ferramenta(argumentos)` |
+| `screen awake off` esquecia os valores originais mesmo se a restauração falhasse | Perda silenciosa da configuração | Só esquece se **todos** os `set` deram certo |
+
+**Lição:** quem escreve o código tem pontos cegos; revisão independente + testes que reproduzem cada falha (`test_router.py`, `test_security.py`) valem mais que "achar que está certo". Cada achado virou teste para não voltar.
 
 ---
 
@@ -254,7 +271,7 @@ Uma única implementação (o script) roda no PC e, por SSH restrito, no noteboo
 
 Seja cético em relação ao que fiz. Itens honestos:
 1. **Roteador é regra, não compreensão.** Frases fora do padrão caem no LLM (mais lento, menos exato). Isso é o comportamento desejado, mas significa que a cobertura cresce com o uso: o `ver_auditoria` mostra o que passou pelo LLM.
-2. **Falso positivo possível.** Mitigado por testes, mas regex em português sempre terá casos de borda. Se algo executar sem você querer, me diga a frase exata: vira teste.
+2. **Falso positivo possível.** Mitigado por testes e por uma revisão independente (7.8), mas ainda existe, por exemplo "ps5 play" (2 palavras) é lido como comando de música; mas regex em português sempre terá casos de borda. Se algo executar sem você querer, me diga a frase exata: vira teste.
 3. **O token é opcional e desligado.** Sem ele, quem estiver na tailnet manda comandos. Recomendo ligar quando o tablet virar o rosto fixo.
 4. **Nenhuma ferramenta usa `SENSITIVE` ainda.** O mecanismo está testado, mas só será exercitado de verdade quando existir acesso a arquivos.
 5. **Cópia entre PC e notebook** (Deskflow) não funciona neste GNOME sem causar tremor de tela; ficou de fora (WhatsApp resolve).
