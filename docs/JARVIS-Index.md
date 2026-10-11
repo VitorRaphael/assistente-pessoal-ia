@@ -11,6 +11,7 @@ Bem-vindo ao núcleo de documentação do JARVIS, um assistente inteligente e pr
 * [[Sexta-Feira]] - Protocolo que junta PC, notebook, tablet e celular (áudio, teclado/mouse, janelas Android) com o notebook como mesa.
 * [[Jarvis-1.0-Estudo]] - Documento de estudo da versão 1.0: IA, redes neurais, segurança, Claude Code e o que foi construído.
 * [[Roadmap-Upgrade]] - Plano de evolução por fases.
+* [[Pendencias-do-Usuario]] - O que depende de você (sem bloquear o desenvolvimento).
 * [[contexto]] - Estado atual completo do projeto (fonte da verdade).
 * [[Diario-de-Sessoes]] - Registro cronológico do que foi conversado, decidido e feito.
 

@@ -32,7 +32,7 @@ Você pediu um Jarvis que faça o básico **rápido e certo**, que **conheça a 
 | Segurança | A API não tinha autenticação; nada era registrado | Níveis de permissão, auditoria, confirmação, token opcional |
 | Telas apagando durante a Sexta Feira | Nada impedia | Telas sempre ligadas enquanto a Sexta Feira está ativa + `desligar_telas` |
 
-Números: de 207 para **316 testes**, todos passando. Tudo foi commitado por etapas na branch `docs/baseline-etapa-a` e enviado ao GitHub.
+Números: de 207 para **344 testes**, todos passando. Tudo foi commitado por etapas na branch `docs/baseline-etapa-a` e enviado ao GitHub.
 
 ---
 
@@ -240,13 +240,16 @@ Uma única implementação (o script) roda no PC e, por SSH restrito, no noteboo
 ### 7.6 Telas sempre ligadas
 `screen awake on` zera o tempo de apagar tela, bloqueio por inatividade e suspensão (GNOME), guardando os valores originais; ao desativar a Sexta Feira, restaura. `desligar_telas` apaga as telas na hora.
 
+### 7.6b Modo sono
+Comando manual ("dormir", "soneca", "iniciar modo sono", "acordar"). Apaga telas e luz da RAM; pedido entre 20:00 e 05:00 também faz as telas voltarem a apagar em 30 s se você esbarrar (mesmo com a Sexta Feira ativa) até 05:00. **Nunca entra sozinho** (correção sua durante o desenvolvimento: eu tinha agendado a entrada às 20:00; o certo é só sob pedido). Fora da janela só o efeito imediato. Nunca suspende o sistema. Lição de produto: *automatizar além do pedido é um risco*; na dúvida, faça só o que foi pedido. Detalhes em [[Pendencias-do-Usuario]].
+
 ### 7.7 Medidas
 | | Antes | Depois |
 |---|---|---|
 | "como está o pc?" | sem ferramenta | ~1 s, dados reais |
 | Mudar cor da RAM | ~4 s (LLM) e podia errar | ~instantâneo via roteador (a latência restante é o OpenRGB) |
 | 1ª fala após ociosidade | 13 s (modelo descarregado) | modelo fica 24 h na memória |
-| Testes | 207 | 316 |
+| Testes | 207 | 344 |
 
 ### 7.8 A revisão independente (um caso de estudo)
 Depois de escrever tudo, pedi a um **segundo agente**, só de leitura e com instruções adversariais, que tentasse quebrar o código. Ele não achou injeção de comando nem ReDoS, mas achou **bugs reais que eu não tinha visto**, e eu reproduzi todos antes de corrigir:

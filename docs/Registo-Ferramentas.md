@@ -44,3 +44,12 @@ Cada ferramenta tem um **nível** (`app/core/security.py`): `read` (só consulta
 | `listar_comandos` | read | catálogo gerado do próprio registro |
 
 **Roteador de intenções** (`app/services/router.py`): os pedidos básicos (cor da RAM, Sexta Feira, abrir site, mídia, status, telas, comandos) são resolvidos por regras em português *sem LLM*: ~1 s em vez de ~4 s, e sem chute de cor (`app/services/colors.py`). Na dúvida devolve `None` e o LLM assume. Detalhes e motivos em [[Jarvis-1.0-Estudo]].
+
+### Modo sono (2026-10-11)
+| Ferramenta | Nível | O que faz |
+|---|---|---|
+| `modo_dormir_on` | action | apaga telas (PC e notebook) e luz da RAM; pedido entre 20:00 e 05:00 liga o modo noite (telas apagam sozinhas em 30 s) até 05:00 |
+| `modo_dormir_off` | action | encerra o modo e devolve luzes/telas |
+| `modo_dormir_status` | read | estado, até quando |
+
+Comandos: "dormir", "soneca", "iniciar soneca", "iniciar modo sono", "iniciar hora de dormir", "vou dormir"; "acordar", "sair do modo sono". Nunca entra sozinho. Código: `app/services/skills/sleep.py`; script: `screen night on|off`.
