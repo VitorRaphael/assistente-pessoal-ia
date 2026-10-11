@@ -171,6 +171,9 @@ audio_recv_on() {
   need_args 1 1; local PORT="${REST[0]}"
   valid_port "$PORT" || die "porta inválida: $PORT"
   command -v pipewire >/dev/null || die "pipewire ausente"
+  # Fone Bluetooth (LDAC) atrasa ~135 ms; com buffer de 80 ms o PipeWire descarta o áudio recebido.
+  local bt; bt="$(bluetooth_sink_id)"
+  local LAT=80; [[ -n "$bt" ]] && LAT=300
   cat >"$STATE/rtp-source.conf" <<EOF
 context.modules = [
   { name = libpipewire-module-protocol-native }
@@ -181,7 +184,7 @@ context.modules = [
       local.ifname = tailscale0
       source.ip = 0.0.0.0
       source.port = $PORT
-      sess.latency.msec = 80
+      sess.latency.msec = $LAT
       node.name = sexta-feira-rtp-in
       node.description = "Sexta Feira (audio do notebook)"
       stream.props = { media.class = Stream/Output/Audio }
@@ -192,7 +195,6 @@ EOF
   start_proc audio-rx "rtp-source.conf" pipewire -c "$STATE/rtp-source.conf"
   # Fone Bluetooth conectado vira a saída padrão enquanto a Sexta Feira estiver ativa (o som recebido e o do próprio
   # aparelho vão para ele); a saída anterior é guardada para o "off" restaurar. Sem fone, nada muda.
-  local bt; bt="$(bluetooth_sink_id)"
   if [[ -n "$bt" ]]; then
     if [[ ! -s "$STATE/recv-previous-sink" ]]; then
       wpctl inspect @DEFAULT_AUDIO_SINK@ 2>/dev/null | head -1 | grep -oE '^id [0-9]+' | cut -d' ' -f2 >"$STATE/recv-previous-sink" || true
