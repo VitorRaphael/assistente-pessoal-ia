@@ -18,11 +18,11 @@ HOLD_CHARS = 24
 
 TOOL_HINT = (
     "## Regras de uso de ferramentas (prioridade máxima)\n"
-    "1. Você controla o computador do usuário por ferramentas (luzes RGB da RAM, abrir aplicativos e sites, controlar a música). Estas regras valem mais do que "
+    "1. Você controla o computador do usuário por ferramentas (luzes RGB da RAM, abrir aplicativos e sites, controlar a música, protocolo Sexta Feira que une PC/notebook/tablet/celular). Estas regras valem mais do que "
     "qualquer padrão visto no histórico da conversa.\n"
     "2. Todo pedido para mudar cor, trocar efeito, apagar ou consultar as luzes EXIGE chamar a ferramenta "
     "correspondente AGORA, nesta resposta, via tool_calls. O mesmo vale para pedidos de abrir aplicativo ou "
-    "site (open_application / open_url) e de música (media_control / media_now_playing / search_music). Não escreva a chamada como texto/JSON.\n"
+    "site (open_application / open_url) e de música (media_control / media_now_playing / search_music), e de ativar/desativar/configurar a Sexta Feira (sexta_feira_on / sexta_feira_off / sexta_feira_configure; sem a ordem dos aparelhos, pergunte antes de configurar). Não escreva a chamada como texto/JSON.\n"
     "3. O histórico é só contexto: mensagens antigas do assistente sem ferramenta NÃO significam que agora "
     "também deva ser sem ferramenta. Cada pedido de ação é decidido do zero.\n"
     "4. Nunca diga 'pronto', 'feito', 'apaguei' etc. sem ter chamado a ferramenta nesta rodada. "
@@ -51,6 +51,10 @@ FEW_SHOT: list[dict] = [
         {"function": {"name": "open_url", "arguments": {"url": "https://gemini.google.com"}}}]},
     {"role": "tool", "tool_name": "open_url", "content": '{"ok": true, "opened": "https://gemini.google.com"}'},
     {"role": "assistant", "content": "Abri o Gemini no navegador."},
+    {"role": "user", "content": "ativar sexta feira"},
+    {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "sexta_feira_on", "arguments": {}}}]},
+    {"role": "tool", "tool_name": "sexta_feira_on", "content": '{"ok": true, "active": true, "components": {"audio": {"ok": true}, "input": {"ok": true}}}'},
+    {"role": "assistant", "content": "Sexta Feira ativada: áudio unificado e teclado e mouse compartilhados."},
     {"role": "user", "content": "pausa a música"},
     {"role": "assistant", "content": "", "tool_calls": [
         {"function": {"name": "media_control", "arguments": {"action": "pause"}}}]},
@@ -69,6 +73,9 @@ _LIGHT_WORDS = re.compile(r"\b(ram|mem[oó]ria|luz(?:es)?|leds?|rgb|ilumina\w*)\
 _ACTION_WORDS = re.compile(
     r"\b(mud\w*|troc\w*|coloc\w*|deix\w*|p[oõ]e|pon\w*|acend\w*|acen\w*|apag\w*|desliga\w*|lig\w*|defin\w*|"
     r"ajust\w*|muda\w*|qual|quais|status|mostr\w*|list\w*|efeito|modo|cor)\b", re.I)
+_SEXTA = re.compile(r"\b(?:sext\w*|setx\w*|sest\w*)\W+feira\b|\bprotocolo\b", re.I)
+_SEXTA_VERBS = re.compile(
+    r"\b(ativ\w*|lig\w*|inici\w*|desativ\w*|desl\w*|encerr\w*|par\w*|status|est[aá])\b", re.I)
 _OPEN_VERBS = re.compile(r"\b(abr\w*|inici\w*|execut\w*|lan[cç]\w*|acess\w*|entr\w*)\b", re.I)
 _OPEN_TARGETS = re.compile(
     r"\b(navegador|firefox|site|p[aá]gina|gemini|claude|google|youtube|gmail|calculadora|arquivos|editor|"
@@ -79,7 +86,7 @@ _MEDIA_VERBS = re.compile(
 _MEDIA_TARGETS = re.compile(
     r"\b(m[uú]sicas?|faixas?|spotify|player|can[cç][aã]o|playlist|[aá]lbum|reprodu\w+|tocando)\b", re.I)
 _CLAIM = re.compile(
-    r"\b(pronto|feito|abri|pausei|toquei|pulei|retomei|deixei|apaguei|mudei|alterei|troquei|desliguei|acendi|defini|coloquei|ajustei|"
+    r"\b(pronto|feito|abri|ativei|desativei|liguei|configurei|encerrei|pausei|toquei|pulei|retomei|deixei|apaguei|mudei|alterei|troquei|desliguei|acendi|defini|coloquei|ajustei|"
     r"(?:foi|est[aá]|ficou|foram|est[aã]o)\s+(?:\w+\s+)?(?:alterad|apagad|desligad|mudad|acesa|vermelh|azul|verde))", re.I)
 
 
@@ -88,7 +95,8 @@ def looks_like_action_request(message: str) -> bool:
     lights = _LIGHT_WORDS.search(message) and _ACTION_WORDS.search(message)
     opening = _OPEN_VERBS.search(message) and _OPEN_TARGETS.search(message)
     media = _MEDIA_VERBS.search(message) and _MEDIA_TARGETS.search(message)
-    return bool(lights or opening or media)
+    sexta = _SEXTA.search(message) and _SEXTA_VERBS.search(message)
+    return bool(lights or opening or media or sexta)
 
 
 def claims_action(text: str) -> bool:

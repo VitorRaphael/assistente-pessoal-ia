@@ -1,0 +1,251 @@
+#!/usr/bin/env bash
+# Script do NOTEBOOK para o protocolo Sexta Feira do JARVIS. Instalar em ~/.local/bin/sexta-feira.
+#
+# Roda como "comando forçado" do SSH (authorized_keys: command="~/.local/bin/sexta-feira"), então o PC nunca
+# executa comandos livres aqui: só estas ações, com argumentos validados.
+#   audio on <IP-tailnet-do-PC> <porta>   cria uma saída "Sexta Feira" que manda o áudio ao PC por RTP e a torna padrão
+#   audio off                              desfaz e restaura a saída anterior
+#   audio status                           diagnóstico: saída padrão, envio RTP e para onde cada app toca
+#   input on <IP-tailnet-do-PC> [porta]    conecta o teclado/mouse compartilhado (cliente Deskflow)
+#   input off
+#   input status                           diz se o cliente roda e mostra o fim do log (diagnóstico)
+set -euo pipefail
+
+STATE="${XDG_CACHE_HOME:-$HOME/.cache}/sexta-feira"
+mkdir -p "$STATE"
+
+die() { echo "erro: $*" >&2; exit 2; }
+
+# Sessão SSH não tem o ambiente gráfico/áudio do usuário: apontamos para o da sessão local.
+export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+# O Deskflow decide Wayland x X11 por estas variáveis; sem elas ele cai em X11 e falha ("unable to open x11 display").
+for sock in "$XDG_RUNTIME_DIR"/wayland-[0-9]*; do
+  [[ -S "$sock" ]] && { export WAYLAND_DISPLAY="${sock##*/}"; break; }
+done
+export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
+export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-ubuntu:GNOME}"
+export DISPLAY="${DISPLAY:-:0}"  # Xwayland, para apps que ainda pedem X11
+
+# Move para o sink $1 (id do nó) os streams de áudio que ainda não estão nele. Apps já abertos (YouTube, WhatsApp)
+# ficam presos à saída antiga quando só se troca a saída padrão. Guarda os ids movidos para o "off" desfazer.
+move_streams() {
+  local sink=$1 id
+  while read -r id; do
+    [[ -n "$id" ]] || continue
+    pw-metadata -n default "$id" target.node "$sink" >/dev/null 2>&1 && echo "$id" >>"$STATE/moved-streams"
+  done < <(pw-dump 2>/dev/null | SINK="$sink" python3 -c '
+import json, os, sys
+objs = json.load(sys.stdin); sink = int(os.environ["SINK"])
+moved = {m["subject"] for o in objs if o.get("type") == "PipeWire:Interface:Metadata"
+         and o.get("props", {}).get("metadata.name") == "default"
+         for m in o.get("metadata", []) if m.get("key") == "target.node" and str(m.get("value")) == str(sink)}
+for o in objs:
+    p = o.get("info", {}).get("props", {}) if o.get("type") == "PipeWire:Interface:Node" else {}
+    if p.get("media.class") == "Stream/Output/Audio" and o["id"] not in moved:
+        print(o["id"])')
+}
+
+restore_streams() {
+  local id
+  while read -r id; do
+    [[ -n "$id" ]] && pw-metadata -n default -d "$id" target.node >/dev/null 2>&1 || true
+  done < <(sort -u "$STATE/moved-streams" 2>/dev/null)
+  rm -f "$STATE/moved-streams"
+}
+
+# Vigia interno (iniciado por audio_on): move para a saída "Sexta Feira" os apps que abrirem depois, a cada 2 s.
+# Só roda com SEXTA_WATCH definido pelo próprio script; o SSH não consegue definir variáveis de ambiente.
+if [[ "${SEXTA_WATCH:-}" == "1" ]]; then
+  while true; do move_streams "$SEXTA_SINK_ID"; sleep 2; done
+fi
+
+# Quando chamado pelo SSH, a ação vem em SSH_ORIGINAL_COMMAND; localmente, nos argumentos.
+if [[ -n "${SSH_ORIGINAL_COMMAND:-}" ]]; then
+  read -r -a ARGS <<<"$SSH_ORIGINAL_COMMAND"
+  # aceita "sexta-feira audio on ..." ou só "audio on ..."
+  [[ "${ARGS[0]:-}" == "sexta-feira" ]] && ARGS=("${ARGS[@]:1}")
+else
+  ARGS=("$@")
+fi
+AREA="${ARGS[0]:-}"; ACTION="${ARGS[1]:-}"; IP="${ARGS[2]:-}"; PORT="${ARGS[3]:-}"
+
+
+valid_tailnet_ip() {  # 100.64.0.0/10 -> 100.64.x.x a 100.127.x.x
+  [[ "$1" =~ ^100\.([0-9]{2,3})\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || return 1
+  local o2=${BASH_REMATCH[1]}; (( o2 >= 64 && o2 <= 127 )) || return 1
+  local IFS=.; read -r -a o <<<"$1"; for x in "${o[@]}"; do (( x <= 255 )) || return 1; done
+}
+valid_port() { [[ "$1" =~ ^[0-9]{1,5}$ ]] && (( $1 >= 1 && $1 <= 65535 )); }
+
+is_ours() {  # o pidfile ainda aponta para o nosso processo?
+  local pid; pid="$(cat "$STATE/$1.pid" 2>/dev/null)" || return 1
+  [[ -r "/proc/$pid/cmdline" ]] && tr '\0' ' ' <"/proc/$pid/cmdline" | grep -q -- "$2"
+}
+stop_proc() {
+  if is_ours "$1" "$2"; then kill "$(cat "$STATE/$1.pid")" 2>/dev/null || true; fi
+  rm -f "$STATE/$1.pid"
+}
+start_proc() {  # nome, marcador, comando...
+  local name=$1 marker=$2; shift 2
+  if is_ours "$name" "$marker"; then return 0; fi
+  nohup setsid "$@" >"$STATE/$name.log" 2>&1 </dev/null &
+  echo $! >"$STATE/$name.pid"
+}
+
+audio_on() {
+  valid_tailnet_ip "$IP" || die "IP fora da tailnet: $IP"
+  valid_port "$PORT" || die "porta inválida: $PORT"
+  command -v pipewire >/dev/null && command -v wpctl >/dev/null || die "pipewire/wpctl ausentes"
+  cat >"$STATE/rtp-sink.conf" <<EOF
+context.modules = [
+  { name = libpipewire-module-protocol-native }
+  { name = libpipewire-module-client-node }
+  { name = libpipewire-module-adapter }
+  { name = libpipewire-module-rtp-sink
+    args = {
+      destination.ip = $IP
+      destination.port = $PORT
+      sess.name = sexta-feira
+      node.name = sexta-feira-sink
+      node.description = "Sexta Feira (saida)"
+      stream.props = { media.class = Audio/Sink }
+    }
+  }
+]
+EOF
+  # guarda a saída padrão atual (só na 1ª vez) para restaurar no "off"
+  if [[ ! -s "$STATE/previous-sink" ]]; then
+    wpctl inspect @DEFAULT_AUDIO_SINK@ 2>/dev/null | head -1 | grep -oE '^id [0-9]+' | cut -d' ' -f2 >"$STATE/previous-sink" || true
+  fi
+  start_proc audio-tx "rtp-sink.conf" pipewire -c "$STATE/rtp-sink.conf"
+  local id=""
+  for _ in $(seq 1 20); do  # espera o sink aparecer no grafo
+    id="$(wpctl status 2>/dev/null | grep -E '[0-9]+\. Sexta Feira \(saida\)' | grep -oE '[0-9]+\. Sexta' | head -1 | tr -dc 0-9 || true)"
+    [[ -n "$id" ]] && break; sleep 0.25
+  done
+  [[ -n "$id" ]] || die "a saída 'Sexta Feira' não apareceu no PipeWire"
+  wpctl set-default "$id"
+  move_streams "$id"  # apps que já estavam tocando
+  SEXTA_WATCH=1 SEXTA_SINK_ID="$id" start_proc audio-watch "sexta-feira" bash "$0"  # e os que abrirem depois
+  echo "áudio: saída padrão agora manda para $IP:$PORT"
+}
+
+audio_off() {
+  stop_proc audio-watch "sexta-feira"
+  restore_streams
+  local prev; prev="$(cat "$STATE/previous-sink" 2>/dev/null || true)"
+  [[ -n "$prev" ]] && wpctl set-default "$prev" 2>/dev/null || true
+  rm -f "$STATE/previous-sink"
+  stop_proc audio-tx "rtp-sink.conf"
+  echo "áudio: restaurado"
+}
+
+# Deskflow: pacote do sistema ou Flatpak (Ubuntu 24.04 não tem o pacote; versão do Flathub).
+deskflow_cmd() {
+  if command -v deskflow-core >/dev/null; then DESKFLOW=(deskflow-core); DK_DIR="$STATE"
+  elif flatpak info org.deskflow.deskflow >/dev/null 2>&1; then
+    DESKFLOW=(flatpak run --command=deskflow-core org.deskflow.deskflow)
+    DK_DIR="$HOME/.var/app/org.deskflow.deskflow/config"  # visível dentro do sandbox do Flatpak
+  else die "Deskflow ausente (flatpak install flathub org.deskflow.deskflow)"; fi
+}
+
+audio_test() {  # toca um tom de 2 s gerado aqui na saída padrão (deve sair no fone do PC com a Sexta Feira ativa)
+  command -v pw-play >/dev/null || die "pw-play ausente"
+  local wav="$STATE/test-tone.wav"
+  python3 - "$wav" <<'PYEOF'
+import math, struct, sys, wave
+w = wave.open(sys.argv[1], "wb"); w.setnchannels(2); w.setsampwidth(2); w.setframerate(48000)
+frames = []
+for i in range(48000 * 2):
+    env = min(1, i / 4800, (96000 - i) / 4800)
+    v = int(4000 * env * math.sin(2 * math.pi * 660 * i / 48000))
+    frames.append(struct.pack("<hh", v, v))
+w.writeframes(b"".join(frames)); w.close()
+PYEOF
+  pw-play "$wav"
+  echo "tom de teste enviado à saída padrão: $(wpctl inspect @DEFAULT_AUDIO_SINK@ 2>/dev/null | grep -E 'node.description' | head -1 | cut -d'"' -f2)"
+}
+
+audio_status() {
+  echo "saída padrão: $(wpctl inspect @DEFAULT_AUDIO_SINK@ 2>/dev/null | grep -E 'node.description' | head -1 | cut -d'"' -f2) ($(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>&1))"
+  is_ours audio-tx "rtp-sink.conf" && echo "envio RTP: em execução" || echo "envio RTP: parado"
+  is_ours audio-watch "sexta-feira" && echo "vigia de apps: em execução" || echo "vigia de apps: parado"
+  echo "--- apps tocando (app | id | estado | saída | alvo forçado)"
+  pw-dump 2>/dev/null | python3 -c '
+import json, sys
+objs = json.load(sys.stdin)
+nodes = {o["id"]: o for o in objs if o.get("type") == "PipeWire:Interface:Node"}
+forced = {m["subject"]: m["value"] for o in objs if o.get("type") == "PipeWire:Interface:Metadata"
+          and o.get("props", {}).get("metadata.name") == "default"
+          for m in o.get("metadata", []) if m.get("key") == "target.node"}
+dest = {}
+for o in objs:
+    if o.get("type") == "PipeWire:Interface:Link":
+        i = o["info"]; dest.setdefault(i["output-node-id"], set()).add(i["input-node-id"])
+def name(n): return nodes[n]["info"]["props"].get("node.description") or nodes[n]["info"]["props"].get("node.name", "?")
+found = False
+for nid, o in nodes.items():
+    p = o["info"]["props"]
+    if p.get("media.class") == "Stream/Output/Audio":
+        found = True
+        outs = ", ".join(sorted(name(d) for d in dest.get(nid, []) if d in nodes)) or "(sem ligação)"
+        app = p.get("application.name") or p.get("node.name")
+        print("%s | %s | %s | %s | %s" % (app, nid, o["info"].get("state"), outs, forced.get(nid, "-")))
+if not found: print("(nenhum app tocando agora)")'
+  echo "--- serviços de som: pipewire=$(systemctl --user is-active pipewire 2>&1) pipewire-pulse=$(systemctl --user is-active pipewire-pulse 2>&1) pulseaudio=$(systemctl --user is-active pulseaudio 2>&1)"
+  echo "--- sockets de som em $XDG_RUNTIME_DIR: $(ls "$XDG_RUNTIME_DIR" 2>/dev/null | grep -E 'pulse|pipewire|snap' | tr '\n' ' ')"
+  echo "--- firefox: $(pgrep -c -x firefox 2>/dev/null || echo 0) processo(s); $(command -v firefox) ($(snap list firefox 2>/dev/null | tail -1 | awk '{print "snap " $2}'))"
+  echo "--- clientes conectados ao PipeWire (app | binário | acesso)"
+  pw-dump 2>/dev/null | python3 -c '
+import json, sys
+for o in json.load(sys.stdin):
+    if o.get("type") == "PipeWire:Interface:Client":
+        p = o.get("info", {}).get("props", {})
+        print("%s | %s | %s" % (p.get("application.name"), p.get("application.process.binary"), p.get("pipewire.access")))' | sort | uniq -c | head -20
+  echo "--- wpctl (Streams)"; wpctl status 2>&1 | sed -n '/Streams:/,$p' | head -25
+  echo "--- nós de áudio (classe | nome | estado)"
+  pw-dump 2>/dev/null | python3 -c '
+import json, sys
+for o in json.load(sys.stdin):
+    p = o.get("info", {}).get("props", {}) if o.get("type") == "PipeWire:Interface:Node" else {}
+    c = p.get("media.class", "")
+    if "Audio" in c:
+        print("%s | %s | %s" % (c, p.get("node.name"), o["info"].get("state")))' | head -25
+}
+
+input_on() {
+  valid_tailnet_ip "$IP" || die "IP fora da tailnet: $IP"
+  PORT="${PORT:-24800}"; valid_port "$PORT" || die "porta inválida: $PORT"
+  deskflow_cmd
+  mkdir -p "$DK_DIR"
+  # TLS desligado: o tráfego já vai dentro do WireGuard do Tailscale (precisa bater com o servidor)
+  printf '[core]\nscreenName=notebook\n[client]\nremoteHost=%s:%s\n[security]\ntlsEnabled=false\n' "$IP" "$PORT" >"$DK_DIR/sexta-feira-client.ini"
+  start_proc input-client "sexta-feira-client.ini" "${DESKFLOW[@]}" client -s "$DK_DIR/sexta-feira-client.ini" --new-instance
+  echo "teclado/mouse: cliente conectando em $IP:$PORT"
+}
+
+input_status() {
+  if is_ours input-client "sexta-feira-client.ini" || flatpak ps 2>/dev/null | grep -q org.deskflow.deskflow; then
+    echo "cliente: em execução"; else echo "cliente: parado"; fi
+  echo "--- ambiente: sessão=$XDG_SESSION_TYPE wayland=$WAYLAND_DISPLAY display=$DISPLAY; sockets: $(ls "$XDG_RUNTIME_DIR" | grep -E '^wayland' | tr '\n' ' ')"
+  echo "--- log (últimas linhas)"; tail -n 15 "$STATE/input-client.log" 2>/dev/null || echo "(sem log)"
+}
+
+input_off() {
+  stop_proc input-client "sexta-feira-client.ini"
+  flatpak kill org.deskflow.deskflow 2>/dev/null || true  # no Flatpak o processo real é o do sandbox
+  echo "teclado/mouse: desligado"
+}
+
+case "$AREA $ACTION" in
+  "audio on") audio_on ;;
+  "audio off") audio_off ;;
+  "audio status") audio_status ;;
+  "audio test") audio_test ;;
+  "input on") input_on ;;
+  "input off") input_off ;;
+  "input status") input_status ;;
+  *) die "ação não permitida" ;;
+esac

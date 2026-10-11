@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from app.services.lighting import LightingError, lighting
 from app.services.skills.base import SkillError
 from app.services.skills.media import ACTIONS, media, spotify_search_url
+from app.services.skills.sexta_feira import sexta_feira
 from app.services.skills.system import APPS, system
 
 log = logging.getLogger(__name__)
@@ -112,6 +113,25 @@ async def _search_music(query) -> dict:
     return {"ok": True, "opened": await system.open_url(spotify_search_url(str(query)))}
 
 
+# --- Protocolo Sexta Feira -----------------------------------------------------------------------
+
+async def _sexta_feira_on() -> dict:
+    result = await sexta_feira.activate()
+    return {"ok": result["active"], **result}
+
+
+async def _sexta_feira_off() -> dict:
+    return {"ok": True, **await sexta_feira.deactivate()}
+
+
+async def _sexta_feira_configure(order) -> dict:
+    return {"ok": True, **await sexta_feira.configure(order)}
+
+
+async def _sexta_feira_status() -> dict:
+    return {"ok": True, **sexta_feira.status()}
+
+
 def build_default_registry() -> ToolRegistry:
     registry = ToolRegistry()
     registry.register(Tool(
@@ -214,5 +234,44 @@ def build_default_registry() -> ToolRegistry:
             "required": ["query"],
         },
         handler=_search_music,
+    ))
+    registry.register(Tool(
+        name="sexta_feira_on",
+        description=(
+            "Ativa o protocolo Sexta Feira: junta os aparelhos do usuário (PC, notebook, tablet, celular) numa mesa só. "
+            "Unifica o áudio no fone do PC e compartilha o teclado e o mouse do PC com o notebook, tablet e celular. "
+            "Use para 'ativar/ligar/iniciar a Sexta Feira' (ou o protocolo Sexta Feira)."
+        ),
+        parameters={"type": "object", "properties": {}},
+        handler=_sexta_feira_on,
+    ))
+    registry.register(Tool(
+        name="sexta_feira_off",
+        description="Desativa o protocolo Sexta Feira e devolve cada aparelho ao normal (áudio, teclado e mouse). Use para 'desativar/desligar/encerrar a Sexta Feira'.",
+        parameters={"type": "object", "properties": {}},
+        handler=_sexta_feira_off,
+    ))
+    registry.register(Tool(
+        name="sexta_feira_configure",
+        description=(
+            "Define a posição dos aparelhos na mesa, da ESQUERDA para a DIREITA (o mouse atravessa a borda da tela nessa ordem). "
+            "Só funciona com a Sexta Feira ativa. Se o usuário pedir 'configurar Sexta Feira' sem dizer a ordem, NÃO chame esta "
+            "ferramenta: pergunte a ordem. Aparelhos: pc, notebook, tablet, celular. O PC deve estar na lista."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {"order": {
+                "type": "array", "items": {"type": "string"},
+                "description": "Aparelhos da esquerda para a direita, ex.: [\"notebook\", \"pc\", \"tablet\"]",
+            }},
+            "required": ["order"],
+        },
+        handler=_sexta_feira_configure,
+    ))
+    registry.register(Tool(
+        name="sexta_feira_status",
+        description="Diz se a Sexta Feira está ativa, a ordem atual dos aparelhos e o que está em execução.",
+        parameters={"type": "object", "properties": {}},
+        handler=_sexta_feira_status,
     ))
     return registry
