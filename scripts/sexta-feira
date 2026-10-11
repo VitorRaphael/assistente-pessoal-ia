@@ -288,7 +288,9 @@ input_server_on() {
   printf 'section: screens\n\tnotebook:\n\tpc:\nend\nsection: links\n\tnotebook:\n\t\t%s = pc\n\tpc:\n\t\t%s = notebook\nend\n' \
     "$SIDE" "$other" >"$DK_DIR/sexta-feira-layout.conf"
   # TLS desligado: o tráfego já vai dentro do WireGuard do Tailscale (precisa bater com o cliente do PC)
-  printf '[core]\nscreenName=notebook\nport=%s\ninterface=%s\n[server]\nexternalConfig=true\nexternalConfigFile=%s\n[security]\ntlsEnabled=false\n' \
+  # Deskflow >= 1.27 (Flatpak) lê as telas dos grupos "computer_*" do próprio ini e ignora a seção "screens" do
+  # layout (sem isso: 'unknown computer name'); a 1.26 (apt) ainda exige a seção. Mandamos as duas formas.
+  printf '[core]\nscreenName=notebook\nport=%s\ninterface=%s\n[server]\nexternalConfig=true\nexternalConfigFile=%s\n[security]\ntlsEnabled=false\n[computer_notebook]\nname=notebook\n[computer_pc]\nname=pc\n' \
     "$PORT" "$IP" "$DK_DIR/sexta-feira-layout.conf" >"$DK_DIR/sexta-feira-server.ini"
   stop_proc input-server "sexta-feira-server.ini"  # a ordem pode ter mudado: reinicia com o layout novo
   start_proc input-server "sexta-feira-server.ini" "${DESKFLOW[@]}" server -s "$DK_DIR/sexta-feira-server.ini" --new-instance
