@@ -289,5 +289,6 @@ def test_listar_comandos_lista_todas_as_ferramentas():
     assert all(c["description"] for c in out["commands"]) and "desligar_telas" in registry.names()
 
 
-def test_deskflow_liga_o_wl_clipboard_no_wayland():
-    assert "wlClipboard=true" in deskflow_client_settings("100.1.2.3", 24800)  # sem isso a cópia entre máquinas não passa
+def test_deskflow_nao_liga_o_wl_clipboard():
+    # No GNOME o wl-clipboard rouba o foco (dock treme, tela pisca); a cópia entre máquinas fica de fora do Deskflow.
+    assert "wlClipboard" not in deskflow_client_settings("100.1.2.3", 24800)

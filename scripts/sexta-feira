@@ -377,7 +377,7 @@ input_server_on() {
   # Deskflow >= 1.27 (Flatpak) lê as telas dos grupos "computer_*" do próprio ini e ignora a seção "screens" do
   # layout (sem isso: 'unknown computer name'); a 1.26 (apt) ainda exige a seção. Mandamos as duas formas.
   cp -f "$DK_DIR/sexta-feira-server.ini" "$DK_DIR/sexta-feira-server.ini.old" 2>/dev/null || true
-  printf '[core]\nscreenName=notebook\nwlClipboard=true\nport=%s\ninterface=%s\n[server]\nexternalConfig=true\nexternalConfigFile=%s\n[security]\ntlsEnabled=false\n[computer_notebook]\nname=notebook\n[computer_pc]\nname=pc\n' \
+  printf '[core]\nscreenName=notebook\nport=%s\ninterface=%s\n[server]\nexternalConfig=true\nexternalConfigFile=%s\n[security]\ntlsEnabled=false\n[computer_notebook]\nname=notebook\n[computer_pc]\nname=pc\n' \
     "$PORT" "$IP" "$DK_DIR/sexta-feira-layout.conf" >"$DK_DIR/sexta-feira-server.ini"
   keep_tokens "$DK_DIR/sexta-feira-server.ini"
   stop_proc input-server "sexta-feira-server.ini"  # a ordem pode ter mudado: reinicia com o layout novo
@@ -394,7 +394,7 @@ input_client_on() {
   mkdir -p "$DK_DIR"
   # TLS desligado: o tráfego já vai dentro do WireGuard do Tailscale (precisa bater com o servidor)
   cp -f "$DK_DIR/sexta-feira-client.ini" "$DK_DIR/sexta-feira-client.ini.old" 2>/dev/null || true
-  printf '[core]\nscreenName=%s\nwlClipboard=true\n[client]\nremoteHost=%s:%s\n[security]\ntlsEnabled=false\n' \
+  printf '[core]\nscreenName=%s\n[client]\nremoteHost=%s:%s\n[security]\ntlsEnabled=false\n' \
     "$NAME" "$IP" "$PORT" >"$DK_DIR/sexta-feira-client.ini"
   keep_tokens "$DK_DIR/sexta-feira-client.ini"
   stop_proc input-client "sexta-feira-client.ini"  # a config pode ter mudado
