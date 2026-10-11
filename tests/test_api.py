@@ -820,6 +820,19 @@ def test_ui_servida_na_raiz_e_em_ui():
     assert client.get("/ui").headers["cache-control"] == "no-cache"
 
 
+def test_pwa_manifesto_service_worker_e_icones():
+    m = client.get("/manifest.webmanifest")
+    assert m.status_code == 200 and m.json()["display"] == "standalone" and m.json()["start_url"] == "/"
+    sw = client.get("/sw.js")
+    assert sw.status_code == 200 and "javascript" in sw.headers["content-type"] and sw.headers["cache-control"] == "no-cache"
+    for icon in m.json()["icons"]:
+        r = client.get(icon["src"])
+        assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+    assert client.get("/pwa/../main.py").status_code in (404, 307)
+    assert client.get("/pwa/qualquer.png").status_code == 404
+    assert 'rel="manifest"' in client.get("/").text
+
+
 def test_cors_tailscale_so_com_ip_cgnat_e_dominio_configurado(monkeypatch):
     from app.core import config
 
