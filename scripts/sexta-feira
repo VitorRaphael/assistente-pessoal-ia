@@ -20,6 +20,8 @@
 #                                          sobe o cliente Deskflow desta máquina; o nome casa com ^[a-z][a-z0-9-]{0,15}$
 #   input client off
 #   input status                           servidor e cliente (rodando ou não) e o fim do log existente
+#   screen awake on|off|status             mantém a tela ligada (sem apagar/bloquear/suspender) e restaura depois (GNOME)
+#   screen off                             apaga o monitor agora
 #   android on <IP-tailnet-do-aparelho> <porta-adb> <título>
 #                                          adb connect + scrcpy numa janela com o título dado (precisa de adb e scrcpy)
 #   android off <IP-tailnet-do-aparelho> <porta-adb>
@@ -86,7 +88,7 @@ fi
 AREA="${ARGS[0]:-}"; ACTION="${ARGS[1]:-}"; SUB=""
 # Só estas combinações têm sub-ação (3ª palavra); nas demais, os argumentos começam na 3ª posição.
 case "$AREA $ACTION" in
-  "audio send"|"audio recv"|"input server"|"input client") SUB="${ARGS[2]:-}"; REST=("${ARGS[@]:3}") ;;
+  "audio send"|"audio recv"|"input server"|"input client"|"screen awake") SUB="${ARGS[2]:-}"; REST=("${ARGS[@]:3}") ;;
   *) REST=("${ARGS[@]:2}") ;;
 esac
 KEY="$AREA $ACTION${SUB:+ $SUB}"
@@ -115,6 +117,51 @@ start_proc() {  # nome, marcador, comando...
   if is_ours "$name" "$marker"; then return 0; fi
   nohup setsid "$@" >"$STATE/$name.log" 2>&1 </dev/null &
   echo $! >"$STATE/$name.pid"
+}
+
+# Tela sempre ligada: zera o apagar/bloquear por inatividade e a suspensão (GNOME), guardando os valores atuais
+# para o "off" restaurar. Só um comando explícito ("screen off") ou o "awake off" voltam ao normal.
+SCREEN_KEYS=(
+  "org.gnome.desktop.session idle-delay"
+  "org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type"
+  "org.gnome.settings-daemon.plugins.power sleep-inactive-battery-type"
+)
+
+screen_awake_on() {
+  need_args 0 0
+  command -v gsettings >/dev/null || die "gsettings ausente (só GNOME)"
+  if [[ ! -s "$STATE/screen-previous" ]]; then
+    local key
+    for key in "${SCREEN_KEYS[@]}"; do echo "$key $(gsettings get $key)"; done >"$STATE/screen-previous"
+  fi
+  gsettings set org.gnome.desktop.session idle-delay 0
+  gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type "'nothing'"
+  gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-battery-type "'nothing'"
+  echo "tela: não apaga nem suspende sozinha"
+}
+
+screen_awake_off() {
+  need_args 0 0
+  command -v gsettings >/dev/null || die "gsettings ausente (só GNOME)"
+  local schema key value
+  while read -r schema key value; do
+    [[ -n "$key" ]] && gsettings set "$schema" "$key" "$value" || true
+  done <"$STATE/screen-previous" 2>/dev/null
+  rm -f "$STATE/screen-previous"
+  echo "tela: voltou ao tempo normal de apagar/suspender"
+}
+
+screen_awake_status() {
+  need_args 0 0
+  if [[ -s "$STATE/screen-previous" ]]; then echo "tela: mantida ligada pela Sexta Feira"; else echo "tela: comportamento normal"; fi
+}
+
+screen_off() {  # apaga o monitor agora (qualquer tecla/mouse acende de novo)
+  need_args 0 0
+  gdbus call --session --dest org.gnome.Mutter.DisplayConfig --object-path /org/gnome/Mutter/DisplayConfig \
+    --method org.freedesktop.DBus.Properties.Set org.gnome.Mutter.DisplayConfig PowerSaveMode "<int32 1>" >/dev/null \
+    || die "não consegui apagar a tela (GNOME/Mutter indisponível)"
+  echo "tela: apagada"
 }
 
 audio_send_on() {
@@ -416,6 +463,10 @@ case "$KEY" in
   "audio send off") audio_send_off ;;
   "audio recv on") audio_recv_on ;;
   "audio recv off") audio_recv_off ;;
+  "screen awake on") screen_awake_on ;;
+  "screen awake off") screen_awake_off ;;
+  "screen awake status") screen_awake_status ;;
+  "screen off") screen_off ;;
   "audio status") audio_status ;;
   "audio test") audio_test ;;
   "input server on") input_server_on ;;

@@ -115,13 +115,14 @@ def test_so_ip_da_tailnet():
 def test_ativar_liga_tudo_e_persiste(env):
     result = run(SextaFeiraService().activate())
     assert result["active"] is True
-    assert set(result["components"]) == {"audio", "input", "tablet", "celular"}
+    assert set(result["components"]) == {"audio", "input", "screens", "tablet", "celular"}
     assert all(r["ok"] for r in result["components"].values())
     started = [a[0] for a, _ in env.popen]
     assert started == ["deskflow-core"]  # no PC só o cliente do Deskflow; o resto roda pelo script ou no notebook
     nb, port = settings.sexta_notebook_ip, 24800
-    assert local_actions(env) == [f"audio send on {nb} 46000"]  # o áudio do PC vai PARA o notebook
+    assert local_actions(env) == [f"audio send on {nb} 46000", "screen awake on"]  # o áudio do PC vai PARA o notebook
     acoes = ssh_actions(env)
+    assert "screen awake on" in acoes  # a tela do notebook também fica ligada
     assert "audio recv on 46000" in acoes and f"input server on {nb} {port} left" in acoes
     assert f"android on {settings.sexta_tablet_host} 5555 Sexta-Feira-tablet" in acoes  # janelas abrem NO notebook
     assert f"android on {settings.sexta_phone_host} 5555 Sexta-Feira-celular" in acoes
@@ -146,8 +147,8 @@ def test_sem_pc_na_ordem_so_ha_janelas_android_no_notebook(env):
     svc = SextaFeiraService()
     svc._save({"active": False, "order": ["notebook", "tablet"], "android": []})
     result = run(svc.activate())
-    assert set(result["components"]) == {"tablet"}
-    assert env.popen == [] and local_actions(env) == []
+    assert set(result["components"]) == {"screens", "tablet"}
+    assert env.popen == [] and local_actions(env) == ["screen awake on"]
 
 
 def test_comandos_ao_notebook_so_levam_acoes_fixas(env):
@@ -265,3 +266,24 @@ def test_cliente_deskflow_preserva_token_do_portal(tmp_path):
     assert token == "abc-123"
     assert "xdpRestoreToken=abc-123" in deskflow_client_settings("100.1.2.3", 24800, token)
     assert "xdpRestoreToken" not in deskflow_client_settings("100.1.2.3", 24800)
+
+
+def test_desativar_devolve_o_tempo_normal_das_telas(env):
+    svc = SextaFeiraService()
+    run(svc.activate())
+    run(svc.deactivate())
+    assert "screen awake off" in local_actions(env) and "screen awake off" in ssh_actions(env)
+
+
+def test_desligar_telas_apaga_pc_e_notebook(env):
+    result = run(SextaFeiraService().screens_off())
+    assert all(r["ok"] for r in result["components"].values())
+    assert local_actions(env) == ["screen off"] and ssh_actions(env) == ["screen off"]
+
+
+def test_listar_comandos_lista_todas_as_ferramentas():
+    from app.services.tools import build_default_registry
+    registry = build_default_registry()
+    out = run(registry.execute("listar_comandos", {}))
+    assert out["ok"] and {c["name"] for c in out["commands"]} == registry.names()
+    assert all(c["description"] for c in out["commands"]) and "desligar_telas" in registry.names()

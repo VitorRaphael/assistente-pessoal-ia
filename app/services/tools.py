@@ -132,8 +132,18 @@ async def _sexta_feira_status() -> dict:
     return {"ok": True, **sexta_feira.status()}
 
 
+async def _turn_off_screens() -> dict:
+    result = await sexta_feira.screens_off()
+    return {"ok": any(r["ok"] for r in result["components"].values()), **result}
+
+
 def build_default_registry() -> ToolRegistry:
     registry = ToolRegistry()
+
+    async def _list_commands() -> dict:
+        """Catálogo vivo: sai do próprio registro, então nunca fica desatualizado em relação às ferramentas reais."""
+        return {"ok": True, "commands": [{"name": t.name, "description": t.description} for t in registry._tools.values()]}
+
     registry.register(Tool(
         name="set_ram_color",
         description=(
@@ -238,7 +248,7 @@ def build_default_registry() -> ToolRegistry:
     registry.register(Tool(
         name="sexta_feira_on",
         description=(
-            "Ativa o protocolo Sexta Feira: junta os aparelhos do usuário (PC, notebook, tablet, celular) numa mesa só. "
+            "Ativa o protocolo Sexta Feira (também mantém as telas do PC e do notebook ligadas): junta os aparelhos do usuário (PC, notebook, tablet, celular) numa mesa só. "
             "A mesa é o notebook: o áudio do PC toca no fone do notebook, o teclado e o mouse do notebook controlam o PC e o tablet/celular abrem em janelas no notebook. "
             "Use para 'ativar/ligar/iniciar a Sexta Feira' (ou o protocolo Sexta Feira)."
         ),
@@ -273,5 +283,20 @@ def build_default_registry() -> ToolRegistry:
         description="Diz se a Sexta Feira está ativa, a ordem atual dos aparelhos e o que está em execução.",
         parameters={"type": "object", "properties": {}},
         handler=_sexta_feira_status,
+    ))
+    registry.register(Tool(
+        name="desligar_telas",
+        description=(
+            "Apaga agora as telas do PC e do notebook. Com a Sexta Feira ativa as telas NÃO apagam sozinhas; este é o jeito "
+            "de apagá-las (além de desativar a Sexta Feira). Use para 'desligar as telas/monitores'."
+        ),
+        parameters={"type": "object", "properties": {}},
+        handler=_turn_off_screens,
+    ))
+    registry.register(Tool(
+        name="listar_comandos",
+        description="Lista todos os comandos (ferramentas) que o Jarvis sabe executar e o que cada um faz. Use para 'o que você sabe fazer', 'quais comandos existem', 'ajuda'.",
+        parameters={"type": "object", "properties": {}},
+        handler=_list_commands,
     ))
     return registry

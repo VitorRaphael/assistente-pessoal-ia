@@ -288,6 +288,30 @@ class SextaFeiraService:
         await self._local("audio", "send", "on", nb_ip, str(port))
         return "PC -> fone do notebook (RTP)"
 
+    async def _screens_on(self) -> str:
+        """Telas do PC e do notebook ficam ligadas (sem apagar/bloquear/suspender) até a Sexta Feira sair ou um 'desligar telas'."""
+        await self._notebook("screen", "awake", "on")
+        await self._local("screen", "awake", "on")
+        return "telas do PC e do notebook sempre ligadas"
+
+    async def _screens_restore(self) -> str:
+        notes = []
+        for run in (self._local, self._notebook):
+            try:
+                await run("screen", "awake", "off")
+            except SkillError as exc:
+                notes.append(str(exc))
+        if notes:
+            raise SkillError("; ".join(notes))
+        return "telas voltaram ao tempo normal"
+
+    async def screens_off(self) -> dict:
+        """Comando explícito do usuário: apaga já as telas do PC e do notebook (mexeu no mouse/teclado, acendem)."""
+        results = {}
+        for name, run in (("pc", self._local), ("notebook", self._notebook)):
+            results[name] = await self._guard(run("screen", "off"))
+        return {"components": results}
+
     async def _audio_off(self) -> str:
         notes = []
         try:
@@ -361,7 +385,8 @@ class SextaFeiraService:
         order = state["order"]
         both = "pc" in order  # áudio e teclado só fazem sentido com o PC na mesa
         steps: dict[str, object] = {"audio": self._audio_on() if both else None,
-                                    "input": self._input_on(order) if both else None}
+                                    "input": self._input_on(order) if both else None,
+                                    "screens": self._screens_on()}
         for device in ANDROID:
             steps[DEVICE_LABELS[device]] = self._android_on(device) if device in order else None
         names = [n for n, coro in steps.items() if coro is not None]
@@ -375,7 +400,7 @@ class SextaFeiraService:
 
     async def deactivate(self) -> dict:
         state = self._load()
-        steps = {"audio": self._audio_off(), "input": self._input_off(),
+        steps = {"audio": self._audio_off(), "input": self._input_off(), "screens": self._screens_restore(),
                  **{DEVICE_LABELS[d]: self._android_off(d) for d in ANDROID}}
         results = await asyncio.gather(*(self._guard(c) for c in steps.values()))
         self._save({"active": False, "order": state["order"], "android": []})
