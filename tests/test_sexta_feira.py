@@ -292,3 +292,12 @@ def test_listar_comandos_lista_todas_as_ferramentas():
 def test_deskflow_nao_liga_o_wl_clipboard():
     # No GNOME o wl-clipboard rouba o foco (dock treme, tela pisca); a cópia entre máquinas fica de fora do Deskflow.
     assert "wlClipboard" not in deskflow_client_settings("100.1.2.3", 24800)
+
+
+def test_system_status_do_script_sai_com_zero_e_tem_chaves():
+    """Roda o script de verdade (somente leitura): o último comando não pode devolver erro (PC de mesa não tem AC)."""
+    import subprocess
+    out = subprocess.run([str(sf.SCRIPT), "system", "status"], capture_output=True, text=True, timeout=20)
+    assert out.returncode == 0, out.stderr
+    keys = {line.split("=")[0] for line in out.stdout.splitlines()}
+    assert {"host", "uptime_s", "mem_total_mb", "disk_used_pct", "cpus"} <= keys

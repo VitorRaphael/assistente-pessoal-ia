@@ -240,7 +240,7 @@ def render(route: Route, result: dict) -> str:
     if tool == "media_now_playing":
         return f"Tocando: {result.get('title', '?')} — {result.get('artist', '?')}" if result.get("title") else "Nada tocando agora."
     if tool == "listar_comandos":
-        lines = [f"• {c['name']}: {c['description'].split('.')[0]}" for c in result.get("commands", [])]
+        lines = [f"• {c['name']}: {c['description'].split('. ')[0].rstrip('.')}" for c in result.get("commands", [])]
         return "Posso fazer isto:\n" + "\n".join(lines)
     if tool == "status_sistema":
         parts = []

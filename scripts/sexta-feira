@@ -217,6 +217,7 @@ system_status() {
   for ac in /sys/class/power_supply/AC* /sys/class/power_supply/ADP*; do
     [[ -r "$ac/online" ]] && { echo "ac_online=$(cat "$ac/online")"; break; }
   done
+  return 0  # o laço acima termina com falha quando não há tomada AC (PC de mesa): não é erro
 }
 
 audio_send_on() {
