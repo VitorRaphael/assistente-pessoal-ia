@@ -1,0 +1,259 @@
+"""Roteador de intenções: resolve os pedidos básicos SEM passar pelo LLM.
+
+Por quê: o modelo local custa ~4 s por comando e às vezes erra (a cor, a ferramenta). Os pedidos do dia a dia (cor da
+RAM, Sexta Feira, abrir site, mídia, status) são frases curtas e previsíveis; aqui viram uma ferramenta + argumentos
+na hora e com exatidão. Tudo que não casar com segurança devolve None e segue para o LLM, que continua sendo o fallback.
+
+Regras de projeto:
+- Conservador: na dúvida, None. Pedido composto ("abre o spotify e toca X") vai para o LLM.
+- Só decide ferramenta e argumentos; quem executa (com política e auditoria) é o ToolRegistry.
+- Pergunta de conversa ("o que é RGB?") nunca vira ação.
+"""
+import difflib
+import re
+from dataclasses import dataclass, field
+
+from app.services.colors import parse_color
+from app.services.text import normalize
+
+MAX_WORDS = 14  # frases longas são conversa ou pedido composto: LLM
+
+
+@dataclass(frozen=True)
+class Route:
+    tool: str | None = None
+    arguments: dict = field(default_factory=dict)
+    label: str = ""            # texto curto para a resposta (ex.: nome da cor)
+    reply: str | None = None   # resposta pronta sem executar nada (ex.: pergunta de esclarecimento)
+
+
+# --- reconhecedores ------------------------------------------------------------------------------
+_LIGHTS = r"\b(ram|memoria|luz|luzes|led|leds|rgb|iluminacao)\b"
+_LIGHTS_STRICT = r"\b(luz|luzes|led|leds|rgb|iluminacao)\b"
+_COLOR_VERBS = r"\b(mud\w*|troc\w*|coloc\w*|deix\w*|poe|pon\w*|acend\w*|defin\w*|ajust\w*|quero|fic\w*|bot\w*|pint\w*)\b"
+_OFF_VERBS = r"\b(apag\w*|deslig\w*|desacend\w*)\b"
+_SEXTA = r"\b(?:sext\w*|setx\w*|sest\w*)\W+feira\b"
+_SEXTA_OFF = r"\b(desativ\w*|deslig\w*|encerr\w*|par[ae]|termin\w*|finaliz\w*|sai\w*)\b"
+_SEXTA_ON = r"\b(ativ\w*|lig\w*|inici\w*|comec\w*|sobe|habilit\w*)\b"
+_SEXTA_STATUS = r"\b(status|esta ativ\w*|como esta|ativa\?)"
+_OPEN_VERBS = r"\b(abr\w*|acess\w*|entr\w*|va para|vai pra|mostr\w*|quero ver|carreg\w*)\b"
+_COMPOUND = r"\b(toc\w*|pesquis\w*|procur\w*|busc\w*|manda\w*|escrev\w*|envi\w*|le|leia)\b"
+_QUESTION = r"^(o que (e|significa)|por que|porque|como funciona|quem (e|foi)|explic\w*|me fal\w*)\b"
+_SCREEN = r"\b(tela|telas|monitor|monitores)\b"
+_COMMANDS = (r"\b(o que (voce )?(sabe|consegue|pode) fazer|quais (sao )?(os )?(seus )?comandos|list\w* (os |seus )?comandos|"
+             r"ajuda|help|que comandos)\b")
+_CONFIRM = r"^(sim )?(confirm\w*|pode (confirmar|executar|fazer)|autorizo|autorizado|pode sim)\b"
+_CANCEL = r"^(cancel\w*|nao\b|deixa pra la|esquece|aborta\w*)"
+
+_SITE_ALIASES: dict[str, str] = {  # palavra (ou frase) normalizada -> atalho (gmail e youtube têm tratamento especial)
+    "spotify": "spotify", "whatsapp": "whatsapp", "zap": "whatsapp", "linkedin": "linkedin",
+    "github": "github", "gemini": "gemini", "claude": "claude", "youtube": "youtube",
+}
+_FUZZY_WORDS = ["spotify", "whatsapp", "linkedin", "github", "gemini", "youtube", "gmail"]
+
+
+def _plain(message: str) -> str:
+    """Texto normalizado e sem pontuação de frase (vírgula, ponto...), para casar "sim, pode confirmar"."""
+    return re.sub(r"\s+", " ", re.sub(r"[,.;:!?]", " ", normalize(message))).strip()
+
+
+def _words(n: str) -> list[str]:
+    return n.split()
+
+
+def _fuzzy_site(n: str) -> str | None:
+    """Tolera erro de digitação/fala ("linkeeden", "whatssap"): compara cada palavra com os nomes conhecidos."""
+    for w in _words(n):
+        if len(w) < 5:
+            continue
+        hit = difflib.get_close_matches(w, _FUZZY_WORDS, n=1, cutoff=0.74)
+        if hit:
+            return hit[0]
+    return None
+
+
+def _destination(n: str) -> str:
+    if re.search(r"\b(no|do|pro|pra|para o|para) notebook\b|\bnotebook\b", n) and not re.search(r"\b(no|do|pro) pc\b", n):
+        return "notebook"
+    return "pc"
+
+
+class IntentRouter:
+    def is_confirm(self, message: str) -> bool:
+        n = _plain(message)
+        return len(_words(n)) <= 4 and bool(re.search(_CONFIRM, n))
+
+    def is_cancel(self, message: str) -> bool:
+        n = _plain(message)
+        return len(_words(n)) <= 4 and bool(re.search(_CANCEL, n))
+
+    def match(self, message: str) -> Route | None:
+        n = normalize(message)
+        if not n or len(_words(n)) > MAX_WORDS or re.search(_QUESTION, n):
+            return None
+        for step in (self._commands, self._screens, self._sexta, self._system, self._site, self._lights, self._media):
+            route = step(n)
+            if route:
+                return route
+        return None
+
+    # --- passos (cada um devolve Route ou None) ---------------------------------------------------
+    def _commands(self, n: str) -> Route | None:
+        return Route("listar_comandos") if re.search(_COMMANDS, n) else None
+
+    def _screens(self, n: str) -> Route | None:
+        if re.search(_OFF_VERBS, n) and re.search(_SCREEN, n):
+            return Route("desligar_telas")
+        return None
+
+    def _sexta(self, n: str) -> Route | None:
+        if not re.search(_SEXTA, n) or re.search(r"\bconfigur\w*|\bordem\b|\bposic\w*", n):
+            return None  # configurar exige a ordem dos aparelhos: conversa com o LLM
+        if re.search(_SEXTA_OFF, n):
+            return Route("sexta_feira_off")
+        if re.search(_SEXTA_STATUS, n):
+            return Route("sexta_feira_status")
+        if re.search(_SEXTA_ON, n):
+            return Route("sexta_feira_on")
+        return None
+
+    def _system(self, n: str) -> Route | None:
+        if re.search(_LIGHTS_STRICT, n):
+            return None
+        asks = re.search(r"\b(status|estado|como (esta|estao|anda|andam)|saude|diagnostico|relatorio)\b", n)
+        metric = re.search(r"\b(bateria|temperatura|esquentando|espaco em disco|uso de memoria|memoria livre|carga)\b", n)
+        who = re.search(r"\b(pc|computador|notebook|laptop|maquina|sistema|voce|jarvis|tudo)\b", n)
+        if not ((asks and who) or (metric and (who or "bateria" in n))):
+            return None
+        has_nb, has_pc = re.search(r"\b(notebook|laptop)\b", n), re.search(r"\b(pc|computador|maquina)\b", n)
+        if has_nb and not has_pc:
+            target = "notebook"
+        elif has_pc and not has_nb:
+            target = "pc"
+        elif "bateria" in n and not has_pc:
+            target = "notebook"  # o PC de mesa não tem bateria
+        else:
+            target = "todos"
+        return Route("status_sistema", {"alvo": target})
+
+    def _site(self, n: str) -> Route | None:
+        if not re.search(_OPEN_VERBS, n):
+            return None
+        tail = re.split(_OPEN_VERBS, n, maxsplit=1)[-1]
+        if re.search(_COMPOUND, tail):
+            return None  # "abre o spotify e toca X": pedido composto
+        dest = _destination(n)
+        args = {"destino": dest} if dest != "pc" else {}
+        if re.search(r"renato|cariani", n):
+            return Route("abrir_site", {"site": "youtube-renato-cariani", **args}, "canal do Renato Cariani")
+        if re.search(r"\b(gmail|e ?mail|correio|caixa de entrada)\b", n) or _fuzzy_site(n) == "gmail":
+            if re.search(r"\b(2|dois|segunda|outra)\b", n):
+                return Route("abrir_site", {"site": "gmail-2", **args}, "Gmail da conta 2")
+            if re.search(r"\b(1|um|primeira|principal)\b", n):
+                return Route("abrir_site", {"site": "gmail-1", **args}, "Gmail da conta 1")
+            return Route(reply="Qual conta do Gmail: a 1 ou a 2?")
+        for word, site in _SITE_ALIASES.items():
+            if re.search(rf"\b{word}\b", n):
+                return Route("abrir_site", {"site": site, **args}, site)
+        fuzzy = _fuzzy_site(n)
+        if fuzzy and fuzzy != "gmail":
+            return Route("abrir_site", {"site": fuzzy, **args}, fuzzy)
+        return None
+
+    def _lights(self, n: str) -> Route | None:
+        if not re.search(_LIGHTS, n):
+            return None
+        if re.search(_OFF_VERBS, n) and not re.search(_SCREEN, n):
+            return Route("turn_off_ram_lights")
+        if re.search(r"\b(status|como (esta|estao)|qual (e )?a cor|que cor)\b", n):
+            return Route("get_ram_status")
+        if re.search(r"\b(arco[- ]?iris|rainbow)\b", n):
+            return Route("set_ram_mode", {"mode": "Rainbow"}, "arco-íris")
+        if re.search(r"\b(respirand\w*|respiracao|breathing|pulsand\w*)\b", n):
+            return Route("set_ram_mode", {"mode": "Breathing"}, "respiração")
+        color = parse_color(n)
+        if color and (re.search(_COLOR_VERBS, n) or len(_words(n)) <= 4):
+            (r, g, b), label = color
+            return Route("set_ram_color", {"r": r, "g": g, "b": b}, label)
+        return None
+
+    def _media(self, n: str) -> Route | None:
+        short = len(_words(n)) <= 4
+        has_media = re.search(r"\b(musica|faixa|som|spotify|player|cancao)\b", n)
+        if not (short or has_media):
+            return None
+        if re.search(r"\b(que|qual) (musica|faixa|cancao)\b.*\b(toca|tocando|esta|e essa)\b|\bmusica atual\b", n):
+            return Route("media_now_playing")
+        for pattern, action in (
+            (r"\b(proxim\w*|pul[ae]\w*|avanc\w*|next)\b", "next"),
+            (r"\b(anterior|previous|volta (a |essa )?(musica|faixa))\b", "previous"),
+            (r"\b(paus\w*|pause)\b", "pause"),
+            (r"\b(continu\w*|retom\w*|despaus\w*|da play|play|toca de novo)\b", "play"),
+            (r"\b(par[ae] (a |essa )?(musica|faixa|som)|stop)\b", "stop"),
+        ):
+            if re.search(pattern, n):
+                return Route("media_control", {"action": action}, action)
+        return None
+
+
+# --- respostas ------------------------------------------------------------------------------------
+def _failed_components(result: dict) -> list[str]:
+    comps = result.get("components") or {}
+    return [name for name, r in comps.items() if not r.get("ok")]
+
+
+def render(route: Route, result: dict) -> str:
+    """Resposta curta em português a partir do resultado REAL da ferramenta (nada de "pronto" sem ter feito)."""
+    if route.reply is not None:
+        return route.reply
+    if not result.get("ok") and route.tool not in ("sexta_feira_on", "desligar_telas", "status_sistema"):
+        return f"Não consegui: {result.get('error', 'erro desconhecido')}"
+    tool = route.tool
+    if tool == "set_ram_color":
+        return f"RAM em {route.label}."
+    if tool == "turn_off_ram_lights":
+        return "Luzes da RAM apagadas."
+    if tool == "set_ram_mode":
+        return f"Efeito {route.label} aplicado na RAM."
+    if tool == "get_ram_status":
+        return "Estado das luzes: " + ", ".join(f"{d['name']} ({d.get('mode', '?')})" for d in result.get("devices", [])) \
+            if result.get("devices") else "Luzes consultadas."
+    if tool == "sexta_feira_on":
+        bad = _failed_components(result)
+        if not result.get("active"):
+            errors = "; ".join(f"{n}: {result['components'][n].get('error', '?')}" for n in bad)
+            return f"Não consegui ativar a Sexta Feira. {errors}"
+        return "Sexta Feira ativada." if not bad else "Sexta Feira ativada, mas falhou: " + ", ".join(bad) + "."
+    if tool == "sexta_feira_off":
+        return "Sexta Feira desativada."
+    if tool == "sexta_feira_status":
+        return ("Sexta Feira ativa: " + " → ".join(result.get("order", []))) if result.get("active") else "A Sexta Feira está desativada."
+    if tool == "desligar_telas":
+        bad = _failed_components(result)
+        return "Telas apagadas." if not bad else f"Não consegui apagar: {', '.join(bad)}."
+    if tool == "abrir_site":
+        where = " no notebook" if result.get("target") == "notebook" else ""
+        return f"Abrindo {result.get('label', route.label)}{where}."
+    if tool == "media_control":
+        return {"play": "Retomando a música.", "pause": "Música pausada.", "next": "Próxima faixa.",
+                "previous": "Faixa anterior.", "stop": "Música parada."}.get(route.label, "Feito.")
+    if tool == "media_now_playing":
+        return f"Tocando: {result.get('title', '?')} — {result.get('artist', '?')}" if result.get("title") else "Nada tocando agora."
+    if tool == "listar_comandos":
+        lines = [f"• {c['name']}: {c['description'].split('.')[0]}" for c in result.get("commands", [])]
+        return "Posso fazer isto:\n" + "\n".join(lines)
+    if tool == "status_sistema":
+        parts = []
+        for name in ("pc", "notebook"):
+            if name in result:
+                m = result[name]
+                parts.append(m["summary"] if m.get("ok") else f"{name}: sem resposta ({m.get('error')})")
+                parts += [f"⚠ {name}: {w}" for w in m.get("warnings", [])]
+        health = result.get("jarvis")
+        if health:
+            parts += [f"⚠ Jarvis: {p}" for p in health["problems"]] or ["Jarvis: serviços e Ollama em ordem."]
+        return "\n".join(parts) or "Sem dados."
+    return "Feito."
+
+
+router = IntentRouter()

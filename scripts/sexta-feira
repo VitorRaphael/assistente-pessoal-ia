@@ -22,6 +22,8 @@
 #   input status                           servidor e cliente (rodando ou não) e o fim do log existente
 #   screen awake on|off|status             mantém a tela ligada (sem apagar/bloquear/suspender) e restaura depois (GNOME)
 #   screen off                             apaga o monitor agora
+#   open site <nome>                       abre um site da lista fixa (youtube, gmail-1, gmail-2, whatsapp, ...) no navegador
+#   system status                          estado da máquina (carga, memória, disco, temperatura, bateria) em chave=valor
 #   android on <IP-tailnet-do-aparelho> <porta-adb> <título>
 #                                          adb connect + scrcpy numa janela com o título dado (precisa de adb e scrcpy)
 #   android off <IP-tailnet-do-aparelho> <porta-adb>
@@ -162,6 +164,59 @@ screen_off() {  # apaga o monitor agora (qualquer tecla/mouse acende de novo)
     --method org.freedesktop.DBus.Properties.Set org.gnome.Mutter.DisplayConfig PowerSaveMode "<int32 1>" >/dev/null \
     || die "não consegui apagar a tela (GNOME/Mutter indisponível)"
   echo "tela: apagada"
+}
+
+# Sites que o Jarvis pode abrir NESTA máquina por nome (lista fixa: nunca URL vinda de fora). Mantenha igual a
+# SITES em app/services/skills/sites.py.
+declare -A SITE_URLS=(
+  [youtube]="https://www.youtube.com/"
+  [youtube-renato-cariani]="https://www.youtube.com/@renatocariani"
+  [spotify]="https://open.spotify.com/"
+  [gmail-1]="https://mail.google.com/mail/u/0/"
+  [gmail-2]="https://mail.google.com/mail/u/1/"
+  [whatsapp]="https://web.whatsapp.com/"
+  [linkedin]="https://www.linkedin.com/feed/"
+  [github]="https://github.com/"
+  [gemini]="https://gemini.google.com/"
+  [claude]="https://claude.ai/"
+)
+
+open_site() {
+  need_args 1 1; local name="${REST[0]}"
+  [[ "$name" =~ ^[a-z0-9-]{1,32}$ ]] || die "nome de site inválido"
+  local url="${SITE_URLS[$name]:-}"
+  [[ -n "$url" ]] || die "site não permitido: $name"
+  command -v xdg-open >/dev/null || die "xdg-open ausente"
+  nohup setsid xdg-open "$url" >/dev/null 2>&1 </dev/null &
+  echo "site: aberto $name"
+}
+
+# Estado da máquina, somente leitura (/proc e /sys), em linhas chave=valor para o Jarvis interpretar.
+system_status() {
+  need_args 0 0
+  echo "host=$(hostname)"
+  echo "uptime_s=$(awk '{print int($1)}' /proc/uptime)"
+  read -r l1 l5 l15 _ </proc/loadavg
+  echo "load1=$l1"; echo "load5=$l5"; echo "cpus=$(nproc)"
+  awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} /^SwapTotal:/{st=$2} /^SwapFree:/{sf=$2} END{
+    printf "mem_total_mb=%d\nmem_avail_mb=%d\nswap_used_mb=%d\n", t/1024, a/1024, (st-sf)/1024}' /proc/meminfo
+  df -P -B1G / | awk 'NR==2{printf "disk_total_gb=%d\ndisk_used_gb=%d\ndisk_used_pct=%d\n", $2, $3, $5}'
+  local t max=0
+  for t in /sys/class/hwmon/hwmon*/temp*_input; do
+    [[ -r "$t" ]] || continue
+    t=$(( $(cat "$t" 2>/dev/null || echo 0) / 1000 )); (( t > max && t < 130 )) && max=$t
+  done
+  (( max > 0 )) && echo "temp_max_c=$max"
+  local bat found=0
+  for bat in /sys/class/power_supply/BAT*; do
+    [[ -r "$bat/capacity" ]] || continue
+    found=1; echo "battery_pct=$(cat "$bat/capacity")"; echo "battery_status=$(cat "$bat/status" 2>/dev/null || echo desconhecido)"; break
+  done
+  (( found )) || echo "battery=none"
+  local ac
+  for ac in /sys/class/power_supply/AC* /sys/class/power_supply/ADP*; do
+    [[ -r "$ac/online" ]] && { echo "ac_online=$(cat "$ac/online")"; break; }
+  done
 }
 
 audio_send_on() {
@@ -463,6 +518,8 @@ case "$KEY" in
   "audio send off") audio_send_off ;;
   "audio recv on") audio_recv_on ;;
   "audio recv off") audio_recv_off ;;
+  "open site") open_site ;;
+  "system status") system_status ;;
   "screen awake on") screen_awake_on ;;
   "screen awake off") screen_awake_off ;;
   "screen awake status") screen_awake_status ;;

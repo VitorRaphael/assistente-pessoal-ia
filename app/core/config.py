@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     sexta_adb_port: int = 5555
     sexta_audio_port: int = 46000  # UDP, RTP do PipeWire
     sexta_deskflow_port: int = 24800
+    # Segurança. api_token vazio = sem autenticação (como era; a proteção é só a tailnet). Com valor, a API exige o token.
+    api_token: str = ""  # JARVIS_API_TOKEN
+    audit_path: str = "data/audit.jsonl"  # registro de toda execução de ferramenta (rotaciona em audit_max_bytes)
+    audit_max_bytes: int = 5_000_000
+    confirm_ttl_seconds: float = 120.0  # validade de um pedido de confirmação ("confirmo")
     stt_model: str = "small"  # Faster-Whisper (tiny/base/small/medium); small ~500 MB em int8
     stt_language: str = "pt"
     stt_cpu_threads: int = 4  # deixa núcleos livres para o Ollama

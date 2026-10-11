@@ -6,7 +6,9 @@ from collections.abc import AsyncIterator
 
 from app.services.assistant import DEFAULT_SESSION, Assistant, assistant, estimate_tokens
 from app.services.brain import BrainError, OllamaBrain, brain as default_brain
+from app.core.security import confirmations
 from app.services.history import history
+from app.services.router import IntentRouter, render, router as default_router
 from app.services.tools import ToolRegistry, build_default_registry
 
 log = logging.getLogger(__name__)
@@ -103,6 +105,11 @@ def claims_action(text: str) -> bool:
     return bool(_CLAIM.search(text))
 
 
+def render_confirmed(done: dict) -> str:
+    result = done["result"]
+    return f"Confirmado e executado: {done['tool']}." if result.get("ok") else f"Não consegui executar: {result.get('error', 'erro')}"
+
+
 class AgentError(Exception):
     """O laço não conseguiu produzir uma resposta (resposta vazia ou limite de rodadas)."""
 
@@ -130,9 +137,40 @@ def _inline_tool_call(content: str, known: set[str]) -> dict | None:
 
 
 class Agent:
-    def __init__(self, llm: OllamaBrain | None = None, tools: ToolRegistry | None = None) -> None:
+    def __init__(self, llm: OllamaBrain | None = None, tools: ToolRegistry | None = None,
+                 router: IntentRouter | None = None) -> None:
         self._llm = llm or default_brain
         self._tools = tools or build_default_registry()
+        self._router = router  # None = tudo passa pelo LLM (o padrão nos testes); o `agent` global usa o roteador
+
+    async def _fast_path(self, message: str, session_id: str) -> str | None:
+        """Pedidos básicos sem LLM: confirmação/cancelamento, ou ferramenta escolhida pelo roteador. None = segue para o LLM."""
+        if self._router is None:
+            return None
+        if self._router.is_confirm(message):
+            done = await self._tools.confirm(session_id)
+            answer = (render_confirmed(done) if done else "Não há nada aguardando confirmação (ou o pedido expirou).")
+            history.add(session_id, ("user", message), ("assistant", answer))
+            return answer
+        if self._router.is_cancel(message) and confirmations.cancel(session_id):
+            history.add(session_id, ("user", message), ("assistant", "Cancelado."))
+            return "Cancelado."
+        route = self._router.match(message)
+        if route is None:
+            return None
+        if route.tool is None:  # pergunta de esclarecimento pronta
+            answer = render(route, {})
+            history.add(session_id, ("user", message), ("assistant", answer))
+            return answer
+        result = await self._tools.execute(route.tool, route.arguments, session_id)
+        log.info("roteador: %s(%s) -> ok=%s", route.tool, route.arguments, result.get("ok"))
+        answer = ("Essa ação precisa de confirmação. Diga 'confirmo' para executar ou 'cancela'."
+                  if result.get("needs_confirmation") else render(route, result))
+        call = {"function": {"name": route.tool, "arguments": route.arguments}}
+        history.add(session_id, ("user", message), ("assistant", "", {"tool_calls": [call]}),
+                    ("tool", json.dumps(result, ensure_ascii=False), {"tool_name": route.tool}), ("assistant", answer))
+        assistant.schedule_summary(session_id)
+        return answer
 
     async def run(self, message: str, session_id: str = DEFAULT_SESSION) -> str:
         """Versão não incremental: junta tudo o que `stream()` emitiria."""
@@ -146,6 +184,9 @@ class Agent:
         é a resposta final e é emitida incrementalmente, sem uma segunda chamada ao Ollama.
         O par pergunta/resposta só vai ao histórico se o laço terminar por completo.
         """
+        if (fast := await self._fast_path(message, session_id)) is not None:
+            yield fast
+            return
         schemas = self._tools.schemas()
         # Reaproveita o montador de prompt do Assistant (system + resumo + histórico dentro do orçamento de
         # tokens), descontando o que os schemas das ferramentas ocupam na janela.
@@ -214,7 +255,7 @@ class Agent:
             for call in calls:
                 fn = call.get("function", {})
                 name, args = fn.get("name", ""), fn.get("arguments")
-                result = await self._tools.execute(name, args)
+                result = await self._tools.execute(name, args, session_id)
                 log.info("tool %s(%s) -> %s", name, args, result)
                 messages.append({"role": "tool", "tool_name": name, "content": json.dumps(result, ensure_ascii=False)})
                 trace.append(("tool", messages[-1]["content"], {"tool_name": name}))
@@ -222,4 +263,4 @@ class Agent:
         raise AgentError(f"Limite de {MAX_ITERATIONS} rodadas de ferramentas atingido sem resposta final")
 
 
-agent = Agent()
+agent = Agent(router=default_router)

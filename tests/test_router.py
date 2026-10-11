@@ -1,0 +1,68 @@
+import pytest
+
+from app.services.router import Route, render, router
+
+
+def tool_of(message):
+    route = router.match(message)
+    return (route.tool, route.arguments) if route else None
+
+
+@pytest.mark.parametrize("message,expected", [
+    ("deixa a RAM azul claro", ("set_ram_color", {"r": 60, "g": 160, "b": 255})),
+    ("muda a ram pra vermelho", ("set_ram_color", {"r": 255, "g": 0, "b": 0})),
+    ("apaga as luzes", ("turn_off_ram_lights", {})),
+    ("arco-íris na ram", ("set_ram_mode", {"mode": "Rainbow"})),
+    ("ativar sexta feira", ("sexta_feira_on", {})),
+    ("desativa a Sexta-Feira", ("sexta_feira_off", {})),
+    ("status da sexta feira", ("sexta_feira_status", {})),
+    ("desliga as telas", ("desligar_telas", {})),
+    ("o que você sabe fazer?", ("listar_comandos", {})),
+    ("abre o youtube do renato cariani", ("abrir_site", {"site": "youtube-renato-cariani"})),
+    ("abre o gmail conta 2", ("abrir_site", {"site": "gmail-2"})),
+    ("abrir meu gmail da conta 1", ("abrir_site", {"site": "gmail-1"})),
+    ("abre o whatssap web", ("abrir_site", {"site": "whatsapp"})),
+    ("abre o linkeeden", ("abrir_site", {"site": "linkedin"})),
+    ("abre o spotify no notebook", ("abrir_site", {"site": "spotify", "destino": "notebook"})),
+    ("pausa a música", ("media_control", {"action": "pause"})),
+    ("próxima", ("media_control", {"action": "next"})),
+    ("como está o pc?", ("status_sistema", {"alvo": "pc"})),
+    ("qual a bateria?", ("status_sistema", {"alvo": "notebook"})),
+    ("como está o jarvis", ("status_sistema", {"alvo": "todos"})),
+])
+def test_pedidos_basicos_vao_direto_para_a_ferramenta(message, expected):
+    assert tool_of(message) == expected
+
+
+@pytest.mark.parametrize("message", [
+    "oi, tudo bem?",
+    "o que significa RGB?",
+    "configurar sexta feira",                 # exige a ordem dos aparelhos: LLM conversa
+    "abre o spotify e toca iron maiden",      # pedido composto: LLM
+    "explica como funciona o rgb da ram",
+    "me conta uma piada sobre o youtube",
+    "deixa a ram",                            # sem cor: não chuta
+    "a " * 30,                                # frase longa: conversa
+])
+def test_na_duvida_vai_para_o_llm(message):
+    assert router.match(message) is None
+
+
+def test_gmail_sem_conta_pergunta_em_vez_de_chutar():
+    route = router.match("abre o gmail")
+    assert route.tool is None and "conta" in route.reply
+
+
+def test_confirmar_e_cancelar():
+    assert router.is_confirm("confirmo") and router.is_confirm("sim, pode confirmar")
+    assert router.is_cancel("cancela") and router.is_cancel("não")
+    assert not router.is_confirm("confirmo que quero a ram azul e depois abrir o youtube agora")
+
+
+def test_render_usa_o_resultado_real():
+    assert render(Route("set_ram_color", {}, "azul claro"), {"ok": True}) == "RAM em azul claro."
+    assert render(Route("set_ram_color", {}, "azul"), {"ok": False, "error": "OpenRGB fora do ar"}) == "Não consegui: OpenRGB fora do ar"
+    on = render(Route("sexta_feira_on"), {"ok": True, "active": True, "components": {"audio": {"ok": True}, "input": {"ok": False}}})
+    assert "falhou" in on and "input" in on
+    off = render(Route("sexta_feira_on"), {"ok": False, "active": False, "components": {"audio": {"ok": False, "error": "x"}}})
+    assert off.startswith("Não consegui ativar") and "audio: x" in off

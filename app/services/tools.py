@@ -1,13 +1,17 @@
 """Ferramentas que o LLM pode invocar (function calling) e o registro que as executa."""
 import json
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
+from app.core.security import Tier, audit, confirmations
 from app.services.lighting import LightingError, lighting
 from app.services.skills.base import SkillError
 from app.services.skills.media import ACTIONS, media, spotify_search_url
 from app.services.skills.sexta_feira import sexta_feira
+from app.services.skills.sites import sites
+from app.services.skills.sysinfo import sysinfo
 from app.services.skills.system import APPS, system
 
 log = logging.getLogger(__name__)
@@ -21,6 +25,7 @@ class Tool:
     description: str
     parameters: dict  # JSON Schema dos argumentos
     handler: Handler
+    tier: Tier = Tier.ACTION  # nível de permissão; SENSITIVE exige confirmação do usuário
 
     def schema(self) -> dict:
         """Formato esperado pelo campo `tools` do Ollama."""
@@ -43,22 +48,50 @@ class ToolRegistry:
     def schemas(self) -> list[dict]:
         return [t.schema() for t in self._tools.values()]
 
-    async def execute(self, name: str, arguments: dict | str | None) -> dict:
-        """Executa a ferramenta. Nunca levanta: o erro volta como resultado para o LLM explicar ao usuário."""
+    def get(self, name: str) -> Tool | None:
+        return self._tools.get(name)
+
+    async def execute(self, name: str, arguments: dict | str | None, session: str = "default", confirmed: bool = False) -> dict:
+        """Executa a ferramenta. Nunca levanta: o erro volta como resultado para o LLM explicar ao usuário.
+
+        Política: ferramenta SENSITIVE só roda com `confirmed=True` (o "confirmo" do usuário, tratado fora do LLM).
+        Toda chamada (inclusive as bloqueadas) vai para a auditoria.
+        """
         tool = self._tools.get(name)
         if tool is None:
+            audit.record(session=session, tool=name, ok=False, error="ferramenta desconhecida")
             return {"ok": False, "error": f"Ferramenta desconhecida: {name}"}
+        started = time.monotonic()
+        args: dict = {}
         try:
             if isinstance(arguments, str):  # alguns modelos mandam os argumentos como texto JSON
                 arguments = json.loads(arguments or "{}")
-            return await tool.handler(**(arguments or {}))
+            args = arguments or {}
+            if tool.tier is Tier.SENSITIVE and not confirmed:
+                confirmations.request(session, name, args)
+                result = {"ok": False, "needs_confirmation": True,
+                          "error": "Ação sensível: avise o usuário e peça que diga 'confirmo' (ou 'cancela'). Nada foi executado."}
+            else:
+                result = await tool.handler(**args)
         except (LightingError, SkillError) as exc:
-            return {"ok": False, "error": str(exc)}
+            result = {"ok": False, "error": str(exc)}
         except (TypeError, ValueError) as exc:  # argumentos faltando, tipo errado ou fora da faixa
-            return {"ok": False, "error": f"Argumentos inválidos: {exc}"}
+            result = {"ok": False, "error": f"Argumentos inválidos: {exc}"}
         except Exception as exc:  # uma ferramenta com bug não pode derrubar o laço
             log.exception("falha inesperada na ferramenta %s", name)
-            return {"ok": False, "error": f"Erro interno: {exc!r}"}
+            result = {"ok": False, "error": f"Erro interno: {exc!r}"}
+        audit.record(session=session, tool=name, tier=tool.tier.value, args=args, ok=bool(result.get("ok")),
+                     error=result.get("error"), needs_confirmation=result.get("needs_confirmation"),
+                     ms=round((time.monotonic() - started) * 1000))
+        return result
+
+    async def confirm(self, session: str) -> dict | None:
+        """O usuário disse 'confirmo': executa a ação pendente da sessão (ou None se não há/expirou)."""
+        pending = confirmations.take(session)
+        if pending is None:
+            return None
+        result = await self.execute(pending.tool, pending.arguments, session, confirmed=True)
+        return {"tool": pending.tool, "result": result}
 
 
 # --- Iluminação da RAM -------------------------------------------------------------------------
@@ -137,6 +170,21 @@ async def _turn_off_screens() -> dict:
     return {"ok": any(r["ok"] for r in result["components"].values()), **result}
 
 
+async def _open_site_tool(site, destino="pc") -> dict:
+    return {"ok": True, **await sites.open(str(site), str(destino))}
+
+
+async def _system_status_tool(alvo="todos") -> dict:
+    report = await sysinfo.report(str(alvo))
+    machines = {k: v for k, v in report.items() if k in ("pc", "notebook")}
+    return {"ok": any(m["ok"] for m in machines.values()), **report}
+
+
+async def _recent_audit_tool(quantidade=15) -> dict:
+    n = max(1, min(int(quantidade), 100))
+    return {"ok": True, "entries": audit.tail(n)}
+
+
 def build_default_registry() -> ToolRegistry:
     registry = ToolRegistry()
 
@@ -185,6 +233,7 @@ def build_default_registry() -> ToolRegistry:
         description="Lista os módulos de RAM detectados, o número de LEDs e os modos de iluminação disponíveis.",
         parameters={"type": "object", "properties": {}},
         handler=_get_ram_status,
+        tier=Tier.READ,
     ))
     registry.register(Tool(
         name="open_application",
@@ -231,6 +280,7 @@ def build_default_registry() -> ToolRegistry:
         description="Diz qual música/faixa está tocando agora (título, artista, álbum, player e se está tocando ou pausado).",
         parameters={"type": "object", "properties": {}},
         handler=_media_now_playing,
+        tier=Tier.READ,
     ))
     registry.register(Tool(
         name="search_music",
@@ -283,6 +333,45 @@ def build_default_registry() -> ToolRegistry:
         description="Diz se a Sexta Feira está ativa, a ordem atual dos aparelhos e o que está em execução.",
         parameters={"type": "object", "properties": {}},
         handler=_sexta_feira_status,
+        tier=Tier.READ,
+    ))
+    registry.register(Tool(
+        name="abrir_site",
+        description=(
+            "Abre um atalho de site pelo NOME, no PC (padrão) ou no notebook. Atalhos: youtube, youtube-renato-cariani (canal do "
+            "Renato Cariani), spotify, gmail-1 (e-mail da conta 1), gmail-2 (conta 2), whatsapp (WhatsApp Web), linkedin, github, "
+            "gemini, claude. Prefira esta ferramenta a open_url para estes sites. Use destino=\"notebook\" só se o usuário pedir."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "site": {"type": "string", "description": "Nome do atalho, ex.: gmail-1, whatsapp, youtube-renato-cariani"},
+                "destino": {"type": "string", "enum": ["pc", "notebook"], "description": "Onde abrir (padrão: pc)"},
+            },
+            "required": ["site"],
+        },
+        handler=_open_site_tool,
+    ))
+    registry.register(Tool(
+        name="status_sistema",
+        description=(
+            "Mostra o estado real do PC e/ou do notebook: carga da CPU, memória, disco, temperatura, bateria, e a saúde do próprio "
+            "Jarvis (serviços, Ollama), com avisos quando algo pede atenção. Use para 'como está o PC/notebook', 'qual a bateria', "
+            "'tem algo errado', 'como você está'."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {"alvo": {"type": "string", "enum": ["pc", "notebook", "todos"], "description": "padrão: todos"}},
+        },
+        handler=_system_status_tool,
+        tier=Tier.READ,
+    ))
+    registry.register(Tool(
+        name="ver_auditoria",
+        description="Lista as últimas ações que o Jarvis executou (ferramenta, resultado, hora). Use para 'o que você fez', 'histórico de ações'.",
+        parameters={"type": "object", "properties": {"quantidade": {"type": "integer", "description": "padrão 15, máximo 100"}}},
+        handler=_recent_audit_tool,
+        tier=Tier.READ,
     ))
     registry.register(Tool(
         name="desligar_telas",
@@ -298,5 +387,6 @@ def build_default_registry() -> ToolRegistry:
         description="Lista todos os comandos (ferramentas) que o Jarvis sabe executar e o que cada um faz. Use para 'o que você sabe fazer', 'quais comandos existem', 'ajuda'.",
         parameters={"type": "object", "properties": {}},
         handler=_list_commands,
+        tier=Tier.READ,
     ))
     return registry
