@@ -269,9 +269,11 @@ def render(route: Route, result: dict) -> str:
     if tool == "sexta_feira_status":
         return ("Sexta Feira ativa: " + " → ".join(result.get("order", []))) if result.get("active") else "A Sexta Feira está desativada."
     if tool == "modo_dormir_on":
+        if result.get("outside_window"):
+            return ("Telas e luzes apagadas agora. O modo noite (telas apagando sozinhas se você esbarrar) só vale se for pedido "
+                    f"entre {result.get('window', '20:00-05:00').replace('-', ' e ')}; peça de novo nesse horário se quiser.")
         until = (result.get("until") or "")[11:16]
-        night = "; se esbarrar no mouse, a tela apaga sozinha em 30 s" if result.get("night_mode") else ""
-        return f"Boa noite. Modo sono ativo até {until or 'amanhã'}: telas e luzes apagadas{night}."
+        return f"Boa noite. Modo sono ativo até {until}: telas e luzes apagadas; se esbarrar no mouse, a tela apaga sozinha em 30 s."
     if tool == "modo_dormir_off":
         return "Modo sono encerrado." if result.get("was_active") else "O modo sono não estava ativo."
     if tool == "modo_dormir_status":

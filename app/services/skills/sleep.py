@@ -1,10 +1,11 @@
 """Modo sono: apaga telas e luzes da RAM e, de noite, suspende o "tela nunca apagar" da Sexta Feira.
 
 Regras (pedido do usuário, 2026-10-11):
-- O comando apaga as telas do PC e do notebook e a luz da RAM na hora.
-- Entre 20:00 e 05:00 as telas voltam a apagar sozinhas em 30 s se alguém esbarrar no mouse/teclado, mesmo com a Sexta
-  Feira ativa. O modo termina pelo RELÓGIO (05:00) ou por "acordar": mexer no mouse não o encerra.
-- Fora da janela noturna ("soneca" à tarde) só vale o efeito imediato e uma trava das luzes por `sleep_nap_hours`.
+- O modo NUNCA entra sozinho: só quando o usuário pede ("dormir", "soneca", "iniciar modo sono"...).
+- O comando sempre apaga as telas do PC e do notebook e a luz da RAM na hora.
+- O horário 20:00-05:00 é o limite de validade do modo noite: pedido DENTRO da janela, as telas voltam a apagar sozinhas em
+  30 s se alguém esbarrar no mouse/teclado (mesmo com a Sexta Feira ativa) até as 05:00 ou até "acordar"; mexer no mouse não
+  o encerra. Pedido FORA da janela só tem o efeito imediato: nada fica agendado para depois.
 - Nunca suspende o sistema: o PC é o servidor do Jarvis.
 """
 import asyncio
@@ -20,7 +21,6 @@ from app.services.skills.sexta_feira import sexta_feira
 log = logging.getLogger(__name__)
 
 TICK_SECONDS = 30.0
-GOING_TO_BED = timedelta(hours=2)  # "dormir" até 2 h antes da janela já conta como "vou dormir": a sessão cobre a noite
 
 
 def _parse(value: str) -> time:
@@ -38,19 +38,6 @@ def _next_window_end(now: datetime) -> datetime:
     end = _parse(settings.sleep_window_end)
     candidate = now.replace(hour=end.hour, minute=end.minute, second=0, microsecond=0)
     return candidate if candidate > now else candidate + timedelta(days=1)
-
-
-def _next_window_start(now: datetime) -> datetime:
-    start = _parse(settings.sleep_window_start)
-    candidate = now.replace(hour=start.hour, minute=start.minute, second=0, microsecond=0)
-    return candidate if candidate > now else candidate + timedelta(days=1)
-
-
-def session_end(now: datetime) -> datetime:
-    """Até quando vale o modo sono pedido agora: o fim da noite (dentro da janela ou logo antes dela) ou uma soneca."""
-    if in_window(now) or _next_window_start(now) - now <= GOING_TO_BED:
-        return _next_window_end(now if in_window(now) else _next_window_start(now))
-    return now + timedelta(hours=settings.sleep_nap_hours)
 
 
 class SleepService:
@@ -102,30 +89,28 @@ class SleepService:
         return await self._on_both("screen", "night", "off")
 
     async def tick(self) -> None:
-        """Chamado a cada 30 s (e ao ligar/desligar): encerra no horário e entra/sai do modo noite conforme o relógio."""
-        state, now = self._load(), self._clock()
-        if not state["active"]:
-            return
-        if now >= datetime.fromisoformat(state["until"]):
+        """A cada 30 s: encerra o modo no horário (05:00). Nunca liga nada sozinho."""
+        state = self._load()
+        if state["active"] and self._clock() >= datetime.fromisoformat(state["until"]):
             await self.stop(reason="fim do horário")
-            return
-        wanted = in_window(now)
-        if wanted != state["night_applied"]:
-            notes = await self._night(wanted)
-            state["night_applied"] = wanted
-            self._save(state)
-            log.info("modo sono: modo noite %s %s", "ligado" if wanted else "desligado", notes or "")
 
     # --- comandos -------------------------------------------------------------------------------
     async def start(self) -> dict:
+        """Pedido do usuário. Dentro da janela noturna liga o modo noite até as 05:00; fora dela só apaga telas e luzes."""
         now = self._clock()
-        until = session_end(now)
-        self._save({"active": True, "until": until.isoformat(), "night_applied": False})
-        lights = await lighting.sleep_mode(True)
         screens = await sexta_feira.screens_off()
-        await self.tick()  # dentro da janela já entra no modo noite
-        log.info("modo sono ligado até %s", until.isoformat(timespec="minutes"))
-        return {**self.status(), "lights_off": lights, "screens": screens["components"]}
+        if not in_window(now):
+            self._save({"active": False, "until": None, "night_applied": False})
+            lights = await lighting.sleep_mode(False)  # sem trava: só "apaga agora" (volta a reagir se você conversar)
+            await lighting.off()
+            log.info("modo sono pedido fora da janela: só efeito imediato")
+            return {**self.status(), "lights_off": lights, "screens": screens["components"], "outside_window": True}
+        until = _next_window_end(now)
+        notes = await self._night(True)
+        self._save({"active": True, "until": until.isoformat(), "night_applied": True})
+        lights = await lighting.sleep_mode(True)
+        log.info("modo sono ligado até %s %s", until.isoformat(timespec="minutes"), notes or "")
+        return {**self.status(), "lights_off": lights, "screens": screens["components"], "notes": notes}
 
     async def stop(self, reason: str = "pedido do usuário") -> dict:
         state = self._load()

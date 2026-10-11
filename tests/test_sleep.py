@@ -5,7 +5,7 @@ import pytest
 
 from app.services.lighting import LightingService
 from app.services.skills import sleep as sleep_mod
-from app.services.skills.sleep import SleepService, in_window, session_end
+from app.services.skills.sleep import SleepService, in_window
 
 
 def at(hhmm, day=11):
@@ -22,16 +22,6 @@ def run(coro):
 ])
 def test_janela_noturna_atravessa_a_meia_noite(hhmm, expected):
     assert in_window(at(hhmm)) is expected
-
-
-@pytest.mark.parametrize("now,until", [
-    (at("22:00"), datetime(2026, 10, 12, 5, 0)),   # dentro da janela, antes da meia-noite: até amanhã 05:00
-    (at("03:00"), datetime(2026, 10, 11, 5, 0)),   # madrugada: até hoje 05:00
-    (at("19:16"), datetime(2026, 10, 12, 5, 0)),   # "vou dormir" até 2 h antes da janela cobre a noite inteira
-    (at("12:00"), datetime(2026, 10, 11, 15, 0)),  # soneca da tarde: 3 h
-])
-def test_ate_quando_vale_o_modo_sono(now, until):
-    assert session_end(now) == until
 
 
 class Fakes:
@@ -51,6 +41,10 @@ class Fakes:
             outer.lights.append(on)
             return True
 
+        async def lights_off():
+            outer.lights.append("off")
+            return 1
+
         async def screens_off():
             outer.screens_off += 1
             return {"components": {"pc": {"ok": True}, "notebook": {"ok": True}}}
@@ -64,9 +58,10 @@ class Fakes:
         monkeypatch.setattr(sleep_mod.sexta_feira, "_screens_on", screens_on)
         monkeypatch.setattr(sleep_mod.sexta_feira, "status", lambda: {"active": sexta_active})
         monkeypatch.setattr(sleep_mod.lighting, "sleep_mode", lights)
+        monkeypatch.setattr(sleep_mod.lighting, "off", lights_off)
 
 
-def test_dormir_a_noite_apaga_tudo_e_entra_no_modo_noite(monkeypatch):
+def test_pedido_dentro_da_janela_apaga_tudo_e_liga_o_modo_noite_ate_as_5h(monkeypatch):
     f = Fakes(monkeypatch)
     svc = SleepService(clock=lambda: at("22:00"))
     out = run(svc.start())
@@ -76,19 +71,16 @@ def test_dormir_a_noite_apaga_tudo_e_entra_no_modo_noite(monkeypatch):
     assert svc.suspends_keepawake() is True
 
 
-def test_dormir_antes_das_20h_so_entra_no_modo_noite_as_20h(monkeypatch):
+def test_pedido_fora_da_janela_so_apaga_agora_e_nao_agenda_nada(monkeypatch):
     f = Fakes(monkeypatch)
     now = [at("19:16")]
     svc = SleepService(clock=lambda: now[0])
-    run(svc.start())
-    assert f.lights == [True] and f.screens_off == 1 and not f.calls  # ainda sem modo noite
-    assert svc.suspends_keepawake() is False
-    now[0] = at("20:00")
+    out = run(svc.start())
+    assert out["outside_window"] is True and f.screens_off == 1 and f.lights == [False, "off"]
+    assert not f.calls and svc.status()["active"] is False
+    now[0] = at("20:30")                  # o modo NUNCA entra sozinho, nem quando a janela começa
     run(svc.tick())
-    assert ("pc", "screen night on") in f.calls and svc.suspends_keepawake() is True
-    n = len(f.calls)
-    run(svc.tick())
-    assert len(f.calls) == n  # idempotente: não repete a cada 30 s
+    assert not f.calls and svc.suspends_keepawake() is False
 
 
 def test_o_modo_termina_pelo_relogio_e_nao_pelo_uso_do_mouse(monkeypatch):

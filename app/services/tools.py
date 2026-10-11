@@ -396,9 +396,10 @@ def build_default_registry() -> ToolRegistry:
     registry.register(Tool(
         name="modo_dormir_on",
         description=(
-            "Ativa o modo sono: apaga as telas do PC e do notebook e a luz da RAM. Das 20:00 às 05:00 as telas voltam a apagar "
-            "sozinhas se o usuário esbarrar no mouse/teclado (mesmo com a Sexta Feira ativa); o modo só termina às 05:00 ou com "
-            "modo_dormir_off. Use para 'dormir', 'soneca', 'iniciar modo sono', 'vou dormir'."
+            "Ativa o modo sono (SÓ quando o usuário pede; nunca sozinho): apaga as telas do PC e do notebook e a luz da RAM. "
+            "Se pedido entre 20:00 e 05:00, as telas também voltam a apagar sozinhas se esbarrarem no mouse/teclado (mesmo com a "
+            "Sexta Feira ativa) até as 05:00 ou até modo_dormir_off; fora desse horário só apaga tudo agora. "
+            "Use para 'dormir', 'soneca', 'iniciar modo sono', 'vou dormir'."
         ),
         parameters={"type": "object", "properties": {}},
         handler=_sleep_on,
