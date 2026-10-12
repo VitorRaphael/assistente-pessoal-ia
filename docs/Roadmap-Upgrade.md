@@ -96,3 +96,6 @@ Bateria real de 17 pedidos de consulta/leitura (`scripts/treino_bateria.py`, jul
 - O benchmark curto (12/12 do qwen3 contra 11/12) **não se confirmou em produção**: o prompt real é bem maior.
 - **Decisão:** manter **qwen2.5:7b** como padrão (mais rápido, menor, já é o modelo em que o prompt foi ajustado). `qwen3:8b` fica instalado (5,2 GB) para **repetir a bateria depois que a DEV entregar P1 (guarda de negação) e P2 (prompt menor)**; se ele então vencer em acerto sem custar mais tempo, adota-se. `llama3.2:3b` descartado (chama ferramenta em conversa).
 - Regra de ouro confirmada: segurança não pode depender do modelo; negação, confirmação e turno contaminado são decididos em código.
+
+### Correção da "Decisão de modelo" (2026-10-12)
+A bateria antiga rodou 13 de 17 (parava na 1ª falha grave) e 7 dos 10 OK foram do roteador, sem LLM; por voz o critério é ≤10 s. A decisão de manter `qwen2.5:7b` é **provisória**. Vulkan: o Ollama detecta a Vega (RADV RENOIR) e a descarta (`OLLAMA_IGPU_ENABLE=1` a liga); só CPU hoje. Ordem das otimizações e condições do teste de GPU: `docs/feedback/propostas.md` (P5).
