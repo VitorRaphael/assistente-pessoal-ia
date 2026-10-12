@@ -77,3 +77,11 @@ Fase 1 → Fase 3 (autenticação e níveis) → Fase 2 → Fase 4 → Fase 5 �
 - **Terminal:** futuro, começando pelo PC. Mesmo no PC o risco de prompt injection existe (vem do conteúdo lido, não do lugar), então: auditoria total, confirmação nas primeiras fases, e conteúdo de arquivo/web nunca dispara comando.
 - **Conversa PC ↔ notebook:** canal entre os dois Jarvis/Claude Code (tarefas delegadas e resultados) sobre a tailnet, com as mesmas regras de camada.
 - Quem **pede** também conta: comando vindo do telefone (nível baixo) não ganha o poder do PC só porque o PC executa.
+
+## Benchmark de modelos (2026-10-12, `scripts/bench_modelos.py`, 12 casos, schemas reais, CPU)
+| Modelo | Acertos | Tempo médio | Observação |
+|---|---|---|---|
+| qwen2.5:7b | 11/12 | 10,9 s | errou "não abre o spotify" (chamou `open_application`: ignora a negação) |
+| llama3.2:3b | 8/12 | 4,3 s | rápido, mas chama ferramenta em conversa ("o que é rede neural?" → `modo_dormir_off`): **perigoso** |
+| **qwen3:8b** (sem "pensar") | **12/12** | 11,6 s | acertou negações e conversa; o tempo médio inclui a carga inicial (~70 s) |
+Resultados brutos em `docs/feedback/bench-modelos.jsonl`. Amostra pequena: confirmar com a suíte de treino antes de adotar de vez.

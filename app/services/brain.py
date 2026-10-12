@@ -40,6 +40,8 @@ class OllamaBrain:
             "keep_alive": settings.ollama_keep_alive,
             "messages": messages,
         }
+        if (self._model or settings.ollama_model).startswith("qwen3"):
+            payload["think"] = False  # Qwen3 "pensa" em voz alta por padrão: no CPU isso custa minutos por resposta
         if tools:
             payload["tools"] = tools
             payload["options"]["temperature"] = 0.2  # chamadas de ferramenta pedem saída mais determinística

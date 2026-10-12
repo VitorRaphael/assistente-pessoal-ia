@@ -38,6 +38,8 @@ def ask(model: str, text: str, tools: list[dict]) -> tuple[str | None, float]:
     body = {"model": model, "stream": False, "keep_alive": "10m", "tools": tools, "options": {"temperature": 0, "num_ctx": 4096},
             "messages": [{"role": "system", "content": "Você é o Jarvis, assistente em português.\n\n" + TOOL_HINT},
                          {"role": "user", "content": text}]}
+    if model.startswith("qwen3"):
+        body["think"] = False  # sem "pensar" em voz alta: no CPU o raciocínio longo é lento demais para um assistente
     t0 = time.time()
     req = Request("http://localhost:11434/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"})
     with urlopen(req, timeout=600) as r:
