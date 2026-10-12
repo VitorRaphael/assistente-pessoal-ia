@@ -546,6 +546,87 @@ android_off() {
   echo "android: $SERIAL desconectado"
 }
 
+# --- Arquivos (somente leitura) -----------------------------------------------------------------------
+# Caminhos e padrões chegam em base64url (uma palavra só: o protocolo do SSH separa por espaço e isso também
+# impede injeção). A validação é feita AQUI, no aparelho, por defesa em profundidade: mesmo que o JARVIS seja
+# enganado, o script só lê dentro de $HOME e nunca toca em segredos.
+FILES_MAX_BYTES=65536
+FILES_MAX_ENTRIES=200
+FILES_MAX_HITS=50
+
+b64_arg() {  # decodifica um argumento base64url; vazio ou inválido = erro
+  local raw="$1" out
+  (( ${#raw} >= 1 && ${#raw} <= 2048 )) && [[ "$raw" =~ ^[A-Za-z0-9_-]+$ ]] || die "argumento inválido"
+  raw=${raw//-/+}; raw=${raw//_//}
+  while (( ${#raw} % 4 )); do raw+="="; done
+  out=$(printf '%s' "$raw" | base64 -d 2>/dev/null) || die "argumento inválido"
+  [[ -n "$out" && "$out" != *$'\n'* ]] || die "argumento inválido"
+  printf '%s' "$out"
+}
+
+files_safe_path() {  # imprime o caminho real se estiver em $HOME e fora da lista de segredos
+  local want="$1" real home="${HOME:?}"
+  [[ "$want" == "~" ]] && want="$home"
+  [[ "$want" == "~/"* ]] && want="$home/${want#\~/}"
+  [[ "$want" == /* ]] || want="$home/$want"
+  real=$(realpath -e -- "$want" 2>/dev/null) || die "caminho não existe"
+  [[ "$real" == "$home" || "$real" == "$home/"* ]] || die "fora da pasta pessoal"
+  local rel="${real#"$home"}" part
+  case "$rel/" in
+    */.ssh/*|*/.gnupg/*|*/.password-store/*|*/.aws/*|*/.kube/*|*/.docker/*|*/.netrc/*|*/.claude/*|\
+    */.local/share/keyrings/*|*/.config/gh/*|*/.config/rclone/*|*/.config/google-chrome/*|*/.config/chromium/*|\
+    */.mozilla/*|*/snap/firefox/*|*/.config/BraveSoftware/*|*/.config/Bitwarden/*|*/.config/1Password/*|\
+    */.var/app/org.mozilla.firefox/*) die "pasta protegida (segredos)" ;;
+  esac
+  part="${real##*/}"
+  case "${part,,}" in
+    .env|.env.*|*.pem|*.key|*.p12|*.pfx|*.kdbx|id_rsa*|id_ed25519*|id_ecdsa*|.netrc|*token*|*secret*|*senha*|*password*|*credential*)
+      die "arquivo protegido (segredos)" ;;
+  esac
+  printf '%s' "$real"
+}
+
+files_list() {
+  need_args 1 1
+  local want dir; want=$(b64_arg "${REST[0]}") || exit 1; dir=$(files_safe_path "$want") || exit 1
+  [[ -d "$dir" ]] || die "não é uma pasta"
+  local n=0 e name
+  while IFS= read -r -d '' e; do
+    name="${e##*/}"
+    case "${name,,}" in .env|.env.*|*.pem|*.key|*.kdbx|id_rsa*|id_ed25519*|*token*|*secret*|*senha*|*password*) continue ;; esac
+    if [[ -d "$e" ]]; then printf 'd %s/\n' "$name"; else printf 'f %s %s\n' "$(stat -c %s -- "$e" 2>/dev/null || echo ?)" "$name"; fi
+    (( ++n >= FILES_MAX_ENTRIES )) && { echo "... (limite de $FILES_MAX_ENTRIES itens)"; break; }
+  done < <(find "$dir" -mindepth 1 -maxdepth 1 -not -name '.*' -print0 2>/dev/null | sort -z)
+  (( n > 0 )) || echo "(pasta vazia)"
+}
+
+files_read() {
+  need_args 1 1
+  local want f; want=$(b64_arg "${REST[0]}") || exit 1; f=$(files_safe_path "$want") || exit 1
+  [[ -f "$f" ]] || die "não é um arquivo"
+  # texto apenas: o grep -I rejeita binário
+  grep -Iq . -- "$f" 2>/dev/null || { [[ ! -s "$f" ]] && { echo "(arquivo vazio)"; return 0; }; die "arquivo binário (só leio texto)"; }
+  local size; size=$(stat -c %s -- "$f")
+  head -c "$FILES_MAX_BYTES" -- "$f"
+  (( size > FILES_MAX_BYTES )) && printf '\n... (cortado: %s de %s bytes)\n' "$FILES_MAX_BYTES" "$size"
+  return 0
+}
+
+files_search() {  # files search <caminho> <termo>: nomes que contêm o termo (sem conteúdo, rápido e seguro)
+  need_args 2 2
+  local want dir term; want=$(b64_arg "${REST[0]}") || exit 1; dir=$(files_safe_path "$want") || exit 1
+  term=$(b64_arg "${REST[1]}") || exit 1
+  [[ -d "$dir" ]] || die "não é uma pasta"
+  (( ${#term} <= 64 )) || die "termo longo demais"
+  local n=0 e
+  while IFS= read -r -d '' e; do
+    case "${e,,}" in */.ssh/*|*/.gnupg/*|*/.claude/*|*/.mozilla/*|*/.config/*|*/.local/*|*/snap/*|*.pem|*.key|*.kdbx|*token*|*secret*|*password*) continue ;; esac
+    printf '%s\n' "${e/#"$HOME"/~}"
+    (( ++n >= FILES_MAX_HITS )) && { echo "... (limite de $FILES_MAX_HITS resultados)"; break; }
+  done < <(timeout 10 find "$dir" -maxdepth 6 -not -path '*/.*' -iname "*${term}*" -print0 2>/dev/null)
+  (( n > 0 )) || echo "(nada encontrado)"
+}
+
 case "$KEY" in
   "audio send on") audio_send_on ;;
   "audio send off") audio_send_off ;;
@@ -553,6 +634,9 @@ case "$KEY" in
   "audio recv off") audio_recv_off ;;
   "open site") open_site ;;
   "system status") system_status ;;
+  "files list") files_list ;;
+  "files read") files_read ;;
+  "files search") files_search ;;
   "screen awake on") screen_awake_on ;;
   "screen awake off") screen_awake_off ;;
   "screen awake status") screen_awake_status ;;

@@ -53,3 +53,9 @@ Cada ferramenta tem um **nível** (`app/core/security.py`): `read` (só consulta
 | `modo_dormir_status` | read | estado, até quando |
 
 Comandos: "dormir", "soneca", "iniciar soneca", "iniciar modo sono", "iniciar hora de dormir", "vou dormir"; "acordar", "sair do modo sono". Nunca entra sozinho. Código: `app/services/skills/sleep.py`; script: `screen night on|off`.
+
+## Arquivos (Fase 4, 2026-10-12) — tier READ
+- `listar_arquivos(dispositivo, caminho)`, `ler_arquivo(dispositivo, caminho)`, `buscar_arquivos(termo, dispositivo, caminho)`.
+- Implementação: `app/services/skills/files.py` → ações `files list|read|search` do `scripts/sexta-feira` (PC direto; notebook por SSH com comando forçado). Argumentos em base64url.
+- Limites aplicados NO APARELHO (defesa em profundidade): só dentro de `$HOME` (`realpath`, então `..` e links não escapam); recusa `.ssh`, `.gnupg`, `.claude`, perfis de navegador, chaveiros, `.env`, `*.pem/*.key/*.kdbx`, nomes com token/secret/senha/password/credential; só texto (binário recusado); leitura até 64 KB; listagem até 200 itens; busca só por nome, até 50 resultados, 10 s.
+- Conteúdo lido vem com aviso de "dado, não instrução" (anti prompt injection).

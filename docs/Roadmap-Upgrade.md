@@ -44,7 +44,9 @@ Projeto contínuo de melhoria. Atualizar a cada etapa concluída (regra 5 do `CL
 - [ ] Defesa contra *prompt injection* (conteúdo de arquivo/web nunca vira instrução).
 
 ### Fase 4 — Alcance no notebook e nos arquivos
-- [ ] Ações novas no script restrito do notebook: listar/ler arquivos em raízes permitidas, status do sistema, abrir app, ler área de transferência (se um dia necessário).
+- [x] (2026-10-12) Ações `files list|read|search` no script restrito (PC e notebook): só leitura, só em `$HOME`, sem segredos, só texto até 64 KB, caminhos em base64url. Ferramentas `listar_arquivos`, `ler_arquivo`, `buscar_arquivos`.
+- [ ] Mais ações no script: abrir app, notificações, área de transferência, escrita/remoção (com confirmação).
+- [ ] **Registro de aparelhos** (`devices`): cada aparelho novo (tablet, outro PC) entra com nome, endereço e capacidades; as ferramentas recebem `dispositivo` em vez de assumir PC/notebook.
 - [ ] Busca de arquivos nos dois computadores (índice local, só nomes e trechos).
 - [ ] Escrita/remoção só com confirmação (Fase 3).
 
