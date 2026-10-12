@@ -20,7 +20,6 @@ import re
 import shutil
 import signal
 import subprocess
-import unicodedata
 from pathlib import Path
 
 from app.core.config import settings
@@ -30,14 +29,6 @@ log = logging.getLogger(__name__)
 
 DEVICES = ("pc", "notebook", "tablet", "phone")
 DEVICE_LABELS = {"pc": "PC", "notebook": "notebook", "tablet": "tablet", "phone": "celular"}
-ALIASES: dict[str, str] = {
-    "pc": "pc", "computador": "pc", "desktop": "pc", "maquina": "pc", "servidor": "pc", "jarvis": "pc",
-    "computador principal": "pc", "torre": "pc",
-    "notebook": "notebook", "laptop": "notebook", "note": "notebook", "portatil": "notebook",
-    "tablet": "tablet", "tab": "tablet", "tab s10": "tablet", "galaxy tab": "tablet",
-    "celular": "phone", "telefone": "phone", "phone": "phone", "smartphone": "phone", "s24": "phone",
-    "galaxy": "phone", "cel": "phone",
-}
 DEFAULT_ORDER = ["pc", "notebook"]  # tablet/celular ficaram fora (decisão do usuário, 2026-10-11); entram só se pedidos na ordem
 ANDROID = ("tablet", "phone")
 
@@ -51,12 +42,8 @@ PACKAGES = {"deskflow-core": "deskflow", "ssh": "openssh-client"}
 
 def normalize_device(name: str) -> str:
     """'Celular', 'telefone', 'Tab' ... -> id canônico (pc/notebook/tablet/phone). Desconhecido -> SkillError."""
-    text = unicodedata.normalize("NFKD", str(name)).encode("ascii", "ignore").decode().lower()
-    key = " ".join(re.sub(r"[^a-z0-9 ]", " ", text).split())
-    device = ALIASES.get(key)
-    if device is None:
-        raise SkillError(f"Aparelho desconhecido: {name!r}. Use: PC, notebook, tablet, celular")
-    return device
+    from app.services.devices import devices  # import tardio: o registro importa este módulo para executar
+    return devices.get(name).id
 
 
 def validate_order(order) -> list[str]:

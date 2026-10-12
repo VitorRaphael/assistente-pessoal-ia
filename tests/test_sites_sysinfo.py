@@ -6,6 +6,7 @@ import pytest
 from app.services.skills import sites as sites_mod
 from app.services.skills import sysinfo as sys_mod
 from app.services.skills.base import SkillError
+from app.services.skills.sexta_feira import sexta_feira
 from app.services.skills.sites import SitesService, load_sites
 from app.services.skills.sysinfo import SysInfo, assess, parse_status, summarize
 
@@ -53,7 +54,7 @@ def test_site_desconhecido_e_recusado(opened, site):
 
 
 def test_destino_invalido(opened):
-    with pytest.raises(SkillError, match="Destino"):
+    with pytest.raises(SkillError, match="não suporta"):
         run(SitesService().open("youtube", "tablet"))
 
 
@@ -137,8 +138,8 @@ def test_report_junta_pc_notebook_e_saude(monkeypatch):
     async def ollama():
         return {"ok": True, "loaded": ["qwen2.5:7b"]}
 
-    monkeypatch.setattr(sys_mod.sexta_feira, "_local", local)
-    monkeypatch.setattr(sys_mod.sexta_feira, "_notebook", notebook)
+    monkeypatch.setattr(sexta_feira, "_local", local)
+    monkeypatch.setattr(sexta_feira, "_notebook", notebook)
     monkeypatch.setattr(sys_mod, "_systemd_active", states)
     monkeypatch.setattr(sys_mod, "_ollama_state", ollama)
     rep = run(SysInfo().report("todos"))

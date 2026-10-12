@@ -9,6 +9,7 @@ import logging
 from pathlib import Path
 
 from app.core.config import settings
+from app.services.devices import SITES as CAP_SITES, devices
 from app.services.skills.base import SkillError
 from app.services.skills.system import system, validate_url
 from app.services.text import normalize
@@ -30,7 +31,7 @@ SITES: dict[str, tuple[str, str]] = {
 }
 # Nomes que o notebook (script restrito) conhece; precisa bater com `open site` em scripts/sexta-feira.
 NOTEBOOK_SITES = frozenset(SITES)
-TARGETS = ("pc", "notebook")
+TARGETS = tuple(devices.with_capability(CAP_SITES))
 USER_SITES = Path(__file__).resolve().parents[3] / "data" / "sites.json"  # {"nome": {"url": "https://...", "label": "..."}} — opcional
 
 
@@ -65,17 +66,14 @@ class SitesService:
         return key, sites[key]
 
     async def open(self, name: str, target: str = "pc") -> dict:
-        target = normalize(target) or "pc"
-        if target not in TARGETS:
-            raise SkillError(f"Destino inválido: {target!r}. Use: {', '.join(TARGETS)}")
+        target = devices.target(target or "pc", CAP_SITES).id
         key, (url, label) = self.resolve(name)
         if target == "pc":
             await system.open_url(url)
         else:
             if key not in NOTEBOOK_SITES:
                 raise SkillError(f"{label} só está disponível no PC (o notebook só abre os atalhos fixos)")
-            from app.services.skills.sexta_feira import sexta_feira  # import tardio: evita ciclo
-            await sexta_feira._notebook("open", "site", key)
+            await devices.run(devices.get(target), "open", "site", key)
         log.info("site aberto: %s em %s", key, target)
         return {"site": key, "label": label, "target": target}
 

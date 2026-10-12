@@ -30,6 +30,9 @@ graph LR
         Tools --> Pol[Política: níveis read/action/sensitive]
         Pol --> Audit[(Auditoria JSONL)]
         Tools --> Info[Status do sistema e saúde]
+        Tools --> Dev[Registro de aparelhos: confiança e capacidades]
+        Dev --> Script1
+        Dev --> Script2
         API --> Voz[STT Faster-Whisper / TTS Piper]
         Tools --> RGB[OpenRGB - RAM]
         Tools --> Sistema[Apps, URLs, MPRIS]

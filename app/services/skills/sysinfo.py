@@ -11,7 +11,7 @@ import httpx
 
 from app.core.config import settings
 from app.services.skills.base import SkillError
-from app.services.skills.sexta_feira import sexta_feira
+from app.services.devices import STATUS, devices
 
 log = logging.getLogger(__name__)
 
@@ -98,7 +98,7 @@ async def _ollama_state() -> dict:
 class SysInfo:
     async def machine(self, target: str) -> dict:
         try:
-            raw = await (sexta_feira._local if target == "pc" else sexta_feira._notebook)("system", "status")
+            raw = await devices.run(devices.target(target, STATUS), "system", "status")
         except SkillError as exc:
             return {"ok": False, "error": str(exc)}
         data = parse_status(raw)
@@ -116,9 +116,10 @@ class SysInfo:
 
     async def report(self, target: str = "todos") -> dict:
         target = (target or "todos").lower().strip()
-        if target not in ("pc", "notebook", "todos"):
-            raise SkillError(f"Alvo inválido: {target!r}. Use: pc, notebook ou todos")
-        names = ("pc", "notebook") if target == "todos" else (target,)
+        all_names = tuple(devices.with_capability(STATUS))
+        if target != "todos":
+            target = devices.target(target, STATUS).id
+        names = all_names if target == "todos" else (target,)
         results = await asyncio.gather(*(self.machine(n) for n in names))
         out: dict = dict(zip(names, results))
         if "pc" in names:

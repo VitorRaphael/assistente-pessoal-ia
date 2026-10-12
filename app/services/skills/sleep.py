@@ -15,6 +15,7 @@ from datetime import datetime, time, timedelta
 from pathlib import Path
 
 from app.core.config import settings
+from app.services.devices import SCREENS, devices
 from app.services.lighting import lighting
 from app.services.skills.sexta_feira import sexta_feira
 
@@ -72,9 +73,9 @@ class SleepService:
     async def _on_both(*parts: str) -> list[str]:
         """Roda a ação no PC e no notebook; devolve os avisos das falhas (o notebook pode estar fora do ar)."""
         notes = []
-        for name, run in (("pc", sexta_feira._local), ("notebook", sexta_feira._notebook)):
+        for name in devices.with_capability(SCREENS):
             try:
-                await run(*parts)
+                await devices.run(devices.get(name), *parts)
             except Exception as exc:  # noqa: BLE001 - uma máquina fora do ar não pode impedir a outra
                 notes.append(f"{name}: {exc}")
         return notes
