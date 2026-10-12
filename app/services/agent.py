@@ -97,6 +97,7 @@ _CLAIM = re.compile(
     r"(?:foi|est[aá]|ficou|foram|est[aã]o)\s+(?:\w+\s+)?(?:alterad|apagad|desligad|mudad|acesa|vermelh|azul|verde))", re.I)
 
 
+FILE_TOOLS = ("listar_arquivos", "ler_arquivo", "buscar_arquivos")
 _FILE_REQUEST = re.compile(
     r"\b(l[eêi]\w*|mostr\w*|list\w*|abr\w*|busc\w*|procur\w*|ach\w*|cont[eé]m|tem)\b.*\b(arquivos?|pastas?|diret[oó]rios?|documentos?|\.md|\.txt|\.py|\.json)\b"
     r"|\b(arquivos?|pastas?)\b.*\b(notebook|pc|computador)\b|\b(notebook|pc)\b.*\b(arquivos?|pastas?)\b", re.I)
@@ -203,7 +204,7 @@ class Agent:
         if (fast := await self._fast_path(message, session_id)) is not None:
             yield fast
             return
-        schemas = self._tools.schemas()
+        schemas = self._tools.schemas(FILE_TOOLS if looks_like_file_request(message) else None)
         # Reaproveita o montador de prompt do Assistant (system + resumo + histórico dentro do orçamento de
         # tokens), descontando o que os schemas das ferramentas ocupam na janela.
         reserve = estimate_tokens(json.dumps(schemas)) + estimate_tokens(json.dumps(FEW_SHOT))

@@ -13,3 +13,4 @@ Pedido do usuário (2026-10-12): **todo teste gera feedback, guardado no própri
 | Data | Padrão | Ação tomada |
 |---|---|---|
 | 2026-10-12 | Pedido de arquivo respondido sem ler (conteúdo inventado) | `looks_like_file_request` + verificação anti-mentira no agente + TOOL_HINT |
+| 2026-10-12 | "Ler arquivo e resumir" não aciona `ler_arquivo` (qwen2.5:7b), nem filtrando para 3 ferramentas | Filtro de ferramentas mantido (inofensivo); problema **aberto**: testar modelo melhor em tool-calling (Fase 6) ou roteador que extrai pasta+arquivo |

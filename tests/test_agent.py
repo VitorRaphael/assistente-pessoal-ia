@@ -437,3 +437,10 @@ def test_pedido_de_arquivo_e_verificado():
         assert looks_like_file_request(ok), ok
     for no in ("oi, tudo bem?", "abre o spotify", "deixa a ram azul"):
         assert not looks_like_file_request(no), no
+
+
+def test_schemas_filtrados_para_arquivos():
+    from app.services.agent import FILE_TOOLS
+    from app.services.tools import build_default_registry
+    names = [t["function"]["name"] for t in build_default_registry().schemas(FILE_TOOLS)]
+    assert sorted(names) == sorted(FILE_TOOLS)

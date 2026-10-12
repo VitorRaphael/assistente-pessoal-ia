@@ -47,8 +47,9 @@ class ToolRegistry:
     def names(self) -> set[str]:
         return set(self._tools)
 
-    def schemas(self) -> list[dict]:
-        return [t.schema() for t in self._tools.values()]
+    def schemas(self, only: tuple[str, ...] | None = None) -> list[dict]:
+        """Todas as ferramentas, ou só as nomeadas: um modelo pequeno escolhe melhor entre 3 do que entre 25."""
+        return [t.schema() for n, t in self._tools.items() if only is None or n in only]
 
     def get(self, name: str) -> Tool | None:
         return self._tools.get(name)
