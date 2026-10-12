@@ -324,7 +324,7 @@ context.modules = [
 EOF
   start_proc audio-rx "rtp-source.conf" pipewire -c "$STATE/rtp-source.conf"
   # Fone Bluetooth conectado vira a saída padrão enquanto a Sexta Feira estiver ativa (o som recebido e o do próprio
-  # aparelho vão para ele); a saída anterior é guardada para o "off" restaurar. Sem fone, nada muda.
+  # aparelho vão para ele); a saída anterior é guardada para o "off" restaurar. Sem fone, a saída do notebook continua a que já estava (alto-falantes); o fone é opcional.
   if [[ -n "$bt" ]]; then
     if [[ ! -s "$STATE/recv-previous-sink" ]]; then
       wpctl inspect @DEFAULT_AUDIO_SINK@ 2>/dev/null | head -1 | grep -oE '^id [0-9]+' | cut -d' ' -f2 >"$STATE/recv-previous-sink" || true

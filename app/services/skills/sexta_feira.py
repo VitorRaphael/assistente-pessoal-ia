@@ -1,11 +1,11 @@
 """Protocolo Sexta Feira: junta os aparelhos do usuário numa "mesa" controlada a partir do NOTEBOOK.
 
 O PC é o data center (headless, roda a IA); o notebook é a mesa de trabalho (teclado, mouse, fone, tela). Quando ativo:
-- **Áudio**: o áudio do PC sai por RTP (PipeWire) pela tailnet e toca no fone do notebook.
+- **Áudio**: o áudio do PC sai por RTP (PipeWire) pela tailnet e toca na saída de áudio do notebook (alto-falantes; se houver fone conectado, ele assume).
 - **Teclado e mouse**: o notebook é o servidor do Deskflow (o pedido de permissão do portal aparece nele); o PC é o
   cliente. A ordem dos aparelhos (esquerda -> direita) define de que lado o mouse atravessa.
 - **Tablet e celular (Android)**: viram janelas do scrcpy NO NOTEBOOK (adb sem fio pela tailnet), controladas pelo
-  teclado/mouse do notebook; o áudio deles sai no fone do notebook.
+  teclado/mouse do notebook; o áudio deles sai na saída de áudio do notebook.
 
 Segurança: o LLM só escolhe entre ações fixas (ligar, desligar, ordem dos aparelhos). Nada é executado por shell;
 as ações vão ao script restrito `scripts/sexta-feira` (no PC, chamado direto; no notebook, via SSH com comando
@@ -20,6 +20,7 @@ import re
 import shutil
 import signal
 import subprocess
+import tempfile
 from pathlib import Path
 
 from app.core.config import settings
@@ -168,22 +169,27 @@ class _Slot:
         return True
 
 
+def _run_sync(argv: list[str], timeout: float) -> tuple[int, str]:
+    """Executa sem shell; a saída vai a um arquivo temporário (não a um pipe), então um filho que fica rodando
+    em segundo plano (pipewire, vigia) não segura a chamada. Timeout vira SkillError."""
+    with tempfile.TemporaryFile() as out:
+        try:
+            proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
+        except OSError as exc:
+            raise SkillError(f"Não consegui executar {argv[0]}: {exc}") from exc
+        try:
+            code = proc.wait(timeout)
+        except subprocess.TimeoutExpired as exc:
+            proc.kill()
+            proc.wait()
+            raise SkillError(f"Tempo esgotado em {argv[0]}") from exc
+        out.seek(0)
+        return code, out.read().decode(errors="replace").strip()
+
+
 async def _run(argv: list[str], timeout: float) -> tuple[int, str]:
     """Executa sem shell e devolve (código, stdout+stderr). Timeout vira SkillError."""
-    try:
-        proc = await asyncio.create_subprocess_exec(
-            *argv, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
-        )
-        out, _ = await asyncio.wait_for(proc.communicate(), timeout)
-    except asyncio.TimeoutError as exc:
-        try:
-            proc.kill()
-        except ProcessLookupError:  # terminou entre o timeout e o kill
-            pass
-        raise SkillError(f"Tempo esgotado em {argv[0]}") from exc
-    except OSError as exc:
-        raise SkillError(f"Não consegui executar {argv[0]}: {exc}") from exc
-    return proc.returncode or 0, out.decode(errors="replace").strip()
+    return await asyncio.to_thread(_run_sync, argv, timeout)
 
 
 def _need(exe: str) -> None:
@@ -268,12 +274,12 @@ class SextaFeiraService:
     # --- componentes -----------------------------------------------------------------------------
 
     async def _audio_on(self) -> str:
-        """Áudio do PC -> fone do notebook: o receptor sobe no notebook antes, depois o PC passa a enviar."""
+        """Áudio do PC -> saída de áudio do notebook (alto-falantes ou fone, o que estiver ativo): o receptor sobe no notebook antes, depois o PC passa a enviar."""
         nb_ip = _check_tailnet_ip(settings.sexta_notebook_ip)
         port = _check_port(settings.sexta_audio_port)
         await self._notebook("audio", "recv", "on", str(port))
         await self._local("audio", "send", "on", nb_ip, str(port))
-        return "PC -> fone do notebook (RTP)"
+        return "PC -> áudio do notebook (RTP)"
 
     async def _screens_on(self) -> str:
         """Telas do PC e do notebook ficam ligadas (sem apagar/bloquear/suspender) até a Sexta Feira sair ou um 'desligar telas'."""
@@ -350,7 +356,7 @@ class SextaFeiraService:
         return _check_tailnet_ip({"tablet": settings.sexta_tablet_host, "phone": settings.sexta_phone_host}[device])
 
     async def _android_on(self, device: str) -> str:
-        """A janela do scrcpy abre no notebook (adb dele, pela tailnet): usa o teclado/mouse/fone do notebook."""
+        """A janela do scrcpy abre no notebook (adb dele, pela tailnet): usa o teclado, o mouse e o áudio do notebook."""
         host, port = self._android_host(device), _check_port(settings.sexta_adb_port)
         await self._notebook("android", "on", host, str(port), f"Sexta-Feira-{DEVICE_LABELS[device]}")
         return "janela aberta no notebook"
@@ -388,6 +394,9 @@ class SextaFeiraService:
         any_ok = any(r["ok"] for r in components.values())
         self._save({"active": any_ok or state["active"], "order": order, "android": android})
         log.info("Sexta Feira ativada: %s", {n: r["ok"] for n, r in components.items()})
+        for n, r in components.items():
+            if not r["ok"]:
+                log.warning("Sexta Feira: componente '%s' falhou: %s", n, r.get("error"))
         return {"active": any_ok or state["active"], "order": [DEVICE_LABELS[d] for d in order], "components": components}
 
     async def deactivate(self) -> dict:
