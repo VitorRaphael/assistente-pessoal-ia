@@ -22,6 +22,8 @@ class Trust(IntEnum):
 
 # Capacidades: o que dá para fazer NO aparelho. `script` = roda o script restrito (local no PC, SSH com comando forçado no notebook).
 FILES, SITES, STATUS, SCREENS, AUDIO, INPUT, ANDROID = "files", "sites", "status", "screens", "audio", "input", "android"
+# Capacidades SENSÍVEIS (exigem confirmação do usuário): escrever/apagar na pasta-caixa, notificar, abrir app.
+WRITE, NOTIFY, APPS = "write", "notify", "apps"
 
 
 @dataclass(frozen=True)
@@ -43,10 +45,10 @@ def _build() -> dict[str, Device]:
     return {d.id: d for d in (
         Device("pc", "PC", Trust.PC, "local",
                ("pc", "computador", "desktop", "maquina", "servidor", "jarvis", "computador principal", "torre"),
-               frozenset({FILES, SITES, STATUS, SCREENS, AUDIO, INPUT})),
+               frozenset({FILES, SITES, STATUS, SCREENS, AUDIO, INPUT, WRITE, NOTIFY, APPS})),
         Device("notebook", "notebook", Trust.NOTEBOOK, settings.sexta_notebook_host,
                ("notebook", "laptop", "note", "portatil"),
-               frozenset({FILES, SITES, STATUS, SCREENS, AUDIO, INPUT, ANDROID})),
+               frozenset({FILES, SITES, STATUS, SCREENS, AUDIO, INPUT, ANDROID, WRITE, NOTIFY, APPS})),
         Device("tablet", "tablet", Trust.TABLET, settings.sexta_tablet_host,
                ("tablet", "tab", "tab s10", "galaxy tab"), frozenset()),
         Device("phone", "celular", Trust.PHONE, settings.sexta_phone_host,

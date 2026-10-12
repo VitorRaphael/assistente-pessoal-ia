@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from app.core.security import Tier, audit, confirmations, redact
-from app.services.devices import FILES, SITES, STATUS, devices
+from app.services.devices import APPS as CAP_APPS, FILES, NOTIFY, SITES, STATUS, WRITE, devices
 from app.services.lighting import LightingError, lighting
 from app.services.skills.base import SkillError
 from app.services.skills.files import files
@@ -213,6 +213,22 @@ async def _files_read_tool(dispositivo, caminho) -> dict:
 
 async def _files_search_tool(termo, dispositivo="notebook", caminho="~") -> dict:
     return {"ok": True, **await files.search(str(dispositivo), str(termo), str(caminho))}
+
+
+async def _file_write_tool(nome, conteudo, dispositivo="notebook") -> dict:
+    return {"ok": True, **await files.write(str(dispositivo), str(nome), str(conteudo))}
+
+
+async def _file_delete_tool(nome, dispositivo="notebook") -> dict:
+    return {"ok": True, **await files.delete(str(dispositivo), str(nome))}
+
+
+async def _notify_tool(texto, dispositivo="notebook") -> dict:
+    return {"ok": True, **await files.notify(str(dispositivo), str(texto))}
+
+
+async def _open_app_device_tool(app, dispositivo="notebook") -> dict:
+    return {"ok": True, **await files.open_app(str(dispositivo), str(app))}
 
 
 async def _recent_audit_tool(quantidade=15) -> dict:
@@ -430,6 +446,48 @@ def build_default_registry() -> ToolRegistry:
         },
         handler=_system_status_tool,
         tier=Tier.READ,
+    ))
+    # --- SENSÍVEIS: nada roda sem o "confirmo" do usuário (a política está em ToolRegistry.execute) ---
+    registry.register(Tool(
+        name="criar_arquivo",
+        description="Cria um arquivo NOVO de texto curto (até 200 caracteres) na pasta ~/Jarvis do PC ou do notebook. Exige confirmação do usuário; nunca sobrescreve.",
+        parameters={"type": "object", "properties": {
+            "nome": {"type": "string", "description": "Nome simples do arquivo, sem pastas, ex.: lembrete.txt"},
+            "conteudo": {"type": "string", "description": "Texto do arquivo (até 200 caracteres)"},
+            "dispositivo": {"type": "string", "enum": devices.with_capability(WRITE), "description": "padrão: notebook"}},
+            "required": ["nome", "conteudo"]},
+        handler=_file_write_tool,
+        tier=Tier.SENSITIVE,
+    ))
+    registry.register(Tool(
+        name="apagar_arquivo",
+        description="Apaga (manda à lixeira) um arquivo da pasta ~/Jarvis do PC ou do notebook, só pelo nome. Exige confirmação; não mexe em outras pastas.",
+        parameters={"type": "object", "properties": {
+            "nome": {"type": "string", "description": "Nome do arquivo em ~/Jarvis"},
+            "dispositivo": {"type": "string", "enum": devices.with_capability(WRITE), "description": "padrão: notebook"}},
+            "required": ["nome"]},
+        handler=_file_delete_tool,
+        tier=Tier.SENSITIVE,
+    ))
+    registry.register(Tool(
+        name="notificar",
+        description="Mostra uma notificação (até 200 caracteres) na tela do PC ou do notebook. Exige confirmação do usuário.",
+        parameters={"type": "object", "properties": {
+            "texto": {"type": "string"},
+            "dispositivo": {"type": "string", "enum": devices.with_capability(NOTIFY), "description": "padrão: notebook"}},
+            "required": ["texto"]},
+        handler=_notify_tool,
+        tier=Tier.SENSITIVE,
+    ))
+    registry.register(Tool(
+        name="abrir_app_no_aparelho",
+        description="Abre um aplicativo da lista fixa (navegador, arquivos, editor, calculadora) no PC ou no NOTEBOOK. Exige confirmação. Para abrir no PC sem confirmação use open_application.",
+        parameters={"type": "object", "properties": {
+            "app": {"type": "string", "enum": ["navegador", "arquivos", "editor", "calculadora"]},
+            "dispositivo": {"type": "string", "enum": devices.with_capability(CAP_APPS), "description": "padrão: notebook"}},
+            "required": ["app"]},
+        handler=_open_app_device_tool,
+        tier=Tier.SENSITIVE,
     ))
     registry.register(Tool(
         name="ver_auditoria",

@@ -627,6 +627,58 @@ files_search() {  # files search <caminho> <termo>: nomes que contêm o termo (s
   (( n > 0 )) || echo "(nada encontrado)"
 }
 
+# --- ações SENSÍVEIS (o Jarvis só as chama depois do "confirmo" do usuário; o script as limita por conta própria) ---
+# Escrita/remoção só dentro da pasta-caixa $HOME/Jarvis, só por NOME simples (sem barra), só texto, nunca sobrescreve.
+SANDBOX="$HOME/Jarvis"
+WRITE_MAX_BYTES=8192
+
+sandbox_name() {  # valida o nome simples recebido em base64url; imprime o nome
+  local name; name=$(b64_arg "$1") || exit 1
+  [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._\ -]{0,63}$ && "$name" != *..* ]] || die "nome inválido (só letras, números, espaço, ponto, hífen; sem pastas)"
+  case "${name,,}" in .env*|*.pem|*.key|*.kdbx|*token*|*secret*|*senha*|*password*|*credential*) die "nome protegido" ;; esac
+  printf '%s' "$name"
+}
+
+files_write() {  # files write <nome64> <conteudo64>: cria arquivo NOVO na caixa
+  need_args 2 2
+  local name content; name=$(sandbox_name "${REST[0]}") || exit 1; content=$(b64_arg "${REST[1]}") || exit 1
+  (( ${#content} <= WRITE_MAX_BYTES )) || die "conteúdo grande demais"
+  mkdir -p -- "$SANDBOX"
+  [[ ! -L "$SANDBOX" ]] || die "pasta Jarvis inválida"
+  [[ ! -e "$SANDBOX/$name" ]] || die "já existe: $name (não sobrescrevo)"
+  printf '%s\n' "$content" > "$SANDBOX/$name"
+  echo "arquivo criado: ~/Jarvis/$name"
+}
+
+files_delete() {  # files delete <nome64>: remove um arquivo comum da caixa (vai para a lixeira se possível)
+  need_args 1 1
+  local name f; name=$(sandbox_name "${REST[0]}") || exit 1; f="$SANDBOX/$name"
+  [[ -f "$f" && ! -L "$f" ]] || die "não existe na pasta Jarvis: $name"
+  if command -v gio >/dev/null && gio trash -- "$f" 2>/dev/null; then echo "movido para a lixeira: ~/Jarvis/$name"
+  else rm -f -- "$f"; echo "removido: ~/Jarvis/$name"; fi
+}
+
+notify() {  # notify <texto64>: notificação na área de trabalho
+  need_args 1 1
+  local text; text=$(b64_arg "${REST[0]}") || exit 1
+  (( ${#text} >= 1 && ${#text} <= 200 )) || die "texto inválido"
+  command -v notify-send >/dev/null || die "notify-send ausente"
+  notify-send -a Jarvis -- "Jarvis" "$text"
+  echo "notificado"
+}
+
+open_app() {  # open app <nome>: lista fixa de aplicativos
+  need_args 1 1
+  local app
+  case "${REST[0]}" in
+    navegador) app=firefox ;; arquivos) app=nautilus ;; editor) app=gnome-text-editor ;; calculadora) app=gnome-calculator ;;
+    *) die "aplicativo não permitido" ;;
+  esac
+  command -v "$app" >/dev/null || die "$app não instalado"
+  nohup setsid "$app" >/dev/null 2>&1 </dev/null &
+  echo "app: aberto ${REST[0]}"
+}
+
 case "$KEY" in
   "audio send on") audio_send_on ;;
   "audio send off") audio_send_off ;;
@@ -637,6 +689,10 @@ case "$KEY" in
   "files list") files_list ;;
   "files read") files_read ;;
   "files search") files_search ;;
+  "files write") files_write ;;
+  "files delete") files_delete ;;
+  "notify send") notify ;;
+  "open app") open_app ;;
   "screen awake on") screen_awake_on ;;
   "screen awake off") screen_awake_off ;;
   "screen awake status") screen_awake_status ;;
