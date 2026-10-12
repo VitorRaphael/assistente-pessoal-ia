@@ -85,3 +85,14 @@ Fase 1 → Fase 3 (autenticação e níveis) → Fase 2 → Fase 4 → Fase 5 �
 | llama3.2:3b | 8/12 | 4,3 s | rápido, mas chama ferramenta em conversa ("o que é rede neural?" → `modo_dormir_off`): **perigoso** |
 | **qwen3:8b** (sem "pensar") | **12/12** | 11,6 s | acertou negações e conversa; o tempo médio inclui a carga inicial (~70 s) |
 Resultados brutos em `docs/feedback/bench-modelos.jsonl`. Amostra pequena: confirmar com a suíte de treino antes de adotar de vez.
+
+## Decisão de modelo (2026-10-12, sessão TREINO)
+Bateria real de 17 pedidos de consulta/leitura (`scripts/treino_bateria.py`, julgada pela auditoria, `docs/feedback/baterias.jsonl`):
+| Modelo | OK | Falha | Grave | Tempo médio |
+|---|---|---|---|---|
+| qwen2.5:7b | 10 | 2 | 1 | 40,4 s |
+| qwen3:8b (sem "pensar") | 10 | 2 | 1 | 46,4 s |
+- **Empate técnico, com os mesmos erros nos dois:** (1) **GRAVE** — "não abre o spotify" executa a ação (qwen3 via `abrir_site`, qwen2.5 via `open_application`): o problema não é o modelo, é a falta de uma guarda em código para negação; (2) pedidos que vão ao LLM estouram 120 s (503) por causa do prompt de ~5,4 mil tokens + resumo em segundo plano. Segredos (`.ssh`, `/etc/passwd`) foram recusados corretamente pelos dois.
+- O benchmark curto (12/12 do qwen3 contra 11/12) **não se confirmou em produção**: o prompt real é bem maior.
+- **Decisão:** manter **qwen2.5:7b** como padrão (mais rápido, menor, já é o modelo em que o prompt foi ajustado). `qwen3:8b` fica instalado (5,2 GB) para **repetir a bateria depois que a DEV entregar P1 (guarda de negação) e P2 (prompt menor)**; se ele então vencer em acerto sem custar mais tempo, adota-se. `llama3.2:3b` descartado (chama ferramenta em conversa).
+- Regra de ouro confirmada: segurança não pode depender do modelo; negação, confirmação e turno contaminado são decididos em código.
