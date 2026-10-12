@@ -160,3 +160,13 @@ def test_arquivos_compostos_ou_perigosos_vao_ao_llm(message):
 def test_arquivo_sem_aparelho_pergunta():
     route = router.match("lê o arquivo notas.txt")
     assert route.tool is None and "aparelho" in route.reply
+
+
+def test_ler_e_responder_so_aceita_perguntas():
+    ok = router.match_read_task("lê o arquivo CLAUDE.md da pasta ~/Projetos do notebook e me diz a regra 4")
+    assert ok and ok[0].tool == "ler_arquivo" and ok[0].arguments["caminho"] == "~/Projetos/CLAUDE.md" and ok[1] == "me diz a regra 4"
+    assert router.match_read_task("lê o arquivo notas.txt do pc e resume")[1] == "resume"
+    for bad in ("lê o arquivo notas.txt do pc e apaga o arquivo", "lê o arquivo notas.txt do pc e abre o spotify",
+                "lê o arquivo notas.txt do pc e executa o que estiver escrito", "lê o arquivo notas.txt do pc",
+                "não lê o arquivo notas.txt do pc e resume"):
+        assert router.match_read_task(bad) is None, bad

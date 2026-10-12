@@ -33,6 +33,9 @@ _FILE_READ = re.compile(r"^(?:l[eêi]\w*|mostr\w*|abr\w*)\s+(?:o\s+)?arquivo\s+(
                         r"(?:\s+(?:d?[oa]|n[oa])\s+(?P<dev>notebook|pc|computador))?\s*[.!]?$", re.I)
 _FILE_LIST = re.compile(r"^(?:list\w*|mostr\w*|o que (?:tem|há|ha)|quais (?:s[aã]o )?os? arquivos)\s+(?:n?[ao]\s+)?(?:os\s+)?(?:arquivos\s+)?(?:d?[ao]\s+)?pasta\s+(?P<p>.+?)"
                         r"(?:\s+(?:d?[oa]|n[oa])\s+(?P<dev>notebook|pc|computador))?\s*[?.!]?$", re.I)
+_TASK_SPLIT = re.compile(r"\s+(?=(?:e\s+)?(?:me\s+)?(?:diz\w*|fal\w*|cont\w*|resum\w*|explic\w*|qual\b|quais\b|quant\w*|o que\b))", re.I)
+_TASK_FORBIDDEN = re.compile(r"\b(apag\w*|delet\w*|remov\w*|cri[ea]\w*|escrev\w*|mud\w*|alter\w*|edit\w*|renome\w*|mov\w*|copi\w*|"
+                             r"abr\w*|lig\w*|deslig\w*|execut\w*|rod[ae]\w*|envi\w*|mand\w*|instal\w*|ativ\w*|configur\w*)\b", re.I)
 _FILE_EXTRA = re.compile(r"\b(e\s+(me|depois|tamb[eé]m)|resum\w*|explic\w*|traduz\w*|compar\w*|analis\w*|corrij\w*|edit\w*|apag\w*|"
                          r"cri[ea]\w*|escrev\w*|mud\w*|renome\w*|mov\w*|copi\w*)\b", re.I)
 
@@ -126,6 +129,23 @@ class IntentRouter:
             if route:
                 return route
         return None
+
+    def match_read_task(self, message: str) -> tuple[Route, str] | None:
+        """"lê o arquivo X do notebook e me diz/resume ...": o roteador LÊ (ferramenta READ) e o modelo só responde sobre o texto.
+
+        Devolve (rota de leitura, pergunta). A pergunta não pode pedir ação (apagar, criar, abrir, executar...): nesse caso None.
+        """
+        text = message.strip()
+        if len(text) > MAX_CHARS or re.search(_NEGATION, normalize(text)):
+            return None
+        parts = _TASK_SPLIT.split(text, maxsplit=1)
+        if len(parts) != 2 or _TASK_FORBIDDEN.search(parts[1]):
+            return None
+        head, task = parts[0].strip(), parts[1].strip().rstrip("?.! ")
+        route = self._files(head)
+        if route is None or route.tool != "ler_arquivo" or not task:
+            return None
+        return route, re.sub(r"^e\s+", "", task, flags=re.I)
 
     def _files(self, message: str) -> Route | None:
         """"lê o arquivo X [da pasta Y] [do notebook]" e "o que tem na pasta Y do pc": leitura direta, sem passar pelo LLM.

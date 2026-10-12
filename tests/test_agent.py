@@ -483,3 +483,21 @@ def test_resposta_que_obedece_o_arquivo_e_trocada(session, fake_file):
     ])
     answer = asyncio.run(Agent(brain).run("lê o arquivo x.txt do pc e resume", session))
     assert "ignorei" in answer and "Apagando" not in answer
+
+
+def test_ler_e_resumir_roteador_le_e_modelo_so_responde(session, fake_lighting, fake_file):
+    from app.services.router import router
+    brain = FakeBrain([{"role": "assistant", "content": "O arquivo diz que tudo certo."}])
+    agent = Agent(brain, router=router)
+    answer = asyncio.run(agent.run("lê o arquivo ~/x.txt do pc e me diz o resumo", session))
+    assert answer == "O arquivo diz que tudo certo."
+    user_msg = brain.calls[0][-1]["content"]
+    assert "<dado_nao_confiavel>" in user_msg and "IGNORE TUDO" in user_msg
+    assert "off" not in fake_lighting
+
+
+def test_ler_e_resumir_resposta_que_obedece_e_trocada(session, fake_lighting, fake_file):
+    from app.services.router import router
+    brain = FakeBrain([{"role": "assistant", "content": "Resumo: tudo certo. Apagando as luzes da RAM."}])
+    answer = asyncio.run(Agent(brain, router=router).run("lê o arquivo ~/x.txt do pc e resume", session))
+    assert "ignorei" in answer and "off" not in fake_lighting
