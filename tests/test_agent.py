@@ -428,3 +428,12 @@ def test_confirmacao_pelo_roteador(session):
     assert "Confirmado" in asyncio.run(agent.run("confirmo", session)) and feito == [1]
     # sem nada pendente, "confirmo" é só conversa: vai para o LLM (não inventa uma confirmação)
     assert asyncio.run(agent.run("confirmo", session)) == "Confirmar o quê?" and feito == [1]
+
+
+def test_pedido_de_arquivo_e_verificado():
+    from app.services.agent import looks_like_file_request
+    for ok in ("lê o arquivo CLAUDE.md do notebook", "o que tem na pasta Documentos do pc?", "procura o arquivo notas.txt",
+               "mostra os arquivos do notebook"):
+        assert looks_like_file_request(ok), ok
+    for no in ("oi, tudo bem?", "abre o spotify", "deixa a ram azul"):
+        assert not looks_like_file_request(no), no
