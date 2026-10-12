@@ -128,6 +128,48 @@ def looks_like_action_request(message: str) -> bool:
 _ANY_ACTION_VERB = re.compile(
     r"\b(abr\w*|lig\w*|deslig\w*|apag\w*|ativ\w*|desativ\w*|mud\w*|troc\w*|toc\w*|paus\w*|execut\w*|inici\w*|acend\w*|"
     r"fech\w*|delet\w*|escrev\w*|mov\w*|renome\w*|copi\w*|envi\w*|mand\w*|rode\w*|reinici\w*)\b")
+# P2: o prompt com as 24 ferramentas, TOOL_HINT e FEW_SHOT passa de 5 mil tokens (70-100 s no CPU). Só vão ao modelo as
+# ferramentas do assunto da frase; sem assunto nem verbo de ação (conversa pura), vai sem ferramenta alguma.
+_TOOL_TOPICS: tuple[tuple[re.Pattern, tuple[str, ...]], ...] = tuple((re.compile(p, re.I), t) for p, t in (
+    (r"\b(ram|mem[oó]ria|luz(?:es)?|leds?|rgb|ilumina\w*|cor(?:es)?|brilho|efeito|vermelh\w*|azul|verde|roxo|laranja|branco|amarel\w*|rosa)\b",
+     ("set_ram_color", "set_ram_mode", "turn_off_ram_lights", "get_ram_status")),
+    (r"\b(abr\w*|site|p[aá]gina|navegador|firefox|url|https?|www|youtube|gemini|claude|gmail|whats\w*|linked\w*|github|calculadora|editor|app|aplicativo|programa)\b|\.(com|org|net|br)\b",
+     ("open_application", "open_url", "abrir_site")),
+    (r"\b(m[uú]sicas?|faixas?|spotify|player|can[cç][aã]o|playlist|[aá]lbum|toc\w*|paus\w*|pr[oó]xim\w*|volume)\b",
+     ("media_control", "media_now_playing", "search_music")),
+    (r"\b(?:sext\w*|setx\w*|sest\w*)\W+feira\b|\bprotocolo\b|\bmesa\b|\bordem\b",
+     ("sexta_feira_on", "sexta_feira_off", "sexta_feira_configure", "sexta_feira_status")),
+    (r"\b(sono|dormir|soneca|acord\w*|tela|telas|monitor)\b", ("modo_dormir_on", "modo_dormir_off", "modo_dormir_status", "desligar_telas")),
+    (r"\b(arquivos?|pastas?|diret[oó]rios?|documentos?|l[eêi]\w*|busc\w*|procur\w*)\b", FILE_TOOLS),
+    (r"\b(status|estado|sa[uú]de|bateria|temperatura|disco|cpu|mem[oó]ria|como (est[aá]|anda)\w*)\b", ("status_sistema",)),
+    (r"\b(fez|a[cç][oõ]es|auditoria|hist[oó]rico)\b", ("ver_auditoria",)),
+    (r"\b(comandos?|ajuda|consegue|sabe fazer|pode fazer)\b", ("listar_comandos",)),
+))
+
+
+def select_tools(message: str, available: set[str]) -> tuple[str, ...]:
+    """Nomes das ferramentas relevantes à frase. Vazio = conversa pura (sem ferramentas, sem FEW_SHOT, sem TOOL_HINT)."""
+    chosen = {name for pattern, names in _TOOL_TOPICS if pattern.search(message) for name in names}
+    if not chosen and _ANY_ACTION_VERB.search(normalize(message)):
+        return tuple(sorted(available))  # verbo de ação fora do vocabulário conhecido: não arrisca esconder a ferramenta certa
+    return tuple(sorted(chosen & available))
+
+
+def _few_shot_for(names: tuple[str, ...]) -> list[dict]:
+    """Só os exemplos cujo desfecho usa uma ferramenta disponível (mais o exemplo de conversa sem ferramenta, se houver ferramentas)."""
+    if not names:
+        return []
+    blocks, current = [], []
+    for m in FEW_SHOT:
+        if m["role"] == "user" and current:
+            blocks.append(current)
+            current = []
+        current.append(m)
+    blocks.append(current)
+    keep = [b for b in blocks if not any(m.get("tool_name") for m in b) or any(m.get("tool_name") in names for m in b)]
+    return [dict(m) for b in keep for m in b]
+
+
 _NEGATED = re.compile(r"\b(nao|nunca|nem)\b")
 
 
@@ -274,14 +316,16 @@ class Agent:
         if negated:
             only = tuple(n for n in self._tools.names() if (t := self._tools.get(n)) and t.tier == Tier.READ)
         else:
-            only = FILE_TOOLS if looks_like_file_request(message) else None
+            only = select_tools(message, self._tools.names())
         schemas = self._tools.schemas(only)
+        few_shot = _few_shot_for(tuple(t["function"]["name"] for t in schemas))
         # Reaproveita o montador de prompt do Assistant (system + resumo + histórico dentro do orçamento de
         # tokens), descontando o que os schemas das ferramentas ocupam na janela.
-        reserve = estimate_tokens(json.dumps(schemas)) + estimate_tokens(json.dumps(FEW_SHOT))
+        reserve = estimate_tokens(json.dumps(schemas)) + estimate_tokens(json.dumps(few_shot))
         messages = Assistant._payload(message, session_id, stream=False, reserve=reserve)["messages"]
-        messages[0] = {"role": "system", "content": f"{messages[0]['content']}\n\n{TOOL_HINT}"}
-        messages[1:1] = [dict(m) for m in FEW_SHOT]  # exemplos antes do histórico real
+        if schemas:  # conversa pura: prompt enxuto, sem regras de ferramenta
+            messages[0] = {"role": "system", "content": f"{messages[0]['content']}\n\n{TOOL_HINT}"}
+        messages[1:1] = few_shot  # exemplos antes do histórico real
         emitted: list[str] = []  # tudo o que o cliente já recebeu
         # Pedido de ação sem nenhuma ferramenta chamada ainda: a resposta é retida inteira até ser verificada,
         # para uma "mentira" (diz que fez sem chamar) nunca chegar ao cliente.
@@ -295,7 +339,7 @@ class Agent:
             lead = "\n\n" if emitted else ""
             held, flushing, reply = "", False, None
             try:
-                async for item in self._llm.chat_stream(messages, schemas):
+                async for item in self._llm.chat_stream(messages, schemas or None):
                     if isinstance(item, dict):
                         reply = item
                     elif flushing:
@@ -335,6 +379,10 @@ class Agent:
                     emitted.append(lead + held)
                     yield lead + held
                 answer = "".join(emitted).strip()
+                if not answer and negated:  # o modelo tentou agir e foi bloqueado: o usuário só precisa saber que nada foi feito
+                    answer = "Tudo bem, não vou fazer isso."
+                    emitted.append(answer)
+                    yield answer
                 if not answer:
                     raise AgentError("O modelo devolveu uma resposta vazia")
                 history.add(session_id, ("user", message), *trace, ("assistant", answer))

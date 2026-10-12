@@ -4,7 +4,9 @@ import json
 import pytest
 
 from app.services import tools as tools_mod
-from app.services.agent import Agent, AgentError, MAX_ITERATIONS
+from app.services.agent import Agent, AgentError, MAX_ITERATIONS, _few_shot_for
+
+RAM_TOOLS = ("set_ram_color", "set_ram_mode", "turn_off_ram_lights", "get_ram_status")
 from app.services.history import history
 from app.services.lighting import LightingError
 from app.services.tools import build_default_registry
@@ -266,14 +268,32 @@ def texto(content):
 
 def test_few_shot_entre_system_e_historico(session):
     history.add(session, ("user", "oi"), ("assistant", "Olá!"))
-    brain = FakeBrain([texto("Tudo bem?")])
-    asyncio.run(Agent(brain).run("como vai?", session))
+    brain = FakeBrain([texto("Azul."), texto("Azul."), texto("Azul."), texto("Azul.")])
+    asyncio.run(Agent(brain).run("qual a cor da ram?", session))
     sent = brain.calls[0]
+    shots = _few_shot_for(RAM_TOOLS)
     assert sent[0]["role"] == "system" and "Regras de uso de ferramentas" in sent[0]["content"]
-    assert sent[1 : 1 + len(FEW_SHOT)] == FEW_SHOT
-    assert [m["content"] for m in sent[1 + len(FEW_SHOT) :]] == ["oi", "Olá!", "como vai?"]
-    assert any(m.get("tool_calls") for m in FEW_SHOT) and any(m["role"] == "tool" for m in FEW_SHOT)
-    assert [m["content"] for m in history.recent(session)][-2:] == ["como vai?", "Tudo bem?"]  # few-shot não vaza
+    assert sent[1 : 1 + len(shots)] == shots
+    assert [m["content"] for m in sent[1 + len(shots) :]] == ["oi", "Olá!", "qual a cor da ram?"]
+    assert any(m.get("tool_calls") for m in shots) and any(m["role"] == "tool" for m in shots)
+    assert [m["content"] for m in history.recent(session)][-2:] == ["qual a cor da ram?", "Azul."]  # few-shot não vaza
+
+
+def test_conversa_pura_vai_sem_ferramentas_nem_few_shot(session):
+    """P2: sem assunto de ferramenta nem verbo de ação, o prompt é enxuto."""
+    brain = FakeBrain([texto("Uma rede neural imita neurônios.")])
+    asyncio.run(Agent(brain).run("o que é uma rede neural em duas frases?", session))
+    assert brain.tools_seen == []
+    sent = brain.calls[0]
+    assert "Regras de uso de ferramentas" not in sent[0]["content"] and [m["role"] for m in sent] == ["system", "user"]
+
+
+def test_so_vao_as_ferramentas_do_assunto(session):
+    from app.services.agent import select_tools
+    names = build_default_registry().names()
+    assert set(select_tools("pausa a música", names)) == {"media_control", "media_now_playing", "search_music"}
+    assert set(select_tools("procura o arquivo x no pc", names)) == {"listar_arquivos", "ler_arquivo", "buscar_arquivos"}
+    assert select_tools("zere o disco", names) and len(select_tools("faz um bolo", names)) in (0, len(names))  # verbo desconhecido: tudo
 
 
 def test_deriva_de_historico_modelo_ignora_ferramenta_e_e_corrigido(session, fake_lighting):
@@ -349,8 +369,8 @@ def test_proximo_turno_recebe_o_trace_anterior(session, fake_lighting):
     brain = FakeBrain([tool_call("set_ram_color", r=0, g=0, b=255), texto("Azul.")])
     asyncio.run(Agent(brain).run("deixa a RAM azul", session))
     sent = brain.calls[0]
-    assert [m["role"] for m in sent[1 + len(FEW_SHOT) :]] == ["user", "assistant", "tool", "assistant", "user"]
-    assert sent[1 + len(FEW_SHOT) + 1]["tool_calls"][0]["function"]["name"] == "turn_off_ram_lights"
+    assert [m["role"] for m in sent[1 + len(_few_shot_for(RAM_TOOLS)) :]] == ["user", "assistant", "tool", "assistant", "user"]
+    assert sent[1 + len(_few_shot_for(RAM_TOOLS)) + 1]["tool_calls"][0]["function"]["name"] == "turn_off_ram_lights"
 
 
 def test_corte_do_historico_nao_deixa_trace_orfao(session, fake_lighting, monkeypatch):
