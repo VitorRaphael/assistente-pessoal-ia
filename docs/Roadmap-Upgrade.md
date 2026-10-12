@@ -99,3 +99,10 @@ Bateria real de 17 pedidos de consulta/leitura (`scripts/treino_bateria.py`, jul
 
 ### Correção da "Decisão de modelo" (2026-10-12)
 A bateria antiga rodou 13 de 17 (parava na 1ª falha grave) e 7 dos 10 OK foram do roteador, sem LLM; por voz o critério é ≤10 s. A decisão de manter `qwen2.5:7b` é **provisória**. Vulkan: o Ollama detecta a Vega (RADV RENOIR) e a descarta (`OLLAMA_IGPU_ENABLE=1` a liga); só CPU hoje. Ordem das otimizações e condições do teste de GPU: `docs/feedback/propostas.md` (P5).
+
+## Decisões sobre o tablet (2026-10-12, usuário)
+- **Papel:** rosto fixo do Jarvis na mesa. **Não** é extensão de tela do notebook (não sobrecarregar o notebook); o scrcpy do tablet deixa de ser o uso principal.
+- **Confiança:** igual à do telefone (nível mais baixo), compensada por **trava de uso com digital** (WebAuthn de plataforma do Android) ao abrir e após ociosidade.
+- **Visual:** interface própria do tablet, diferente da do telefone: **rede neural animada** (nós/partículas, WebGL/canvas a 60–90 fps) reagindo ao estado (ocioso/ouvindo/pensando/falando), à amplitude do áudio e a qualquer interação, com mudança de cor; foco em qualidade visual.
+- **Segunda tela do PC (opcional, exclusiva do modo rosto):** o PC é headless, então precisa de monitor virtual + streaming de vídeo do PC ao tablet (candidatos: Sunshine+Moonlight, VNC/RDP do GNOME, RustDesk; a avaliar). Codificação pelo PC, nunca pelo notebook; atenção à disputa de CPU/iGPU com o Ollama.
+- **Etapas:** (1) identidade por aparelho (token → registro) e tablet = telefone em `devices.py`; (2) quiosque com a rede neural e status; (3) trava por digital; (4) voz por toque via `/ws`; (5) palavra de ativação e barge-in; (6) modo segunda tela do PC.
