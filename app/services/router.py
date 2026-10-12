@@ -50,7 +50,8 @@ _SLEEP_START = r"\b(inici(a|ar|e)|ativ(a|ar|e)|comec(a|ar|e)|entr(a|ar|e)|lig(a|
 _SLEEP_STOP = r"\b(sai(r)?|encerr(a|ar|e)|par(a|ar|e)|desativ(a|ar|e)|termin(a|ar|e)|deslig(a|ar|ue))\b"
 _WAKE = r"^(acord(a|ar|e))( jarvis)?$"
 _COMMANDS = (r"\b(o que (voce )?(sabe|consegue|pode) fazer|quais (sao )?(os )?(seus )?comandos|list\w* (os |seus )?comandos|"
-             r"ajuda|help|que comandos)\b")
+             r"que comandos)\b|^(ajuda|help)$")
+_SEQUENCE = r"\b(e|depois|entao|ai|tambem)\s+(depois\s+)?(abr|paus|lig|deslig|toc|ativ|desativ|apag|colo|mud|deix|pul|volt|inici)\w*"
 _CONFIRM = r"^(sim )?(confirm\w*|pode (confirmar|executar|fazer)|autorizo|autorizado|pode sim)\b"
 _CANCEL = r"^(nao|cancel\w*|esquece|aborta\w*|deixa pra la)$"
 
@@ -102,6 +103,8 @@ class IntentRouter:
         n = normalize(message)
         if not n or len(_words(n)) > MAX_WORDS or re.search(_QUESTION, n):
             return None
+        if re.search(_SEQUENCE, n):  # dois pedidos numa frase: o roteador só entende um, quem conduz é o LLM
+            return None
         if "?" in message or re.search(_NEGATION, n):
             # Pergunta ou negação ("a sexta feira ativou?", "não desliga") NUNCA executa ação: só consultas.
             steps = (self._commands, self._system, self._sexta_question, self._sleep_question)
@@ -150,7 +153,8 @@ class IntentRouter:
 
     def _sexta_question(self, n: str) -> Route | None:
         """"A sexta feira está ativa?" é consulta de estado, nunca ativação."""
-        if re.search(_SEXTA, n) and not re.search(_NEGATION, n):
+        if re.search(_SEXTA, n) and re.search(r"\b(ativ\w*|ligad\w*|rodando|funcionando|status|esta|estado)\b", n) \
+                and not re.search(_NEGATION, n):
             return Route("sexta_feira_status")
         return None
 
@@ -226,7 +230,7 @@ class IntentRouter:
             (r"\b(proxim[ao]|next)\b", "next", False),
             (r"\b(pul[ae]|avanc[ae])\b", "next", True),
             (r"\b(anterior|previous|volta (a |essa )?(musica|faixa))\b", "previous", True),
-            (r"\b(paus[ae]|pause)\b", "pause", False),
+            (r"\b(paus(a|e|ar)|pause)\b", "pause", False),
             (r"\b(da play|play|despausa)\b", "play", False),
             (r"\b(continu\w*|retom\w*|toca de novo)\b", "play", True),
             (r"\b(par[ae] (a |essa )?(musica|faixa|som)|stop)\b", "stop", True),
