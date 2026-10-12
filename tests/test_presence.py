@@ -41,6 +41,7 @@ class _Fake:
         monkeypatch.setattr(mod.sexta_feira, "screens_on", on)
         monkeypatch.setattr(mod.lighting, "sleep_mode", lights)
         monkeypatch.setattr(mod.sleep, "status", lambda: {"active": False})
+        monkeypatch.setattr(mod, "_tablet_key", lambda key: self.calls.append(f"tablet_{key}") or {"ok": True})
 
 
 def test_leave_and_come_back(monkeypatch, tmp_path):
@@ -55,7 +56,7 @@ async def _leave_and_come_back(monkeypatch, tmp_path):
     assert out["away"] is True and p.status()["away"] is True
     back = await p.come_back()
     assert back["was_away"] is True and p.status()["away"] is False
-    assert fake.calls == ["screens_off", "lights_sleep_True", "screens_on", "lights_sleep_False"]
+    assert fake.calls == ["screens_off", "lights_sleep_True", "tablet_223", "screens_on", "tablet_224", "lights_sleep_False"]
 
 
 def test_come_back_keeps_lights_off_while_sleeping(monkeypatch, tmp_path):
@@ -83,3 +84,28 @@ def test_render_reports_failed_screens():
     assert "Não consegui" not in render(Route("voltei_para_casa"), ok)
     assert "notebook" in render(Route("voltei_para_casa"), bad)
     assert "notebook" in render(Route("saindo_de_casa"), bad)
+
+
+def test_tablet_key_uses_network_then_usb(monkeypatch):
+    mod = presence_mod
+    seen = []
+
+    def fake_adb(*args):
+        seen.append(args)
+        if args[:1] == ("connect",):
+            return 0, "failed"
+        if args[:1] == ("devices",):
+            return 0, "List of devices attached\nR5CX123\tdevice\n"
+        if args[1] == "R5CX123":
+            return 0, ""
+        return 1, "device offline"
+
+    monkeypatch.setattr(mod, "_adb", fake_adb)
+    monkeypatch.setattr(mod.shutil, "which", lambda name: "/usr/bin/adb")
+    assert mod._tablet_key("223") == {"ok": True, "via": "usb"}
+    assert ("-s", "R5CX123", "shell", "input", "keyevent", "223") in seen
+
+
+def test_tablet_key_without_adb(monkeypatch):
+    monkeypatch.setattr(presence_mod.shutil, "which", lambda name: None)
+    assert presence_mod._tablet_key("223")["ok"] is False
