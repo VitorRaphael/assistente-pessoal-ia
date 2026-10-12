@@ -28,6 +28,15 @@ class Route:
     reply: str | None = None   # resposta pronta sem executar nada (ex.: pergunta de esclarecimento)
 
 
+# Arquivos: caminho em letras originais (maiúsculas/espaços contam), por isso não usa o texto normalizado.
+_FILE_READ = re.compile(r"^(?:l[eêi]\w*|mostr\w*|abr\w*)\s+(?:o\s+)?arquivo\s+(?P<p>.+?)"
+                        r"(?:\s+(?:d?[oa]|n[oa])\s+(?P<dev>notebook|pc|computador))?\s*[.!]?$", re.I)
+_FILE_LIST = re.compile(r"^(?:list\w*|mostr\w*|o que (?:tem|há|ha)|quais (?:s[aã]o )?os? arquivos)\s+(?:n?[ao]\s+)?(?:os\s+)?(?:arquivos\s+)?(?:d?[ao]\s+)?pasta\s+(?P<p>.+?)"
+                        r"(?:\s+(?:d?[oa]|n[oa])\s+(?P<dev>notebook|pc|computador))?\s*[?.!]?$", re.I)
+_FILE_EXTRA = re.compile(r"\b(e\s+(me|depois|tamb[eé]m)|resum\w*|explic\w*|traduz\w*|compar\w*|analis\w*|corrij\w*|edit\w*|apag\w*|"
+                         r"cri[ea]\w*|escrev\w*|mud\w*|renome\w*|mov\w*|copi\w*)\b", re.I)
+
+
 # --- reconhecedores ------------------------------------------------------------------------------
 _LIGHTS = r"\b(ram|memoria|luz|luzes|led|leds|rgb|iluminacao)\b"
 _LIGHTS_STRICT = r"\b(luz|luzes|led|leds|rgb|iluminacao)\b"
@@ -100,6 +109,8 @@ class IntentRouter:
     def match(self, message: str) -> Route | None:
         if len(message) > MAX_CHARS:  # texto grande nunca é um comando curto (e nem passa pelas regex)
             return None
+        if (route := self._files(message)) is not None:
+            return route
         n = normalize(message)
         if not n or len(_words(n)) > MAX_WORDS or re.search(_QUESTION, n):
             return None
@@ -115,6 +126,34 @@ class IntentRouter:
             if route:
                 return route
         return None
+
+    def _files(self, message: str) -> Route | None:
+        """"lê o arquivo X [da pasta Y] [do notebook]" e "o que tem na pasta Y do pc": leitura direta, sem passar pelo LLM.
+
+        Pedido com algo a mais (resumir, "e me diz"...) ou com negação NÃO entra aqui: quem conduz é o LLM. O aparelho precisa ser dito.
+        """
+        text = message.strip()
+        if "?" in text and not _FILE_LIST.match(text) or _FILE_EXTRA.search(text) or re.search(_NEGATION, normalize(text)):
+            return None
+        read, listing = _FILE_READ.match(text), _FILE_LIST.match(text)
+        match = read or listing
+        if not match:
+            return None
+        path, device = match.group("p").strip().strip("\"'"), (match.group("dev") or "").lower()
+        if read:
+            name, sep, folder = path.partition(" da pasta ")
+            if sep:
+                path = f"{folder.strip().rstrip('/')}/{name.strip()}"
+            if not re.search(r"\.\w{1,6}$", path):
+                return None  # sem extensão: pode ser pasta ou frase solta, melhor o LLM
+        if not path or len(path) > 300:
+            return None
+        if not device:
+            return Route(reply="Em qual aparelho: no PC ou no notebook?")
+        device = "pc" if device in ("pc", "computador") else "notebook"
+        if read:
+            return Route("ler_arquivo", {"dispositivo": device, "caminho": path}, path)
+        return Route("listar_arquivos", {"dispositivo": device, "caminho": path}, path)
 
     # --- passos (cada um devolve Route ou None) ---------------------------------------------------
     def _commands(self, n: str) -> Route | None:
@@ -253,6 +292,13 @@ def render(route: Route, result: dict) -> str:
     if not result.get("ok") and route.tool not in ("sexta_feira_on", "desligar_telas", "status_sistema"):
         return f"Não consegui: {result.get('error', 'erro desconhecido')}"
     tool = route.tool
+    if tool == "ler_arquivo":
+        content = str(result.get("content", ""))
+        shown = content[:1500] + ("\n... (cortado)" if len(content) > 1500 else "")
+        return f"{route.label} ({result.get('device')}):\n{shown}"
+    if tool == "listar_arquivos":
+        entries = result.get("entries", [])
+        return f"{route.label} ({result.get('device')}):\n" + "\n".join(entries[:40]) + ("\n..." if len(entries) > 40 else "")
     if tool == "set_ram_color":
         return f"RAM em {route.label}."
     if tool == "turn_off_ram_lights":

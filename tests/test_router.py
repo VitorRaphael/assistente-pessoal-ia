@@ -131,3 +131,32 @@ def test_comandos_do_modo_sono(message, tool):
 @pytest.mark.parametrize("message", ["não vou dormir", "preciso dormir mais cedo amanhã", "estou com sono"])
 def test_conversa_sobre_sono_nao_ativa_o_modo(message):
     assert router.match(message) is None
+
+
+@pytest.mark.parametrize("message,expected", [
+    ("lê o arquivo CLAUDE.md da pasta ~/Projetos/Projeto Jarvis do notebook",
+     ("ler_arquivo", {"dispositivo": "notebook", "caminho": "~/Projetos/Projeto Jarvis/CLAUDE.md"})),
+    ("mostra o arquivo ~/Documentos/Notas Importantes.txt no pc",
+     ("ler_arquivo", {"dispositivo": "pc", "caminho": "~/Documentos/Notas Importantes.txt"})),
+    ("o que tem na pasta ~/Projetos do notebook?", ("listar_arquivos", {"dispositivo": "notebook", "caminho": "~/Projetos"})),
+    ("lista a pasta ~/Projeto Jarvis/docs no pc", ("listar_arquivos", {"dispositivo": "pc", "caminho": "~/Projeto Jarvis/docs"})),
+])
+def test_arquivos_vao_direto(message, expected):
+    assert tool_of(message) == expected
+
+
+@pytest.mark.parametrize("message", [
+    "lê o arquivo CLAUDE.md da pasta ~/Projetos do notebook e me diz a regra 4",   # pedido composto: LLM
+    "resume o arquivo notas.txt do pc",
+    "apaga o arquivo notas.txt do notebook",
+    "não lê o arquivo notas.txt do pc",
+    "lê o arquivo sem extensao do pc",
+])
+def test_arquivos_compostos_ou_perigosos_vao_ao_llm(message):
+    route = router.match(message)
+    assert route is None or route.tool not in ("ler_arquivo", "listar_arquivos")
+
+
+def test_arquivo_sem_aparelho_pergunta():
+    route = router.match("lê o arquivo notas.txt")
+    assert route.tool is None and "aparelho" in route.reply
