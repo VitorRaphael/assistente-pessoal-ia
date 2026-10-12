@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#02060a">
+<link rel="manifest" href="/tablet.webmanifest">
+<link rel="icon" type="image/png" href="/pwa/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<title>JARVIS</title>
+<style>
+  :root { --c: #3fd5ff; --dim: #5d7d8c; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body { height: 100%; margin: 0; background: #02060a; overflow: hidden; touch-action: none; cursor: none; }
+  body { color: #cfeaf5; font: 300 16px/1.4 system-ui, "Segoe UI", Roboto, sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hud { position: fixed; z-index: 2; pointer-events: none; }
+  #brand { top: max(22px, env(safe-area-inset-top)); left: 30px; font-size: 13px; letter-spacing: .7em; color: var(--c); opacity: .75; transition: color .6s; }
+  #clock { top: max(18px, env(safe-area-inset-top)); right: 30px; text-align: right; font-size: 34px; font-weight: 200; letter-spacing: .08em; }
+  #clock small { display: block; font-size: 12px; letter-spacing: .3em; color: var(--dim); text-transform: uppercase; margin-top: 2px; }
+  #link { position: fixed; z-index: 2; top: 54px; left: 30px; font-size: 11px; letter-spacing: .25em; color: var(--dim); display: flex; gap: 8px; align-items: center; text-transform: uppercase; }
+  #link i { width: 7px; height: 7px; border-radius: 50%; background: #ff5d6c; box-shadow: 0 0 8px currentColor; color: #ff5d6c; }
+  #link[data-on="true"] i { background: #52f0b0; color: #52f0b0; }
+  #caption { bottom: max(34px, env(safe-area-inset-bottom)); left: 0; right: 0; text-align: center; padding: 0 12%; }
+  #state { font-size: 13px; letter-spacing: .6em; color: var(--c); text-transform: uppercase; transition: color .6s; margin-bottom: 12px; padding-left: .6em; }
+  #heard { font-size: 17px; color: var(--dim); min-height: 24px; font-style: italic; }
+  #said { font-size: 24px; font-weight: 300; min-height: 36px; text-shadow: 0 0 24px rgba(0,0,0,.9); transition: opacity 1.2s; }
+  #said.fade { opacity: .35; }
+  #talk { position: fixed; z-index: 3; bottom: max(30px, env(safe-area-inset-bottom)); right: 30px; font: inherit; font-size: 11px; letter-spacing: .25em; text-transform: uppercase;
+          color: var(--dim); background: rgba(10,20,29,.55); border: 1px solid #123041; border-radius: 22px; padding: 9px 16px; cursor: pointer; }
+  #talk[data-on="true"] { color: var(--c); border-color: var(--c); }
+  #start { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; text-align: center; background: radial-gradient(ellipse at 50% 40%, #07202e 0%, #02060a 70%); cursor: pointer; }
+  #start h1 { margin: 0 0 18px; font-size: 44px; font-weight: 200; letter-spacing: .9em; padding-left: .9em; color: #3fd5ff; text-shadow: 0 0 40px #3fd5ff88; }
+  #start p { margin: 0; color: var(--dim); letter-spacing: .3em; font-size: 13px; text-transform: uppercase; animation: br 2.4s ease-in-out infinite; }
+  #nogl { position: fixed; inset: 0; display: none; place-items: center; color: #ff5d6c; z-index: 5; }
+  @keyframes br { 50% { opacity: .35; } }
+</style>
+</head>
+<body data-state="offline">
+<canvas id="gl"></canvas>
+<div id="nogl">Este navegador não suporta WebGL.</div>
+<div class="hud" id="brand">JARVIS</div>
+<div id="link" data-on="false"><i></i><span id="linkText">conectando</span></div>
+<div class="hud" id="clock"><span id="time">--:--</span><small id="date"></small></div>
+<div class="hud" id="caption">
+  <div id="state">offline</div>
+  <div id="heard"></div>
+  <div id="said"></div>
+</div>
+<button id="talk" data-on="false" type="button">Conversa contínua: desligada</button>
+<div id="start"><div><h1>JARVIS</h1><p>Toque para iniciar</p></div></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+
+/* ================= Rede neural (WebGL) ================= */
+const canvas = $("gl");
+const gl = canvas.getContext("webgl", { antialias: true, alpha: false, powerPreference: "high-performance" });
+if (!gl) $("nogl").style.display = "grid";
+
+const COLORS = {   // r, g, b por estado
+  offline: [0.35, 0.42, 0.47], idle: [0.25, 0.84, 1.0], listening: [1.0, 0.70, 0.28],
+  thinking: [0.65, 0.54, 0.98], speaking: [0.32, 0.94, 0.69], error: [1.0, 0.36, 0.42],
+};
+const N = 280, K = 3, MAXP = 420;
+const nodes = [];       // posição base (elipsoide 3D) e direção
+for (let i = 0; i < N; i++) {
+  let x, y, z, d;
+  do { x = Math.random() * 2 - 1; y = Math.random() * 2 - 1; z = Math.random() * 2 - 1; d = x * x + y * y + z * z; } while (d > 1 || d < 0.04);
+  const l = Math.sqrt(d), r = 0.5 + 0.5 * Math.cbrt(Math.random());       // mais denso perto da casca
+  x = (x / l) * r; y = (y / l) * r; z = (z / l) * r;
+  nodes.push({ bx: x * 1.45, by: y * 0.95, bz: z * 0.95, ph: Math.random() * 6.28, act: 0, sz: 0.6 + Math.random() * 0.8 });
+}
+const edges = [], seen = new Set(), adj = Array.from({ length: N }, () => []);
+function addEdge(a, b) {
+  const k = a < b ? a * N + b : b * N + a;
+  if (a === b || seen.has(k)) return;
+  seen.add(k); adj[a].push(edges.length); adj[b].push(edges.length); edges.push([a, b]);
+}
+for (let i = 0; i < N; i++) {
+  const ds = [];
+  for (let j = 0; j < N; j++) if (j !== i) {
+    const a = nodes[i], b = nodes[j];
+    ds.push([(a.bx - b.bx) ** 2 + (a.by - b.by) ** 2 + (a.bz - b.bz) ** 2, j]);
+  }
+  ds.sort((p, q) => p[0] - q[0]);
+  for (let k = 0; k < K; k++) addEdge(i, ds[k][1]);
+}
+for (let i = 0; i < 28; i++) addEdge((Math.random() * N) | 0, (Math.random() * N) | 0);   // atalhos longos
+const E = edges.length;
+const pulses = [];       // {e, t, dir, sp}
+
+let prog = {}, buf = {};
+function compile(type, src) {
+  const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+  return sh;
+}
+function program(vs, fs) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, vs)); gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return p;
+}
+let ptsData, lnData;
+if (gl) {
+  prog.pt = program(`
+    attribute vec4 a; uniform float u_dpr; varying float v_a;
+    void main(){ gl_Position = vec4(a.xy, 0.0, 1.0); gl_PointSize = a.z * u_dpr; v_a = a.w; }`,
+  `precision mediump float; uniform vec3 u_c; varying float v_a;
+    void main(){
+      vec2 p = gl_PointCoord - 0.5; float d = length(p) * 2.0;
+      float core = smoothstep(1.0, 0.0, d);
+      float glow = v_a < 0.0 ? pow(core, 3.0) * 0.16 : pow(core, 2.2);
+      float hot = v_a < 0.0 ? 0.0 : pow(core, 8.0) * v_a;
+      vec3 col = u_c * glow + vec3(1.0) * hot;
+      gl_FragColor = vec4(v_a < 0.0 ? col : col * (0.75 + 1.4 * v_a), 1.0);
+    }`);
+  prog.ln = program(`
+    attribute vec3 a; varying float v_a;
+    void main(){ gl_Position = vec4(a.xy, 0.0, 1.0); v_a = a.z; }`,
+  `precision mediump float; uniform vec3 u_c; varying float v_a;
+    void main(){ gl_FragColor = vec4(u_c * v_a, 1.0); }`);
+  buf.pt = gl.createBuffer(); buf.ln = gl.createBuffer();
+  ptsData = new Float32Array((N + MAXP) * 4);
+  lnData = new Float32Array(E * 2 * 3);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);       // soma de luz (brilho aditivo)
+}
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(innerWidth * dpr); canvas.height = Math.round(innerHeight * dpr);
+  if (gl) gl.viewport(0, 0, canvas.width, canvas.height);
+  canvas._dpr = dpr;
+}
+addEventListener("resize", resize); resize();
+
+/* estado visual */
+let vstate = "offline", color = [...COLORS.offline], level = 0, rot = 0, tPrev = performance.now(), spawnAcc = 0;
+let tapWave = null;
+function spawnPulse(node) {
+  if (pulses.length >= MAXP) return;
+  const list = adj[node]; if (!list.length) return;
+  const e = list[(Math.random() * list.length) | 0];
+  pulses.push({ e, t: 0, dir: edges[e][0] === node ? 1 : -1, sp: 0.7 + Math.random() * 1.1 });
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!gl) return;
+  const dt = Math.min((now - tPrev) / 1000, 0.05); tPrev = now;
+  const time = now / 1000;
+  const target = COLORS[vstate] || COLORS.idle;
+  for (let i = 0; i < 3; i++) color[i] += (target[i] - color[i]) * Math.min(1, dt * 4);
+
+  level += (readLevel() - level) * Math.min(1, dt * 12);
+  const rate = { offline: 2, idle: 11, listening: 8 + level * 90, thinking: 90, speaking: 24 + level * 140, error: 25 }[vstate] || 4;
+  spawnAcc += rate * dt;
+  while (spawnAcc >= 1) { spawnAcc -= 1; spawnPulse((Math.random() * N) | 0); }
+
+  rot += dt * (vstate === "thinking" ? 0.32 : 0.07 + level * 0.25);
+  const cr = Math.cos(rot), sr = Math.sin(rot), tilt = 0.28, ct = Math.cos(tilt), st = Math.sin(tilt);
+  const aspect = canvas.width / canvas.height, sc = 0.62;
+  const breathe = 1 + Math.sin(time * 0.9) * 0.015 + level * 0.10;
+  const wob = vstate === "speaking" || vstate === "listening" ? level * 0.07 : 0.006;
+
+  const P = new Float32Array(N * 3);     // x, y, perspectiva
+  for (let i = 0; i < N; i++) {
+    const n = nodes[i];
+    const w = 1 + Math.sin(time * 1.7 + n.ph) * wob + Math.sin(time * 0.6 + n.ph * 2) * 0.012;
+    let x = n.bx * w * breathe, y = n.by * w * breathe, z = n.bz * w * breathe;
+    const x1 = x * cr + z * sr, z1 = -x * sr + z * cr;
+    const y1 = y * ct - z1 * st, z2 = y * st + z1 * ct;
+    const k = 2.6 / (2.6 + z2);
+    P[i * 3] = (x1 * k * sc) / aspect * 1.0; P[i * 3 + 1] = y1 * k * sc; P[i * 3 + 2] = k;
+    n.act *= Math.exp(-dt * 2.2);
+  }
+  // pulsos: caminham pelas arestas e acendem o nó de chegada (cascata)
+  const cascade = vstate === "thinking" ? 0.85 : vstate === "speaking" ? 0.35 + level * 0.5 : vstate === "listening" ? 0.3 + level * 0.5 : 0.4;
+  for (let i = pulses.length - 1; i >= 0; i--) {
+    const p = pulses[i]; p.t += dt * p.sp * (vstate === "thinking" ? 2.6 : 1 + level * 2);
+    if (p.t >= 1) {
+      const dest = p.dir > 0 ? edges[p.e][1] : edges[p.e][0];
+      nodes[dest].act = Math.min(1.4, nodes[dest].act + 0.9);
+      if (Math.random() < cascade) spawnPulse(dest);
+      pulses.splice(i, 1);
+    }
+  }
+  if (tapWave) {      // onda do toque: acende nós conforme a distância na tela
+    tapWave.r += dt * 1.8;
+    for (let i = 0; i < N; i++) {
+      const dx = P[i * 3] * aspect - tapWave.x * aspect, dy = P[i * 3 + 1] - tapWave.y;
+      if (Math.abs(Math.sqrt(dx * dx + dy * dy) - tapWave.r) < 0.05) nodes[i].act = Math.min(1.4, nodes[i].act + 0.6);
+    }
+    if (tapWave.r > 2.2) tapWave = null;
+  }
+
+  // linhas
+  let o = 0;
+  for (let e = 0; e < E; e++) {
+    const a = edges[e][0], b = edges[e][1];
+    const act = (nodes[a].act + nodes[b].act) * 0.5;
+    const depth = (P[a * 3 + 2] + P[b * 3 + 2]) * 0.5;
+    const al = (0.20 + act * 0.85) * (0.5 + depth * 0.5) * (vstate === "offline" ? 0.5 : 1);
+    lnData[o++] = P[a * 3]; lnData[o++] = P[a * 3 + 1]; lnData[o++] = al;
+    lnData[o++] = P[b * 3]; lnData[o++] = P[b * 3 + 1]; lnData[o++] = al;
+  }
+  // pontos: nós + pulsos
+  let q = 0;
+  for (let i = 0; i < N; i++) {
+    const n = nodes[i], act = Math.min(1, n.act);
+    ptsData[q++] = P[i * 3]; ptsData[q++] = P[i * 3 + 1];
+    ptsData[q++] = (9 + n.sz * 7 + act * 26) * P[i * 3 + 2] * (1 + level * 0.5); ptsData[q++] = act;
+  }
+  for (const p of pulses) {
+    const a = edges[p.e][0], b = edges[p.e][1], t = p.dir > 0 ? p.t : 1 - p.t;
+    ptsData[q++] = P[a * 3] + (P[b * 3] - P[a * 3]) * t; ptsData[q++] = P[a * 3 + 1] + (P[b * 3 + 1] - P[a * 3 + 1]) * t;
+    ptsData[q++] = 15 * (0.6 + P[a * 3 + 2] * 0.4); ptsData[q++] = 1.0;
+  }
+  ptsData[q++] = 0; ptsData[q++] = 0; ptsData[q++] = Math.min(innerHeight * canvas._dpr * 0.9, 900 * canvas._dpr) * (0.8 + level * 0.5); ptsData[q++] = -0.55;   // halo
+  const cnt = q / 4;
+
+  gl.clearColor(0.008, 0.024, 0.04, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.useProgram(prog.ln);
+  gl.uniform3fv(gl.getUniformLocation(prog.ln, "u_c"), color);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf.ln); gl.bufferData(gl.ARRAY_BUFFER, lnData, gl.DYNAMIC_DRAW);
+  let loc = gl.getAttribLocation(prog.ln, "a"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0);
+  gl.drawArrays(gl.LINES, 0, E * 2);
+  gl.useProgram(prog.pt);
+  gl.uniform3fv(gl.getUniformLocation(prog.pt, "u_c"), color);
+  gl.uniform1f(gl.getUniformLocation(prog.pt, "u_dpr"), canvas._dpr);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf.pt); gl.bufferData(gl.ARRAY_BUFFER, ptsData.subarray(0, q), gl.DYNAMIC_DRAW);
+  loc = gl.getAttribLocation(prog.pt, "a"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, 0, 0);
+  gl.drawArrays(gl.POINTS, 0, cnt);
+
+  document.documentElement.style.setProperty("--c", `rgb(${color.map((v) => Math.round(v * 255)).join(",")})`);
+}
+if (gl) requestAnimationFrame(frame);
+
+/* ================= Relógio ================= */
+function tick() {
+  const d = new Date();
+  $("time").textContent = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  $("date").textContent = d.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
+}
+tick(); setInterval(tick, 10000);
+
+/* ================= Estado, áudio, voz ================= */
+const LABELS = { offline: "offline", idle: "em espera", listening: "ouvindo", thinking: "pensando", speaking: "falando", error: "erro" };
+function setState(s) { vstate = s; document.body.dataset.state = s; $("state").textContent = LABELS[s] || s; }
+setState("offline");
+
+let actx = null, micStream = null, micAnalyser = null, outAnalyser = null, outGain = null;
+const tdata = new Uint8Array(1024);
+function rms(an) {
+  an.getByteTimeDomainData(tdata);
+  let s = 0; for (let i = 0; i < an.fftSize; i++) { const v = (tdata[i] - 128) / 128; s += v * v; }
+  return Math.sqrt(s / an.fftSize);
+}
+function readLevel() {
+  if (vstate === "speaking" && outAnalyser) return Math.min(1, rms(outAnalyser) * 5);
+  if (vstate === "listening" && micAnalyser) return Math.min(1, rms(micAnalyser) * 7);
+  return 0;
+}
+
+let ws = null, ready = false, retry = 0, reconnectTimer = null, busy = false;
+const tokenStore = { get() { try { return localStorage.getItem("jarvis-token") || ""; } catch (e) { return ""; } },
+                     set(v) { try { localStorage.setItem("jarvis-token", v); } catch (e) {} } };
+const authHeaders = () => (tokenStore.get() ? { "X-Jarvis-Token": tokenStore.get() } : {});
+const session = (() => { try { return localStorage.getItem("jarvis.tablet.sid") || (() => { const id = "tablet-" + Math.random().toString(36).slice(2, 10); localStorage.setItem("jarvis.tablet.sid", id); return id; })(); } catch (e) { return "tablet-temp"; } })();
+
+function setLink(on, text) { $("link").dataset.on = String(on); $("linkText").textContent = text; }
+function connect() {
+  clearTimeout(reconnectTimer);
+  setLink(false, retry ? `reconectando ${retry}` : "conectando"); setState("offline");
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  const protocols = tokenStore.get() ? ["jarvis", "tk." + tokenStore.get()] : [];
+  ws = new WebSocket(`${proto}://${location.host}/ws?session_id=${encodeURIComponent(session)}`, protocols);
+  ws.binaryType = "arraybuffer";
+  ws.onmessage = (ev) => handle(JSON.parse(ev.data));
+  ws.onclose = (ev) => {
+    if (ev.code === 4401 && !ready) { const t = window.prompt("Token de acesso do Jarvis:"); if (t) tokenStore.set(t.trim()); }
+    ready = false; busy = false; ws = null; stopSpeech(); stopRecording(true);
+    setLink(false, "offline"); setState("offline"); retry++;
+    reconnectTimer = setTimeout(connect, Math.min(500 * 2 ** (retry - 1), 8000));
+  };
+  ws.onerror = () => ws && ws.close();
+}
+
+/* Fala: o texto que chega por streaming é cortado em frases; cada frase vai ao Piper do servidor e toca na
+   ordem, com a próxima já sintetizando enquanto a anterior toca (começa a falar antes de a resposta acabar). */
+let spQueue = [], spBuf = "", spPlaying = false, spGen = 0, spSource = null, spStreamDone = true, spAny = false;
+function cleanForSpeech(t) {
+  return t.replace(/```[\s\S]*?```/g, " ").replace(/[*_`#>~|]/g, "").replace(/https?:\/\/\S+/g, " link ")
+          .replace(/\p{Extended_Pictographic}/gu, "").replace(/\s+/g, " ").trim();
+}
+function feedSpeech(piece) {
+  spBuf += piece;
+  const re = /^(.{14,}?[.!?…:;]+)\s+/s;       // frase completa (mín. 14 caracteres) seguida de espaço
+  let m;
+  while ((m = re.exec(spBuf))) { enqueue(m[1]); spBuf = spBuf.slice(m[0].length); }
+  if (spBuf.length > 220) { const cut = spBuf.lastIndexOf(",", 200); const at = cut > 40 ? cut + 1 : 200; enqueue(spBuf.slice(0, at)); spBuf = spBuf.slice(at); }
+}
+function flushSpeech() { if (spBuf.trim()) enqueue(spBuf); spBuf = ""; spStreamDone = true; pump(); }
+function enqueue(text) {
+  const t = cleanForSpeech(text); if (!t) return;
+  const gen = spGen;
+  const item = { text: t, wav: fetch("/voice/speak", { method: "POST", headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify({ text: t }) })
+      .then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then((ab) => actx.decodeAudioData(ab)).catch(() => null), gen };
+  spQueue.push(item); spAny = true; pump();
+}
+async function pump() {
+  if (spPlaying) return;
+  spPlaying = true;
+  while (spQueue.length) {
+    const item = spQueue.shift();
+    const buffer = await item.wav;
+    if (item.gen !== spGen) continue;
+    if (!buffer) continue;
+    setState("speaking");
+    await new Promise((res) => {
+      const src = actx.createBufferSource(); src.buffer = buffer; src.connect(outGain);
+      spSource = src; src.onended = () => { spSource = null; res(); }; src.start();
+    });
+    if (item.gen !== spGen) break;
+  }
+  spPlaying = false;
+  if (spStreamDone && !spQueue.length) afterSpeech();
+}
+function stopSpeech() {
+  spGen++; spQueue = []; spBuf = ""; spStreamDone = true;
+  if (spSource) { try { spSource.onended = null; spSource.stop(); } catch (e) {} spSource = null; }
+  spPlaying = false;
+}
+function afterSpeech() {
+  if (!busy && ready) setState("idle");
+  if (continuous && ready && !busy) setTimeout(() => { if (vstate === "idle") startRecording(); }, 400);
+}
+
+/* Mensagens do servidor */
+let answer = "", gotTokens = false;
+function handle(m) {
+  switch (m.type) {
+    case "ready": ready = true; retry = 0; setLink(true, "online"); setState("idle"); break;
+    case "transcript": $("heard").textContent = "“" + m.message + "”"; setState("thinking"); break;
+    case "token":
+      if (!gotTokens) { gotTokens = true; spStreamDone = false; $("said").textContent = ""; $("said").classList.remove("fade"); }
+      answer += m.message; $("said").textContent = answer; feedSpeech(m.message); break;
+    case "done":
+      busy = false;
+      if (!gotTokens) { $("said").textContent = m.message; $("said").classList.remove("fade"); spStreamDone = false; feedSpeech(m.message + " "); }
+      flushSpeech(); gotTokens = false; answer = "";
+      if (!spAny || (!spPlaying && !spQueue.length)) { setState("idle"); }
+      setTimeout(() => $("said").classList.add("fade"), 9000);
+      break;
+    case "error":
+      busy = false; gotTokens = false; answer = "";
+      if (m.code === "no_speech") { $("heard").textContent = "Não ouvi nenhuma fala."; setState("idle"); }
+      else { $("said").textContent = m.message || "Erro do servidor."; setState("error"); setTimeout(() => ready && setState("idle"), 4000); }
+      break;
+  }
+}
+function ask(text) {
+  if (!ready || busy) return;
+  busy = true; spAny = false; spStreamDone = false; gotTokens = false; answer = "";
+  $("heard").textContent = "“" + text + "”"; setState("thinking"); ws.send(text);
+}
+
+/* Gravação com detecção de silêncio: toque → grava → para sozinho ~1,1 s depois que você termina de falar. */
+let recorder = null, recChunks = [], vadTimer = null, continuous = false;
+function stopRecording(cancel) {
+  clearInterval(vadTimer); vadTimer = null;
+  if (recorder) { recorder._cancel = !!cancel; try { recorder.stop(); } catch (e) {} }
+}
+function startRecording() {
+  if (!ready || busy || recorder || !micStream) return;
+  stopSpeech();
+  recChunks = [];
+  const rec = new MediaRecorder(micStream); recorder = rec;
+  rec.ondataavailable = (e) => e.data.size && recChunks.push(e.data);
+  rec.onstop = async () => {
+    recorder = null;
+    if (rec._cancel || !ready) { if (ready) setState("idle"); return; }
+    const blob = new Blob(recChunks, { type: rec.mimeType });
+    if (!spoke || blob.size < 1500) { $("heard").textContent = ""; setState("idle"); return; }
+    busy = true; spAny = false; spStreamDone = false; gotTokens = false; answer = "";
+    $("heard").textContent = "…"; setState("thinking");
+    ws.send(await blob.arrayBuffer());
+  };
+  let spoke = false, last = performance.now(), began = last, base = 0.01, samples = 0;
+  rec.start(); setState("listening");
+  vadTimer = setInterval(() => {
+    const r = rms(micAnalyser), now = performance.now();
+    if (now - began < 350) { base = Math.max(base, r); samples++; return; }    // mede o ruído de fundo no início
+    const thr = Math.max(0.02, base * 2.2);
+    if (r > thr) { spoke = true; last = now; }
+    if (spoke && now - last > 1100) stopRecording(false);
+    else if (!spoke && now - began > 7000) stopRecording(true);
+    else if (now - began > 30000) stopRecording(false);
+  }, 60);
+}
+
+/* Toque: conversa; durante a fala, interrompe */
+function onTap(ev) {
+  const x = ev.clientX / innerWidth * 2 - 1, y = -(ev.clientY / innerHeight * 2 - 1);
+  tapWave = { x, y, r: 0 };
+  if (!ready) return;
+  if (vstate === "speaking") { stopSpeech(); setState(busy ? "thinking" : "idle"); return; }
+  if (vstate === "listening") { stopRecording(false); return; }
+  if (vstate === "idle" || vstate === "error") startRecording();
+}
+canvas.addEventListener("pointerdown", onTap);
+$("talk").addEventListener("pointerdown", (e) => {
+  e.stopPropagation(); continuous = !continuous;
+  $("talk").dataset.on = String(continuous);
+  $("talk").textContent = "Conversa contínua: " + (continuous ? "ligada" : "desligada");
+  if (continuous && vstate === "idle") startRecording();
+});
+
+/* Início: precisa de um toque (tela cheia, áudio e microfone só liberam com gesto do usuário) */
+$("start").addEventListener("pointerdown", async () => {
+  try { await document.documentElement.requestFullscreen({ navigationUI: "hide" }); } catch (e) {}
+  try { if (navigator.wakeLock) { await navigator.wakeLock.request("screen"); document.addEventListener("visibilitychange", async () => { if (document.visibilityState === "visible") { try { await navigator.wakeLock.request("screen"); } catch (e) {} } }); } } catch (e) {}
+  actx = new (window.AudioContext || window.webkitAudioContext)();
+  try { await actx.resume(); } catch (e) {}
+  outGain = actx.createGain(); outAnalyser = actx.createAnalyser(); outAnalyser.fftSize = 1024;
+  outGain.connect(outAnalyser); outAnalyser.connect(actx.destination);
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    const src = actx.createMediaStreamSource(micStream); micAnalyser = actx.createAnalyser(); micAnalyser.fftSize = 1024; src.connect(micAnalyser);
+  } catch (e) { $("heard").textContent = "Microfone indisponível (precisa de HTTPS e permissão)."; }
+  $("start").remove();
+  connect();
+});
+</script>
+<script>
+  if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
+</script>
+</body>
+</html>

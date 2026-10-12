@@ -1,7 +1,7 @@
 // Service worker mínimo: deixa o app instalável e abre a casca do painel mesmo sem rede.
 // Só a página inicial e os ícones são guardados; API, voz e WebSocket nunca passam pelo cache.
-const CACHE = "jarvis-shell-v1";
-const SHELL = ["/", "/pwa/icon-192.png"];
+const CACHE = "jarvis-shell-v2";
+const SHELL = ["/", "/tablet", "/pwa/icon-192.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -19,7 +19,7 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== location.origin) return;
   if (req.mode === "navigate") {  // rede primeiro (painel sempre atual); sem rede, a casca guardada
-    e.respondWith(fetch(req).then((r) => { caches.open(CACHE).then((c) => c.put("/", r.clone())); return r; })
-      .catch(() => caches.match("/")));
+    e.respondWith(fetch(req).then((r) => { caches.open(CACHE).then((c) => c.put(url.pathname === "/tablet" ? "/tablet" : "/", r.clone())); return r; })
+      .catch(() => caches.match(url.pathname === "/tablet" ? "/tablet" : "/")));
   }
 });

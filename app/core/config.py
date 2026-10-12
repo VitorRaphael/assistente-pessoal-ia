@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     stt_model: str = "small"  # Faster-Whisper (tiny/base/small/medium); small ~500 MB em int8
     stt_language: str = "pt"
     stt_cpu_threads: int = 4  # deixa núcleos livres para o Ollama
-    tts_voice: str = "en_GB-alan-medium"  # voz Piper (britânica, polida); pt-BR: pt_BR-faber-medium
+    tts_voice: str = "pt_BR-faber-medium"  # voz Piper em português do Brasil (a inglesa en_GB-alan lia português com sotaque)
     tts_voices_dir: str = "data/voices"  # a voz é baixada aqui automaticamente se faltar
     history_db_path: str = "data/history.db"
     history_max_messages: int = 20  # teto de segurança de mensagens enviadas ao LLM

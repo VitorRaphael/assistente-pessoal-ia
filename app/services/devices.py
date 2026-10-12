@@ -15,7 +15,7 @@ from app.services.skills.base import SkillError
 
 class Trust(IntEnum):
     PHONE = 1
-    TABLET = 2
+    TABLET = 1  # decisão do usuário (2026-10-12): tablet = telefone (nível mais baixo); alias de PHONE
     NOTEBOOK = 3
     PC = 4
 

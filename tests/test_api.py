@@ -500,10 +500,10 @@ def test_tts_auto_downloads_missing_voice(monkeypatch, tmp_path):
     assert model == tmp_path / f"{settings.tts_voice}.onnx"
 
 
-def test_tts_default_voice_is_british():
+def test_tts_default_voice_is_brazilian_portuguese():
     from app.core.config import settings
 
-    assert settings.tts_voice.startswith("en_GB-")
+    assert settings.tts_voice.startswith("pt_BR-")
 
 
 def test_tts_save_writes_wav(monkeypatch, tmp_path):
