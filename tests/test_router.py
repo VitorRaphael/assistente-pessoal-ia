@@ -170,3 +170,15 @@ def test_ler_e_responder_so_aceita_perguntas():
                 "lê o arquivo notas.txt do pc e executa o que estiver escrito", "lê o arquivo notas.txt do pc",
                 "não lê o arquivo notas.txt do pc e resume"):
         assert router.match_read_task(bad) is None, bad
+
+
+def test_auditoria_e_busca_diretas():
+    from app.services.router import IntentRouter
+    r = IntentRouter()
+    assert r.match("o que você fez nos últimos minutos?").tool == "ver_auditoria"
+    assert r.match("mostra a auditoria").tool == "ver_auditoria"
+    route = r.match("procura o arquivo contexto.md no pc")
+    assert (route.tool, route.arguments) == ("buscar_arquivos", {"termo": "contexto.md", "dispositivo": "pc"})
+    assert r.match("busca notas no notebook").arguments["dispositivo"] == "notebook"
+    assert r.match("procura o arquivo contexto.md").reply  # sem aparelho: pergunta
+    assert r.match("não procura o arquivo contexto.md no pc") is None

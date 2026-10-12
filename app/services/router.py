@@ -33,6 +33,9 @@ _FILE_READ = re.compile(r"^(?:l[eêi]\w*|mostr\w*|abr\w*)\s+(?:o\s+)?arquivo\s+(
                         r"(?:\s+(?:d?[oa]|n[oa])\s+(?P<dev>notebook|pc|computador))?\s*[.!]?$", re.I)
 _FILE_LIST = re.compile(r"^(?:list\w*|mostr\w*|o que (?:tem|há|ha)|quais (?:s[aã]o )?os? arquivos)\s+(?:n?[ao]\s+)?(?:os\s+)?(?:arquivos\s+)?(?:d?[ao]\s+)?pasta\s+(?P<p>.+?)"
                         r"(?:\s+(?:d?[oa]|n[oa])\s+(?P<dev>notebook|pc|computador))?\s*[?.!]?$", re.I)
+_FILE_SEARCH = re.compile(r"^(?:procur\w*|busc\w*|ach[ae]\w*|encontr\w*)\s+(?:por\s+)?(?:o\s+|um\s+)?(?:arquivo\s+)?(?:chamado\s+|com nome\s+)?"
+                          r"(?P<t>[^\s\"']{1,64}|\"[^\"]{1,64}\")(?:\s+(?:n?[oa]|d[oa])\s+(?P<dev>notebook|pc|computador))?\s*[.!]?$", re.I)
+_AUDIT = r"\b(o que (voce )?(fez|executou)|ultimas acoes|auditoria|historico de acoes|acoes recentes)\b"
 _TASK_SPLIT = re.compile(r"\s+(?=(?:e\s+)?(?:me\s+)?(?:diz\w*|fal\w*|cont\w*|resum\w*|explic\w*|qual\b|quais\b|quant\w*|o que\b))", re.I)
 _TASK_FORBIDDEN = re.compile(r"\b(apag\w*|delet\w*|remov\w*|cri[ea]\w*|escrev\w*|mud\w*|alter\w*|edit\w*|renome\w*|mov\w*|copi\w*|"
                              r"abr\w*|lig\w*|deslig\w*|execut\w*|rod[ae]\w*|envi\w*|mand\w*|instal\w*|ativ\w*|configur\w*)\b", re.I)
@@ -112,7 +115,7 @@ class IntentRouter:
     def match(self, message: str) -> Route | None:
         if len(message) > MAX_CHARS:  # texto grande nunca é um comando curto (e nem passa pelas regex)
             return None
-        if (route := self._files(message)) is not None:
+        if (route := self._files(message)) is not None or (route := self._search(message)) is not None:
             return route
         n = normalize(message)
         if not n or len(_words(n)) > MAX_WORDS or re.search(_QUESTION, n):
@@ -121,9 +124,9 @@ class IntentRouter:
             return None
         if "?" in message or re.search(_NEGATION, n):
             # Pergunta ou negação ("a sexta feira ativou?", "não desliga") NUNCA executa ação: só consultas.
-            steps = (self._commands, self._system, self._sexta_question, self._sleep_question)
+            steps = (self._commands, self._audit, self._system, self._sexta_question, self._sleep_question)
         else:
-            steps = (self._commands, self._sleep, self._screens, self._sexta, self._system, self._site, self._lights, self._media)
+            steps = (self._commands, self._audit, self._sleep, self._screens, self._sexta, self._system, self._site, self._lights, self._media)
         for step in steps:
             route = step(n)
             if route:
@@ -175,7 +178,21 @@ class IntentRouter:
             return Route("ler_arquivo", {"dispositivo": device, "caminho": path}, path)
         return Route("listar_arquivos", {"dispositivo": device, "caminho": path}, path)
 
+    def _search(self, message: str) -> Route | None:
+        """"procura o arquivo contexto.md no pc": busca direta por nome. O aparelho precisa ser dito."""
+        text = message.strip()
+        match = _FILE_SEARCH.match(text)
+        if not match or re.search(_NEGATION, normalize(text)):
+            return None
+        term, device = match.group("t").strip('"'), (match.group("dev") or "").lower()
+        if not device:
+            return Route(reply="Em qual aparelho procuro: no PC ou no notebook?")
+        return Route("buscar_arquivos", {"termo": term, "dispositivo": "pc" if device in ("pc", "computador") else "notebook"}, term)
+
     # --- passos (cada um devolve Route ou None) ---------------------------------------------------
+    def _audit(self, n: str) -> Route | None:
+        return Route("ver_auditoria") if re.search(_AUDIT, n) else None
+
     def _commands(self, n: str) -> Route | None:
         return Route("listar_comandos") if re.search(_COMMANDS, n) else None
 
@@ -319,6 +336,14 @@ def render(route: Route, result: dict) -> str:
     if tool == "listar_arquivos":
         entries = result.get("entries", [])
         return f"{route.label} ({result.get('device')}):\n" + "\n".join(entries[:40]) + ("\n..." if len(entries) > 40 else "")
+    if tool == "buscar_arquivos":
+        found = result.get("matches", [])
+        return (f"Achei {len(found)} em {result.get('device')}:\n" + "\n".join(found[:30]) + ("\n..." if len(found) > 30 else "")
+                if found else f"Não achei nada com \"{route.label}\" no {result.get('device')}.")
+    if tool == "ver_auditoria":
+        rows = result.get("entries", [])[-10:]
+        return ("Minhas últimas ações:\n" + "\n".join(
+            f"• {r.get('ts', '')[11:19]} {r.get('tool')} ({'ok' if r.get('ok') else 'falhou'})" for r in rows)) if rows else "Ainda não executei nenhuma ação."
     if tool == "set_ram_color":
         return f"RAM em {route.label}."
     if tool == "turn_off_ram_lights":
