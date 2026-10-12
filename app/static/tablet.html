@@ -32,6 +32,8 @@
   #start { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; text-align: center; background: radial-gradient(ellipse at 50% 40%, #07202e 0%, #02060a 70%); cursor: pointer; }
   #start h1 { margin: 0 0 18px; font-size: 44px; font-weight: 200; letter-spacing: .9em; padding-left: .9em; color: #3fd5ff; text-shadow: 0 0 40px #3fd5ff88; }
   #start p { margin: 0; color: var(--dim); letter-spacing: .3em; font-size: 13px; text-transform: uppercase; animation: br 2.4s ease-in-out infinite; }
+  #away { position: fixed; inset: 0; z-index: 20; background: #000; opacity: 0; pointer-events: none; transition: opacity 1.5s; }
+  body.away #away { opacity: 1; pointer-events: auto; }
   #nogl { position: fixed; inset: 0; display: none; place-items: center; color: #ff5d6c; z-index: 5; }
   @keyframes br { 50% { opacity: .35; } }
 </style>
@@ -48,6 +50,7 @@
   <div id="said"></div>
 </div>
 <button id="talk" data-on="false" type="button">Conversa contínua: desligada</button>
+<div id="away"></div>
 <div id="start"><div><h1>JARVIS</h1><p>Toque para iniciar</p></div></div>
 
 <script>
@@ -150,6 +153,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   if (!gl) return;
   const dt = Math.min((now - tPrev) / 1000, 0.05); tPrev = now;
+  if (awayMode && awayDone) return;      // tablet preto: não gasta GPU nem bateria
   const time = now / 1000;
   const target = COLORS[vstate] || COLORS.idle;
   for (let i = 0; i < 3; i++) color[i] += (target[i] - color[i]) * Math.min(1, dt * 4);
@@ -403,6 +407,7 @@ function startRecording() {
 
 /* Toque: conversa; durante a fala, interrompe */
 function onTap(ev) {
+  if (awayMode) return;
   const x = ev.clientX / innerWidth * 2 - 1, y = -(ev.clientY / innerHeight * 2 - 1);
   tapWave = { x, y, r: 0 };
   if (!ready) return;
@@ -418,10 +423,34 @@ $("talk").addEventListener("pointerdown", (e) => {
   if (continuous && vstate === "idle") startRecording();
 });
 
+/* "Saindo de casa": o servidor marca `away`; o tablet fica preto, solta a tela ligada (o Android apaga sozinho no tempo
+   dele) e para de desenhar. "Voltei para casa": volta tudo. */
+let awayMode = false, awayDone = false, wakeSentinel = null;
+async function keepAwake() {
+  try { if (navigator.wakeLock && !wakeSentinel) { wakeSentinel = await navigator.wakeLock.request("screen"); wakeSentinel.addEventListener("release", () => { wakeSentinel = null; }); } } catch (e) {}
+}
+async function releaseAwake() { try { if (wakeSentinel) { await wakeSentinel.release(); } } catch (e) {} wakeSentinel = null; }
+async function pollPresence() {
+  try {
+    const r = await fetch("/presence", { headers: authHeaders(), cache: "no-store" });
+    if (!r.ok) return;
+    const { away } = await r.json();
+    if (away && !awayMode) {
+      awayMode = true; awayDone = false; document.body.classList.add("away");
+      stopSpeech(); stopRecording(true); await releaseAwake();
+      setTimeout(() => { if (awayMode) awayDone = true; }, 1700);
+    } else if (!away && awayMode) {
+      awayMode = false; awayDone = false; document.body.classList.remove("away"); await keepAwake();
+    }
+  } catch (e) {}
+}
+
 /* Início: precisa de um toque (tela cheia, áudio e microfone só liberam com gesto do usuário) */
 $("start").addEventListener("pointerdown", async () => {
   try { await document.documentElement.requestFullscreen({ navigationUI: "hide" }); } catch (e) {}
-  try { if (navigator.wakeLock) { await navigator.wakeLock.request("screen"); document.addEventListener("visibilitychange", async () => { if (document.visibilityState === "visible") { try { await navigator.wakeLock.request("screen"); } catch (e) {} } }); } } catch (e) {}
+  await keepAwake();
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && !awayMode) keepAwake(); });
+  setInterval(pollPresence, 2500); pollPresence();
   actx = new (window.AudioContext || window.webkitAudioContext)();
   try { await actx.resume(); } catch (e) {}
   outGain = actx.createGain(); outAnalyser = actx.createAnalyser(); outAnalyser.fftSize = 1024;

@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from app.core.config import origin_allowed, settings
 from app.core.security import token_valid
 from app.services.agent import AgentError, AgentUnavailableError, agent
+from app.services.skills.presence import presence
 from app.services.assistant import DEFAULT_SESSION
 from app.services.history import history
 from app.services.lighting import LightingError, State, lighting
@@ -23,6 +24,12 @@ class ChatRequest(BaseModel):
 
 class ChatResponse(BaseModel):
     response: str
+
+
+@router.get("/presence")
+async def presence_state():
+    """O tablet consulta isto: `away` = "saindo de casa" ativo (ele fica preto e solta a tela ligada)."""
+    return presence.status()
 
 
 @router.get("/health")

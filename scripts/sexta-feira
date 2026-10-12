@@ -23,6 +23,7 @@
 #   screen awake on|off|status             mantém a tela ligada (sem apagar/bloquear/suspender) e restaura depois (GNOME)
 #   screen night on|off                    modo sono: a tela apaga sozinha em 30 s (sem suspender o sistema); off = normal
 #   screen off                             apaga o monitor agora
+#   screen on                              acende o monitor (desfaz o "screen off")
 #   open site <nome>                       abre um site da lista fixa (youtube, gmail-1, gmail-2, whatsapp, ...) no navegador
 #   system status                          estado da máquina (carga, memória, disco, temperatura, bateria) em chave=valor
 #   android on <IP-tailnet-do-aparelho> <porta-adb> <título>
@@ -191,6 +192,14 @@ screen_off() {  # apaga o monitor agora (qualquer tecla/mouse acende de novo)
     --method org.freedesktop.DBus.Properties.Set org.gnome.Mutter.DisplayConfig PowerSaveMode "<int32 1>" >/dev/null \
     || die "não consegui apagar a tela (GNOME/Mutter indisponível)"
   echo "tela: apagada"
+}
+
+screen_on() {  # acende o monitor (desfaz "screen off"; "voltei para casa")
+  need_args 0 0
+  gdbus call --session --dest org.gnome.Mutter.DisplayConfig --object-path /org/gnome/Mutter/DisplayConfig \
+    --method org.freedesktop.DBus.Properties.Set org.gnome.Mutter.DisplayConfig PowerSaveMode "<int32 0>" >/dev/null \
+    || die "não consegui acender a tela (GNOME/Mutter indisponível)"
+  echo "tela: acesa"
 }
 
 # Sites que o Jarvis pode abrir NESTA máquina por nome (lista fixa: nunca URL vinda de fora). Mantenha igual a
@@ -699,6 +708,7 @@ case "$KEY" in
   "screen night on") screen_night_on ;;
   "screen night off") screen_awake_off ;;
   "screen off") screen_off ;;
+  "screen on") screen_on ;;
   "audio status") audio_status ;;
   "audio test") audio_test ;;
   "input server on") input_server_on ;;

@@ -64,6 +64,8 @@ _SLEEP_TERMS = r"\b(soneca|dormir|modo sono|modo dormir|hora de dormir)\b"
 _SLEEP_START = r"\b(inici(a|ar|e)|ativ(a|ar|e)|comec(a|ar|e)|entr(a|ar|e)|lig(a|ar|ue)|modo)\b"
 _SLEEP_STOP = r"\b(sai(r)?|encerr(a|ar|e)|par(a|ar|e)|desativ(a|ar|e)|termin(a|ar|e)|deslig(a|ar|ue))\b"
 _WAKE = r"^(acord(a|ar|e))( jarvis)?$"
+_LEAVING = (r"\b(saindo de casa|estou saindo|to saindo|tou saindo|vou sair|vou sair de casa|ja (estou|to) saindo|protocolo saindo de casa)\b")
+_BACK = (r"^(jarvis )?(voltei|cheguei|ja voltei|ja cheguei|estou em casa|to em casa)( (pra|para|em|a) casa)?( jarvis)?$|\bprotocolo voltei\b")
 _COMMANDS = (r"\b(o que (voce )?(sabe|consegue|pode) fazer|quais (sao )?(os )?(seus )?comandos|list\w* (os |seus )?comandos|"
              r"que comandos)\b|^(ajuda|help)$")
 _SEQUENCE = r"\b(e|depois|entao|ai|tambem)\s+(depois\s+)?(abr|paus|lig|deslig|toc|ativ|desativ|apag|colo|mud|deix|pul|volt|inici)\w*"
@@ -126,7 +128,7 @@ class IntentRouter:
             # Pergunta ou negação ("a sexta feira ativou?", "não desliga") NUNCA executa ação: só consultas.
             steps = (self._commands, self._audit, self._system, self._sexta_question, self._sleep_question)
         else:
-            steps = (self._commands, self._audit, self._sleep, self._screens, self._sexta, self._system, self._site, self._lights, self._media)
+            steps = (self._commands, self._audit, self._presence, self._sleep, self._screens, self._sexta, self._system, self._site, self._lights, self._media)
         for step in steps:
             route = step(n)
             if route:
@@ -195,6 +197,14 @@ class IntentRouter:
 
     def _commands(self, n: str) -> Route | None:
         return Route("listar_comandos") if re.search(_COMMANDS, n) else None
+
+    def _presence(self, n: str) -> Route | None:
+        """"saindo de casa" apaga tudo; "voltei para casa" acende tudo."""
+        if re.search(_BACK, n):
+            return Route("voltei_para_casa")
+        if re.search(_LEAVING, n):
+            return Route("saindo_de_casa")
+        return None
 
     def _screens(self, n: str) -> Route | None:
         if re.search(_OFF_VERBS, n) and re.search(_SCREEN, n):
@@ -326,7 +336,7 @@ def render(route: Route, result: dict) -> str:
     """Resposta curta em português a partir do resultado REAL da ferramenta (nada de "pronto" sem ter feito)."""
     if route.reply is not None:
         return route.reply
-    if not result.get("ok") and route.tool not in ("sexta_feira_on", "desligar_telas", "status_sistema"):
+    if not result.get("ok") and route.tool not in ("sexta_feira_on", "desligar_telas", "saindo_de_casa", "voltei_para_casa", "status_sistema"):
         return f"Não consegui: {result.get('error', 'erro desconhecido')}"
     tool = route.tool
     if tool == "ler_arquivo":
@@ -374,6 +384,14 @@ def render(route: Route, result: dict) -> str:
     if tool == "modo_dormir_status":
         return (f"Modo sono ativo até {result['until'][11:16]}." if result.get("active")
                 else f"Modo sono desligado (janela noturna {result.get('window')}).")
+    if tool == "saindo_de_casa":
+        bad = _failed_components({"components": result.get("screens", {})})
+        base = "Até logo, senhor. Telas e luzes apagadas."
+        return base if not bad else f"{base} Não consegui apagar: {', '.join(bad)}."
+    if tool == "voltei_para_casa":
+        bad = _failed_components({"components": result.get("screens", {})})
+        base = "Bem-vindo de volta, senhor. Telas e luzes acesas."
+        return base if not bad else f"Bem-vindo de volta, senhor. Não consegui acender: {', '.join(bad)} (mexa no mouse ou teclado)."
     if tool == "desligar_telas":
         bad = _failed_components(result)
         return "Telas apagadas." if not bad else f"Não consegui apagar: {', '.join(bad)}."

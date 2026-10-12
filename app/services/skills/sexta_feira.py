@@ -310,6 +310,13 @@ class SextaFeiraService:
             results[name] = await self._guard(run("screen", "off"))
         return {"components": results}
 
+    async def screens_on(self) -> dict:
+        """Acende já as telas do PC e do notebook (desfaz `screens_off`; "voltei para casa")."""
+        results = {}
+        for name, run in (("pc", self._local), ("notebook", self._notebook)):
+            results[name] = await self._guard(run("screen", "on"))
+        return {"components": results}
+
     async def _audio_off(self) -> str:
         notes = []
         try:

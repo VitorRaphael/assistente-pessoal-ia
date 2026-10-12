@@ -14,6 +14,7 @@ from app.services.skills.media import ACTIONS, media, spotify_search_url
 from app.services.skills.sexta_feira import sexta_feira
 from app.services.skills.sites import sites
 from app.services.skills.sleep import sleep
+from app.services.skills.presence import presence
 from app.services.skills.sysinfo import sysinfo
 from app.services.skills.system import APPS, system
 
@@ -179,6 +180,14 @@ async def _sexta_feira_status() -> dict:
 async def _turn_off_screens() -> dict:
     result = await sexta_feira.screens_off()
     return {"ok": any(r["ok"] for r in result["components"].values()), **result}
+
+
+async def _leaving_home() -> dict:
+    return {"ok": True, **await presence.leave()}
+
+
+async def _back_home() -> dict:
+    return {"ok": True, **await presence.come_back()}
 
 
 async def _sleep_on() -> dict:
@@ -495,6 +504,24 @@ def build_default_registry() -> ToolRegistry:
         parameters={"type": "object", "properties": {"quantidade": {"type": "integer", "description": "padrão 15, máximo 100"}}},
         handler=_recent_audit_tool,
         tier=Tier.READ,
+    ))
+    registry.register(Tool(
+        name="saindo_de_casa",
+        description=(
+            "Protocolo 'Saindo de casa' (SÓ quando o usuário pede): apaga as telas do PC, do notebook e do tablet e a luz da RAM. "
+            "Use para 'saindo de casa', 'vou sair', 'estou saindo'."
+        ),
+        parameters={"type": "object", "properties": {}},
+        handler=_leaving_home,
+    ))
+    registry.register(Tool(
+        name="voltei_para_casa",
+        description=(
+            "Protocolo 'Voltei para casa': acende as telas do PC, do notebook e do tablet e devolve a luz da RAM. "
+            "Use para 'voltei', 'voltei para casa', 'cheguei em casa'."
+        ),
+        parameters={"type": "object", "properties": {}},
+        handler=_back_home,
     ))
     registry.register(Tool(
         name="modo_dormir_on",

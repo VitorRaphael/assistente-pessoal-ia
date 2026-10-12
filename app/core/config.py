@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     openrgb_host: str = "127.0.0.1"  # servidor OpenRGB (iluminação da RAM)
     openrgb_port: int = 6742
     # Protocolo Sexta Feira (áudio unificado + teclado/mouse compartilhados + tablet/celular via scrcpy), tudo na tailnet
+    presence_state_path: str = "data/presence.json"  # "saindo de casa" / "voltei para casa"
     sexta_state_path: str = "data/sexta_feira.json"  # estado (ativa?) e ordem dos aparelhos
     sexta_run_dir: str = "data/sexta_feira"  # pidfiles e configs geradas (rtp, deskflow)
     sexta_notebook_host: str = "notebook-vitor"  # nome MagicDNS/IP Tailscale do notebook (SSH com comando forçado)
