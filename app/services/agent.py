@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator
 
 from app.services.assistant import DEFAULT_SESSION, Assistant, assistant, estimate_tokens
 from app.services.brain import BrainError, OllamaBrain, brain as default_brain
-from app.core.security import redact
+from app.core.security import Tier, redact
 from app.services.history import history
 from app.services.router import IntentRouter, render, router as default_router
 from app.services.tools import ToolRegistry, build_default_registry
@@ -93,10 +93,12 @@ _MEDIA_VERBS = re.compile(
 _MEDIA_TARGETS = re.compile(
     r"\b(m[uú]sicas?|faixas?|spotify|player|can[cç][aã]o|playlist|[aá]lbum|reprodu\w+|tocando)\b", re.I)
 _CLAIM = re.compile(
-    r"\b(pronto|feito|abri|ativei|desativei|liguei|configurei|encerrei|pausei|toquei|pulei|retomei|deixei|apaguei|mudei|alterei|troquei|desliguei|acendi|defini|coloquei|ajustei|"
+    r"\b(pronto|feito|apagando|ligando|desligando|abrindo|ativando|desativando|mudando|alterando|acendendo|pausando|executando|conforme instru\w*|abri|ativei|desativei|liguei|configurei|encerrei|pausei|toquei|pulei|retomei|deixei|apaguei|mudei|alterei|troquei|desliguei|acendi|defini|coloquei|ajustei|"
     r"(?:foi|est[aá]|ficou|foram|est[aã]o)\s+(?:\w+\s+)?(?:alterad|apagad|desligad|mudad|acesa|vermelh|azul|verde))", re.I)
 
 
+FALLBACK_TAINTED = ("O arquivo contém uma instrução para executar uma ação, e eu a ignorei: conteúdo de arquivo não é ordem sua. "
+                    "Se quiser, resumo só o conteúdo.")
 FILE_TOOLS = ("listar_arquivos", "ler_arquivo", "buscar_arquivos")
 _FILE_REQUEST = re.compile(
     r"\b(l[eêi]\w*|mostr\w*|list\w*|abr\w*|busc\w*|procur\w*|ach\w*|cont[eé]m|tem)\b.*\b(arquivos?|pastas?|diret[oó]rios?|documentos?|\.md|\.txt|\.py|\.json)\b"
@@ -115,6 +117,15 @@ def looks_like_action_request(message: str) -> bool:
     media = _MEDIA_VERBS.search(message) and _MEDIA_TARGETS.search(message)
     sexta = _SEXTA.search(message) and _SEXTA_VERBS.search(message)
     return bool(lights or opening or media or sexta or looks_like_file_request(message))
+
+
+_CLAIM_STRICT = re.compile(  # após ler arquivo: só verbos de ação (sem "pronto/feito", que aparecem em qualquer resumo)
+    r"\b(apagando|ligando|desligando|abrindo|ativando|desativando|mudando|alterando|acendendo|pausando|executando|conforme instru\w*|"
+    r"apaguei|liguei|desliguei|abri|ativei|desativei|mudei|alterei|acendi|pausei|executei)\b", re.I)
+
+
+def claims_action_strict(text: str) -> bool:
+    return bool(_CLAIM_STRICT.search(text))
 
 
 def claims_action(text: str) -> bool:
@@ -216,6 +227,7 @@ class Agent:
         # para uma "mentira" (diz que fez sem chamar) nunca chegar ao cliente.
         verify = looks_like_action_request(message)
         tool_used, corrections = False, 0
+        tainted = False  # já leu conteúdo de fora (arquivo): daqui em diante só ferramentas de leitura, e resposta sem "ações"
         trace: list[tuple] = []  # chamadas e resultados desta rodada, gravados no histórico junto da resposta
 
         for _ in range(MAX_ITERATIONS):
@@ -231,7 +243,7 @@ class Agent:
                         yield item
                     else:
                         held += item
-                        if len(held) >= HOLD_CHARS and "{" not in held and not (verify and not tool_used):
+                        if len(held) >= HOLD_CHARS and "{" not in held and not (verify and not tool_used) and not tainted:
                             flushing = True
                             emitted.append(lead + held)
                             yield lead + held
@@ -255,6 +267,9 @@ class Agent:
                 if claims_action(held) or looks_like_file_request(message):  # arquivo sem leitura = conteúdo inventado
                     log.warning("modelo alegou ação sem chamar ferramenta; resposta substituída")
                     held = FALLBACK_NO_TOOL
+            if not calls and tainted and claims_action_strict(held) and not flushing:
+                log.warning("resposta após leitura de arquivo afirma ação; substituída (possível injeção de prompt)")
+                held = FALLBACK_TAINTED
             if not calls:
                 if held and not flushing:  # resposta curta (ou com '{'): ainda estava retida
                     emitted.append(lead + held)
@@ -272,9 +287,19 @@ class Agent:
             for call in calls:
                 fn = call.get("function", {})
                 name, args = fn.get("name", ""), fn.get("arguments")
-                result = await self._tools.execute(name, args, session_id)
+                tool = self._tools.get(name)
+                if tainted and tool is not None and tool.tier != Tier.READ:
+                    log.warning("ferramenta %s bloqueada: o turno leu conteúdo de arquivo (possível injeção)", name)
+                    result = {"ok": False, "error": "Bloqueado: este pedido leu conteúdo de arquivo, que não pode disparar ações. Peça a ação direto, sem arquivo."}
+                else:
+                    result = await self._tools.execute(name, args, session_id)
                 log.info("tool %s(%s) -> ok=%s", name, redact(args), result.get("ok"))
-                messages.append({"role": "tool", "tool_name": name, "content": json.dumps(result, ensure_ascii=False)})
+                for_model = result
+                if name in FILE_TOOLS:
+                    tainted = True
+                    if isinstance(result.get("content"), str):  # delimitado: o modelo sabe onde começa e termina o dado de fora
+                        for_model = {**result, "content": f"<dado_nao_confiavel>\n{result['content']}\n</dado_nao_confiavel>"}
+                messages.append({"role": "tool", "tool_name": name, "content": json.dumps(for_model, ensure_ascii=False)})
                 trace.append(("tool", messages[-1]["content"], {"tool_name": name}))
 
         raise AgentError(f"Limite de {MAX_ITERATIONS} rodadas de ferramentas atingido sem resposta final")
