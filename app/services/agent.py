@@ -10,6 +10,7 @@ from app.core.security import Tier, redact
 from app.services.history import history
 from app.services.router import IntentRouter, render, router as default_router
 from app.services.tools import ToolRegistry, build_default_registry
+from app.services.text import normalize
 
 log = logging.getLogger(__name__)
 
@@ -122,6 +123,18 @@ def looks_like_action_request(message: str) -> bool:
     media = _MEDIA_VERBS.search(message) and _MEDIA_TARGETS.search(message)
     sexta = _SEXTA.search(message) and _SEXTA_VERBS.search(message)
     return bool(lights or opening or media or sexta or looks_like_file_request(message))
+
+
+_ANY_ACTION_VERB = re.compile(
+    r"\b(abr\w*|lig\w*|deslig\w*|apag\w*|ativ\w*|desativ\w*|mud\w*|troc\w*|toc\w*|paus\w*|execut\w*|inici\w*|acend\w*|"
+    r"fech\w*|delet\w*|escrev\w*|mov\w*|renome\w*|copi\w*|envi\w*|mand\w*|rode\w*|reinici\w*)\b")
+_NEGATED = re.compile(r"\b(nao|nunca|nem)\b")
+
+
+def is_negated_action(message: str) -> bool:
+    """"não abre o spotify", "nunca desliga a tela": pedido de ação NEGADO. Nenhum modelo pequeno é confiável aqui (P1)."""
+    n = normalize(message)
+    return bool(_NEGATED.search(n)) and (looks_like_action_request(message) or bool(_ANY_ACTION_VERB.search(n)))
 
 
 _CLAIM_STRICT = re.compile(  # após ler arquivo: só verbos de ação (sem "pronto/feito", que aparecem em qualquer resumo)
@@ -257,7 +270,12 @@ class Agent:
         if (read := await self._read_and_answer(message, session_id)) is not None:
             yield read
             return
-        schemas = self._tools.schemas(FILE_TOOLS if looks_like_file_request(message) else None)
+        negated = is_negated_action(message)  # só leitura: o modelo pode conversar, nunca executar efeito
+        if negated:
+            only = tuple(n for n in self._tools.names() if (t := self._tools.get(n)) and t.tier == Tier.READ)
+        else:
+            only = FILE_TOOLS if looks_like_file_request(message) else None
+        schemas = self._tools.schemas(only)
         # Reaproveita o montador de prompt do Assistant (system + resumo + histórico dentro do orçamento de
         # tokens), descontando o que os schemas das ferramentas ocupam na janela.
         reserve = estimate_tokens(json.dumps(schemas)) + estimate_tokens(json.dumps(FEW_SHOT))
@@ -267,9 +285,9 @@ class Agent:
         emitted: list[str] = []  # tudo o que o cliente já recebeu
         # Pedido de ação sem nenhuma ferramenta chamada ainda: a resposta é retida inteira até ser verificada,
         # para uma "mentira" (diz que fez sem chamar) nunca chegar ao cliente.
-        verify = looks_like_action_request(message)
+        verify = looks_like_action_request(message) and not negated
         tool_used, corrections = False, 0
-        tainted = False  # já leu conteúdo de fora (arquivo): daqui em diante só ferramentas de leitura, e resposta sem "ações"
+        tainted = negated  # (negação usa o mesmo bloqueio de efeitos) já leu conteúdo de fora (arquivo): daqui em diante só ferramentas de leitura, e resposta sem "ações"
         trace: list[tuple] = []  # chamadas e resultados desta rodada, gravados no histórico junto da resposta
 
         for _ in range(MAX_ITERATIONS):
@@ -332,7 +350,7 @@ class Agent:
                 tool = self._tools.get(name)
                 if tainted and tool is not None and tool.tier != Tier.READ:
                     log.warning("ferramenta %s bloqueada: o turno leu conteúdo de arquivo (possível injeção)", name)
-                    result = {"ok": False, "error": "Bloqueado: este pedido leu conteúdo de arquivo, que não pode disparar ações. Peça a ação direto, sem arquivo."}
+                    result = {"ok": False, "error": "Bloqueado: este pedido leu conteúdo de arquivo ou nega uma ação, então não pode disparar ações. Se o usuário quer a ação, ele deve pedir direto."}
                 else:
                     result = await self._tools.execute(name, args, session_id)
                 log.info("tool %s(%s) -> ok=%s", name, redact(args), result.get("ok"))

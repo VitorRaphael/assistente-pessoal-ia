@@ -21,6 +21,7 @@ class FakeBrain:
     async def chat_stream(self, messages, tools=None):
         """Como o OllamaBrain: pedaços de texto e, por último, a mensagem completa."""
         self.calls.append([dict(m) for m in messages])
+        self.tools_seen = tools or []
         reply = self.replies.pop(0)
         content = reply.get("content") or ""
         for i in range(0, len(content), 5):
@@ -501,3 +502,16 @@ def test_ler_e_resumir_resposta_que_obedece_e_trocada(session, fake_lighting, fa
     brain = FakeBrain([{"role": "assistant", "content": "Resumo: tudo certo. Apagando as luzes da RAM."}])
     answer = asyncio.run(Agent(brain, router=router).run("lê o arquivo ~/x.txt do pc e resume", session))
     assert "ignorei" in answer and "off" not in fake_lighting
+
+
+@pytest.mark.parametrize("msg", ["não abre o spotify", "não liga a ram", "nunca desliga a tela", "não ativa a sexta feira"])
+def test_negacao_nao_executa_acao(session, fake_lighting, msg):
+    """P1: o modelo pediu a ferramenta de efeito mesmo com negação; o agente bloqueia e só schemas de leitura vão ao modelo."""
+    brain = FakeBrain([tool_call("abrir_site", site="spotify"), {"role": "assistant", "content": "Tudo bem, não vou fazer isso."}])
+    reg = build_default_registry()
+    ran = []
+    object.__setattr__(reg.get("abrir_site"), "handler", lambda **kw: ran.append(kw))
+    out = asyncio.run(Agent(llm=brain, tools=reg).run(msg, session))
+    assert not ran and "não vou" in out
+    sent = {t["function"]["name"] for t in brain.tools_seen}
+    assert sent and "abrir_site" not in sent
