@@ -70,3 +70,10 @@ Fase 1 → Fase 3 (autenticação e níveis) → Fase 2 → Fase 4 → Fase 5 �
 - Aceita, no futuro, um modelo de nuvem opcional para raciocínio pesado, ou o Jarvis fica 100% local?
 - Qual o tablet exato e o sistema dele (Android/DeX) para o app fixo? (já sabemos: Galaxy Tab S10 FE)
 - Quais pastas do notebook o Jarvis pode ler no começo?
+
+## Hierarquia de confiança dos aparelhos (decisão do usuário, 2026-10-12)
+**PC > Notebook > Tablet > Telefone.** O PC não sai de casa, então é o aparelho mais confiável; o telefone, que sai, o menos.
+- Cada aparelho no registro (`devices`) ganha um **nível de confiança** que limita o que ele pode **pedir** e o que o Jarvis pode **fazer nele**: PC (terminal no futuro, depois de blindar), notebook (acesso amplo, incluindo todos os arquivos pessoais com as exceções de segredos), tablet (painel e voz), telefone (comandos simples + aprovação por passkey).
+- **Terminal:** futuro, começando pelo PC. Mesmo no PC o risco de prompt injection existe (vem do conteúdo lido, não do lugar), então: auditoria total, confirmação nas primeiras fases, e conteúdo de arquivo/web nunca dispara comando.
+- **Conversa PC ↔ notebook:** canal entre os dois Jarvis/Claude Code (tarefas delegadas e resultados) sobre a tailnet, com as mesmas regras de camada.
+- Quem **pede** também conta: comando vindo do telefone (nível baixo) não ganha o poder do PC só porque o PC executa.
