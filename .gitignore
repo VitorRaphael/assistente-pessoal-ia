@@ -8,3 +8,4 @@ data/*
 .pytest_cache/
 venv.old/
 .obsidian/workspace*.json
+data/diagnostico/

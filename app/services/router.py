@@ -66,6 +66,8 @@ _SLEEP_STOP = r"\b(sai(r)?|encerr(a|ar|e)|par(a|ar|e)|desativ(a|ar|e)|termin(a|a
 _WAKE = r"^(acord(a|ar|e))( jarvis)?$"
 _LEAVING = (r"\b(saindo da oficina|sair da oficina|vou sair da oficina|protocolo saindo da oficina|saindo de casa|estou saindo|to saindo|tou saindo|vou sair|vou sair de casa|ja (estou|to) saindo|protocolo saindo de casa)\b")
 _BACK = (r"^(jarvis[, ]+)?(voltei|cheguei|ja voltei|ja cheguei|estou em casa|to em casa)( (pra|para|em|a|na)( a)? (casa|oficina))?( jarvis)?$|\bprotocolo voltei\b")
+_TABLET_FIX = (r"\b(conserta\w*|arruma\w*|repara\w*|resolve\w*|reinicia\w*|religa\w*|restaura\w*|destrava\w*)\b.*\b(tablet|segunda tela|2a tela|moonlight|sunshine)\b|"
+               r"\b(tablet|segunda tela|2a tela|moonlight)\b.*\b(caiu|sem imagem|nao (conecta|abre|aparece|funciona)|travou|falhou)\b")
 _COMMANDS = (r"\b(o que (voce )?(sabe|consegue|pode) fazer|quais (sao )?(os )?(seus )?comandos|list\w* (os |seus )?comandos|"
              r"que comandos)\b|^(ajuda|help)$")
 _SEQUENCE = r"\b(e|depois|entao|ai|tambem)\s+(depois\s+)?(abr|paus|lig|deslig|toc|ativ|desativ|apag|colo|mud|deix|pul|volt|inici)\w*"
@@ -126,9 +128,9 @@ class IntentRouter:
             return None
         if "?" in message or re.search(_NEGATION, n):
             # Pergunta ou negação ("a sexta feira ativou?", "não desliga") NUNCA executa ação: só consultas.
-            steps = (self._commands, self._audit, self._system, self._sexta_question, self._sleep_question)
+            steps = (self._commands, self._audit, self._tablet_down, self._system, self._sexta_question, self._sleep_question)
         else:
-            steps = (self._commands, self._audit, self._presence, self._sleep, self._screens, self._sexta, self._system, self._site, self._lights, self._media)
+            steps = (self._commands, self._audit, self._tablet_fix, self._presence, self._sleep, self._screens, self._sexta, self._system, self._site, self._lights, self._media)
         for step in steps:
             route = step(n)
             if route:
@@ -197,6 +199,13 @@ class IntentRouter:
 
     def _commands(self, n: str) -> Route | None:
         return Route("listar_comandos") if re.search(_COMMANDS, n) else None
+
+    def _tablet_fix(self, n: str) -> Route | None:
+        return Route("reparar_tablet") if re.search(_TABLET_FIX, n) else None
+
+    def _tablet_down(self, n: str) -> Route | None:
+        """Relato fixo ("tablet sem imagem") tem "sem", que o roteador trata como negação; só esta frase exata conserta."""
+        return Route("reparar_tablet") if re.search(r"^(jarvis )?(o |a )?(tablet|segunda tela|moonlight) (esta )?sem (imagem|video|tela)$", n) else None
 
     def _presence(self, n: str) -> Route | None:
         """"saindo de casa" apaga tudo; "voltei para casa" acende tudo."""
@@ -336,7 +345,7 @@ def render(route: Route, result: dict) -> str:
     """Resposta curta em português a partir do resultado REAL da ferramenta (nada de "pronto" sem ter feito)."""
     if route.reply is not None:
         return route.reply
-    if not result.get("ok") and route.tool not in ("sexta_feira_on", "desligar_telas", "saindo_de_casa", "voltei_para_casa", "status_sistema"):
+    if not result.get("ok") and route.tool not in ("sexta_feira_on", "desligar_telas", "saindo_de_casa", "voltei_para_casa", "status_sistema", "reparar_tablet"):
         return f"Não consegui: {result.get('error', 'erro desconhecido')}"
     tool = route.tool
     if tool == "ler_arquivo":
@@ -384,6 +393,15 @@ def render(route: Route, result: dict) -> str:
     if tool == "modo_dormir_status":
         return (f"Modo sono ativo até {result['until'][11:16]}." if result.get("active")
                 else f"Modo sono desligado (janela noturna {result.get('window')}).")
+    if tool == "reparar_tablet":
+        res = result.get("resultado")
+        if res == "ok":
+            return "O tablet já estava com a 2ª tela funcionando. Abra o Moonlight."
+        if res == "reparado":
+            return f"Consertei a 2ª tela do tablet (causa: {result.get('causa')}). Abra o Moonlight de novo."
+        cmd = result.get("claude")
+        base = f"Não consegui consertar a 2ª tela do tablet ({result.get('causa', 'causa desconhecida')}). Diagnóstico salvo em data/diagnostico/{result.get('report', '')}."
+        return base + (f"\nPara o Claude do PC investigar, cole no terminal do PC:\n{cmd}" if cmd else "")
     if tool == "saindo_de_casa":
         bad = _failed_components({"components": result.get("screens", {})})
         base = "Até logo, senhor. Telas e luzes apagadas."

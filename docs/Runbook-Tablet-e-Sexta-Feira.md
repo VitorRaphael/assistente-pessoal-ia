@@ -1,0 +1,22 @@
+---
+tags: [jarvis, runbook, tablet, sexta-feira]
+atualizado: 2026-10-13
+---
+# Runbook — falhas conhecidas do tablet e da Sexta Feira
+
+Soluções consolidadas em 2026-10-13. Relacionado: [[Sexta-Feira]], [[contexto]].
+
+## 1. Tablet sem imagem (Sunshine/Moonlight caiu)
+**Sintoma:** o Moonlight não mostra a 2ª tela; no log do Sunshine: `[portalgrab] RemoteDesktop CreateSession failed with response code: 2`; no journal: `Session creation inhibited`.
+**Causa (parcial):** o GNOME recusa criar a sessão de captura por um tempo (visto 19:27–19:32 e depois do reboot); a causa do bloqueio não foi identificada, mas ele passa sozinho. Sem lock de tela nem protetor ativo na hora.
+**Solução, sem monitor/teclado/mouse no PC:**
+1. **Automática:** `scripts/sunshine-guard.sh` (autostart) tenta de novo com espera crescente (10→120 s) até a captura voltar; `scripts/boot-check.sh` confere no boot que o Sunshine está **vivo** e **relança o guardião** se ele não existir.
+2. **Pelo Jarvis (celular/notebook/painel):** dizer **"conserta o tablet"** (também "arruma a segunda tela", "reinicia o sunshine", "o tablet caiu", "tablet sem imagem"). Roda `scripts/tablet-reparo.sh`: só age se estiver quebrado (reinicia guardião + Sunshine, espera até 2 min), nunca apaga o token do portal nem mexe no layout das telas.
+3. **Diagnóstico para o Claude do PC:** o script grava `data/diagnostico/tablet-<data>.md` (telas, processos, sessão, guardião, Sunshine, portais, boot-check; guarda os 20 últimos). Se o reparo falhar, o Jarvis **mostra** o comando para colar no terminal do PC (`cd ~/"Projeto Jarvis" && claude "Leia data/diagnostico/…md, investigue … Não altere nada antes de eu aprovar."`). O Jarvis **não executa** o Claude: só exibe o texto (o desenho de `claude run` segue em [[Design-Claude-Run]], sem implementação).
+
+## 2. Sexta Feira puxava a tela do celular para o notebook
+**Causa:** o celular entrou na ordem só para dar áudio, mas o serviço (código antigo, não reiniciado) ainda abria a janela do scrcpy (`android on`).
+**Solução:** o celular usa `android audio` (scrcpy `--no-video --no-control --no-window`): só o som, no fone do notebook. **Sempre reiniciar o Jarvis com `scripts/reiniciar_jarvis.sh` depois de mudar `app/`**, e copiar `scripts/sexta-feira` ao notebook (`scp -o PubkeyAuthentication=no`, porque a chave do agente é a restrita). scrcpy oficial em `~/.local/opt/scrcpy` no notebook (o apt do 24.04 é 1.25, sem áudio).
+
+## 3. Se tudo falhar
+Ver `~/.cache/sunshine-guard.log`, `~/.cache/boot-check.log` e o último arquivo em `data/diagnostico/`. Ainda é possível ligar o monitor e aprovar o portal na tela principal (o tablet é a principal: só em último caso).

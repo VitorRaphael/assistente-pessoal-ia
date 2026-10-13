@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Repara a 2ª tela do tablet (Sunshine) SEM precisar de monitor, teclado ou mouse no PC.
+# Chamado pelo Jarvis ("conserta o tablet") ou à mão. Só age se algo estiver quebrado (FORCAR=1 reinicia mesmo assim).
+# Sempre grava um diagnóstico em data/diagnostico/ para o Claude do PC ler depois (o Jarvis mostra o comando; nada é executado sozinho).
+# Saída (chave=valor, última parte): resultado=ok|reparado|falhou  relatorio=<arquivo>  causa=<resumo>
+# Nunca apaga o portal_token do Sunshine (um token novo abre diálogo na tela principal, que é o tablet) e nunca mexe em layout de tela.
+set -u
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+APP=dev.lizardbyte.app.Sunshine
+SLOG="$HOME/.var/app/$APP/config/sunshine/sunshine.log"
+GLOG="$HOME/.cache/sunshine-guard.log"
+D="$ROOT/data/diagnostico"; mkdir -p "$D"
+OUT="$D/tablet-$(date +%Y%m%d-%H%M%S).md"
+
+# O serviço do Jarvis não tem as variáveis da sessão gráfica: completa o que faltar.
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
+export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
+export DISPLAY="${DISPLAY:-:0}"
+if [[ -z "${XAUTHORITY:-}" ]]; then XAUTHORITY="$(ls -t "$XDG_RUNTIME_DIR"/.mutter-Xwaylandauth.* 2>/dev/null | head -n1)"; [[ -n "$XAUTHORITY" ]] && export XAUTHORITY; fi
+
+healthy() {
+  pgrep -x sunshine >/dev/null \
+    && tail -n 300 "$SLOG" 2>/dev/null | grep -q 'Found H.264 encoder' \
+    && ! tail -n 6 "$SLOG" 2>/dev/null | grep -qE 'Main loop has exited|CreateSession failed|Fatal'
+}
+guard_up() { pgrep -f 'scripts/sunshine-guard.sh' >/dev/null; }
+cause() {  # resumo curto do que o log mostra
+  if journalctl --user --since "-15min" --no-pager 2>/dev/null | grep -q 'Session creation inhibited'; then echo "GNOME recusou a sessão de captura (Session creation inhibited)"
+  elif tail -n 40 "$SLOG" 2>/dev/null | grep -q 'CreateSession failed'; then echo "portal de captura recusou a sessão (CreateSession failed)"
+  elif ! pgrep -x sunshine >/dev/null; then echo "processo do Sunshine não está rodando"
+  elif ! xrandr 2>/dev/null | grep -q '^DP-1 connected'; then echo "monitor virtual DP-1 ausente"
+  else echo "sem causa clara no log"; fi
+}
+
+BEFORE=ok; healthy || BEFORE=quebrado
+WHY="-"; [[ "$BEFORE" == quebrado ]] && WHY="$(cause)"
+ACTION="nenhuma (já estava saudável)"
+if [[ "$BEFORE" == quebrado || -n "${FORCAR:-}" ]]; then
+  ACTION="guardião reiniciado (Sunshine reiniciado do zero)"
+  pkill -f 'scripts/sunshine-guard.sh' 2>/dev/null; sleep 1
+  flatpak kill "$APP" 2>/dev/null; sleep 2
+  nohup setsid "$ROOT/scripts/sunshine-guard.sh" >/dev/null 2>&1 &
+  for _ in $(seq 1 30); do sleep 4; healthy && break; done   # até 2 min
+fi
+guard_up || { nohup setsid "$ROOT/scripts/sunshine-guard.sh" >/dev/null 2>&1 & ACTION="$ACTION; guardião religado"; }
+
+AFTER=falhou; healthy && AFTER=ok
+if [[ "$AFTER" == ok ]]; then RES=$([[ "$BEFORE" == ok ]] && echo ok || echo reparado); else RES=falhou; fi
+
+{
+  echo "# Diagnóstico do tablet — $(date '+%F %T')"
+  echo "- antes: $BEFORE | depois: $AFTER | resultado: $RES"
+  echo "- causa provável: $WHY"
+  echo "- ação: $ACTION"
+  echo; echo "## Telas (xrandr)"; xrandr 2>&1 | grep -E '^(Screen|HDMI|DP|eDP)'
+  echo; echo "## Processos"; pgrep -af 'sunshine' | cut -c1-120
+  echo; echo "## Sessão"; loginctl show-session "$(loginctl 2>/dev/null | awk -v u="$USER" '$0 ~ u {print $1; exit}')" -p LockedHint -p IdleHint -p Active 2>&1
+  echo; echo "## Guardião (últimas 15)"; tail -n 15 "$GLOG" 2>&1
+  echo; echo "## Sunshine (últimas 40)"; tail -n 40 "$SLOG" 2>&1 | cut -c1-220
+  echo; echo "## Portais/GNOME (últimos 30 min)"
+  journalctl --user --since "-30min" --no-pager 2>/dev/null | grep -iE 'portal|remote desktop|screen cast|inhibit|sunshine' | cut -c1-220 | tail -n 20
+  echo; echo "## Boot-check (últimas 15)"; tail -n 15 "$HOME/.cache/boot-check.log" 2>&1
+} > "$OUT" 2>&1
+
+ls -1t "$D"/tablet-*.md 2>/dev/null | tail -n +21 | xargs -r rm -f   # guarda só os 20 mais recentes
+echo "resultado=$RES"
+echo "relatorio=$OUT"
+echo "causa=$WHY"

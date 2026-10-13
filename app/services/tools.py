@@ -16,6 +16,7 @@ from app.services.skills.sites import sites
 from app.services.skills.sleep import sleep
 from app.services.skills.presence import presence
 from app.services.skills.sysinfo import sysinfo
+from app.services.skills.tablet_repair import repair as _repair_tablet
 from app.services.skills.system import APPS, system
 
 log = logging.getLogger(__name__)
@@ -184,6 +185,10 @@ async def _turn_off_screens() -> dict:
 
 async def _leaving_home() -> dict:
     return {"ok": True, **await presence.leave()}
+
+
+async def _fix_tablet() -> dict:
+    return await _repair_tablet()
 
 
 async def _back_home() -> dict:
@@ -513,6 +518,15 @@ def build_default_registry() -> ToolRegistry:
         ),
         parameters={"type": "object", "properties": {}},
         handler=_leaving_home,
+    ))
+    registry.register(Tool(
+        name="reparar_tablet",
+        description=(
+            "Conserta a 2ª tela do tablet (Sunshine/Moonlight) sem precisar de monitor ou teclado no PC; só age se estiver quebrada, "
+            "e guarda um diagnóstico. Use para 'conserta o tablet', 'o tablet caiu', 'tablet sem imagem'."
+        ),
+        parameters={"type": "object", "properties": {}},
+        handler=_fix_tablet,
     ))
     registry.register(Tool(
         name="voltei_para_casa",

@@ -9,6 +9,7 @@ Bem-vindo ao núcleo de documentação do JARVIS, um assistente inteligente e pr
 * [[Registo-Ferramentas]] - As ferramentas (*tools*) disponíveis para o agente.
 * [[Acesso-Remoto-Tailscale]] - Acesso global seguro via Tailscale (VPN de malha), clientes e firewall.
 * [[Sexta-Feira]] - Protocolo que junta PC, notebook, tablet e celular (áudio, teclado/mouse, janelas Android) com o notebook como mesa.
+* [[Runbook-Tablet-e-Sexta-Feira]] - Falhas conhecidas do tablet/Sexta Feira e como o Jarvis se conserta sozinho ("conserta o tablet").
 * [[Jarvis-1.0-Estudo]] - Documento de estudo da versão 1.0: IA, redes neurais, segurança, Claude Code e o que foi construído.
 * [[Roadmap-Upgrade]] - Plano de evolução por fases.
 * [[Pendencias-do-Usuario]] - O que depende de você (sem bloquear o desenvolvimento).
