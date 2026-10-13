@@ -13,3 +13,11 @@ def _auditoria_isolada(tmp_path, monkeypatch):
 def _modo_sono_isolado(tmp_path, monkeypatch):
     """O estado do modo sono de teste nunca toca o arquivo real (data/sleep_mode.json)."""
     monkeypatch.setattr(settings, "sleep_state_path", str(tmp_path / "sleep_mode.json"))
+
+
+@pytest.fixture(autouse=True)
+def _ambiente_grafico_falso(monkeypatch):
+    """`graphical_env` não consulta o systemd de verdade nos testes (e não conflita com o Popen falso)."""
+    from app.services.skills import base
+
+    monkeypatch.setattr(base, "_systemd_environment", lambda: "WAYLAND_DISPLAY=wayland-teste\nIGNORADA=x\n")

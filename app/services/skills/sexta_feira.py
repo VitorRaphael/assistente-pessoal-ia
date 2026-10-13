@@ -24,7 +24,7 @@ import tempfile
 from pathlib import Path
 
 from app.core.config import settings
-from app.services.skills.base import SkillError
+from app.services.skills.base import SkillError, graphical_env
 
 log = logging.getLogger(__name__)
 
@@ -152,6 +152,7 @@ class _Slot:
         with open(self.logfile, "wb") as out:  # saída do processo guardada: sem ela não dá para saber por que morreu
             proc = subprocess.Popen(
                 argv, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True,
+                env=graphical_env(),
             )
         self._proc = proc
         self.pidfile.write_text(str(proc.pid))
@@ -174,7 +175,7 @@ def _run_sync(argv: list[str], timeout: float) -> tuple[int, str]:
     em segundo plano (pipewire, vigia) não segura a chamada. Timeout vira SkillError."""
     with tempfile.TemporaryFile() as out:
         try:
-            proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
+            proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, env=graphical_env())
         except OSError as exc:
             raise SkillError(f"Não consegui executar {argv[0]}: {exc}") from exc
         try:

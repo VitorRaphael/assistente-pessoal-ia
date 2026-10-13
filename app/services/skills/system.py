@@ -10,7 +10,7 @@ import shutil
 import subprocess
 from urllib.parse import urlparse
 
-from app.services.skills.base import SkillError
+from app.services.skills.base import SkillError, graphical_env
 
 log = logging.getLogger(__name__)
 
@@ -59,7 +59,7 @@ class SystemService:
         """Dispara o processo desvinculado do JARVIS (sobrevive ao restart do serviço) e sem bloquear."""
         subprocess.Popen(
             argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            start_new_session=True,
+            start_new_session=True, env=graphical_env(),
         )
 
     async def open_application(self, name: str) -> str:
