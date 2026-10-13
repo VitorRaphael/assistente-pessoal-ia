@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Auxiliar de ROOT do LED do teclado GK-41 (c0f4:07c0). Instalado em /usr/local/bin/gk41-led (cópia de root: o usuário não
+# consegue alterá-la) e chamado pelo Jarvis via `sudo -n /usr/local/bin/gk41-led on|off` (regra sudoers só deste caminho).
+# A luz do teclado segue o LED Scroll Lock; o serviço gk41-backlight o reaplica a cada 0,5 s. Por isso:
+#   off = para o serviço e escreve 0 no LED;  on = escreve 1 no LED e inicia o serviço.
+# Não mexe no que sobe no boot (o serviço continua habilitado).
+set -euo pipefail
+SVC="gk41-backlight.service"
+VENDOR="c0f4"; PRODUCT="07c0"
+
+led_path() {
+  local inp led
+  for inp in /sys/class/input/input*; do
+    [[ "$(cat "$inp/id/vendor" 2>/dev/null)" == "$VENDOR" && "$(cat "$inp/id/product" 2>/dev/null)" == "$PRODUCT" ]] || continue
+    for led in "$inp"/input*::scrolllock/brightness; do [[ -w "$led" ]] && { echo "$led"; return 0; }; done
+  done
+  return 1
+}
+
+[[ $# -eq 1 ]] || { echo "uso: gk41-led on|off" >&2; exit 2; }
+case "$1" in
+  off)
+    systemctl stop "$SVC"
+    if led=$(led_path); then echo 0 >"$led"; echo "teclado: LED desligado"
+    else echo "erro: LED do teclado GK-41 não encontrado (teclado desconectado?)" >&2; exit 1; fi ;;
+  on)
+    if led=$(led_path); then echo 1 >"$led"; fi
+    systemctl start "$SVC"
+    echo "teclado: LED ligado ($(systemctl is-active "$SVC"))" ;;
+  *) echo "ação não permitida" >&2; exit 2 ;;
+esac

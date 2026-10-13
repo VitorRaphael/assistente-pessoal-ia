@@ -24,8 +24,8 @@
 #   screen night on|off                    modo sono: a tela apaga sozinha em 30 s (sem suspender o sistema); off = normal
 #   screen off                             apaga o monitor agora
 #   screen on                              acende o monitor (desfaz o "screen off")
-#   keyboard led on|off                    liga/desliga o LED do teclado GK41 (serviço fixo gk41-backlight.service, exige a regra
-#                                          sudoers de /etc/sudoers.d/jarvis-gk41; "saindo de casa"/"voltei para casa")
+#   keyboard led on|off                    liga/desliga o LED do teclado GK41 (auxiliar de root /usr/local/bin/gk41-led, regra
+#                                          sudoers /etc/sudoers.d/jarvis-gk41; "saindo de casa"/"voltei para casa")
 #   open site <nome>                       abre um site da lista fixa (youtube, gmail-1, gmail-2, whatsapp, ...) no navegador
 #   system status                          estado da máquina (carga, memória, disco, temperatura, bateria) em chave=valor
 #   android on <IP-tailnet-do-aparelho> <porta-adb> <título>
@@ -221,19 +221,9 @@ screen_on() {  # acende o monitor (desfaz "screen off"; "voltei para casa")
   echo "tela: acesa"
 }
 
-KEYBOARD_SERVICE="gk41-backlight.service"  # única unidade que esta ação toca; o nome nunca vem de fora
-keyboard_led_on() {
+keyboard_led() {  # $1 = on|off; o auxiliar de root é uma cópia fixa em /usr/local/bin (ver scripts/gk41-led)
   need_args 0 0
-  sudo -n /usr/bin/systemctl daemon-reload && sudo -n /usr/bin/systemctl enable --now "$KEYBOARD_SERVICE" \
-    || die "não consegui ligar o LED do teclado (falta a regra sudoers ou o serviço $KEYBOARD_SERVICE)"
-  echo "teclado: LED ligado ($(systemctl is-active "$KEYBOARD_SERVICE"))"
-}
-
-keyboard_led_off() {
-  need_args 0 0
-  sudo -n /usr/bin/systemctl disable --now "$KEYBOARD_SERVICE" \
-    || die "não consegui desligar o LED do teclado (falta a regra sudoers ou o serviço $KEYBOARD_SERVICE)"
-  echo "teclado: LED desligado"
+  sudo -n /usr/local/bin/gk41-led "$1" || die "não consegui mexer no LED do teclado (falta /usr/local/bin/gk41-led ou a regra sudoers)"
 }
 
 # Sites que o Jarvis pode abrir NESTA máquina por nome (lista fixa: nunca URL vinda de fora). Mantenha igual a
@@ -743,8 +733,8 @@ case "$KEY" in
   "screen night off") screen_awake_off ;;
   "screen off") screen_off ;;
   "screen on") screen_on ;;
-  "keyboard led on") keyboard_led_on ;;
-  "keyboard led off") keyboard_led_off ;;
+  "keyboard led on") keyboard_led on ;;
+  "keyboard led off") keyboard_led off ;;
   "audio status") audio_status ;;
   "audio test") audio_test ;;
   "input server on") input_server_on ;;
