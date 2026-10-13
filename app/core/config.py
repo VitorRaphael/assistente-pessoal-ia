@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     sexta_tablet_host: str = "100.64.0.10"  # adb sem fio (porta 5555) via Tailscale
     sexta_phone_host: str = "100.64.0.12"
     sexta_adb_port: int = 5555
+    sexta_tablet_lan_host: str = "192.168.50.41"  # IP do tablet no Wi-Fi da casa (depuração por Wi-Fi; reserve-o no roteador)
+    tablet_adb_state_path: str = "data/tablet_adb.json"  # última porta da depuração por Wi-Fi
     sexta_audio_port: int = 46000  # UDP, RTP do PipeWire
     sexta_deskflow_port: int = 24800
     # Segurança. api_token vazio = sem autenticação (como era; a proteção é só a tailnet). Com valor, a API exige o token.

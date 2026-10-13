@@ -8,8 +8,10 @@ import asyncio
 import json
 import logging
 import shutil
+import socket
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from app.core.config import settings
@@ -33,22 +35,70 @@ def _adb(*args: str) -> tuple[int, str]:
     return done.returncode, (done.stdout + done.stderr).strip()
 
 
+def _find_wifi_debug_port(host: str) -> int | None:
+    """Depuração por Wi-Fi (Android 11+) usa uma porta que muda a cada ativação/reinício (faixa 30000-50000).
+    Sem mDNS funcionando no PC, varre a faixa no IP da LAN do tablet e confirma com `adb connect`."""
+    def probe(port: int) -> int | None:
+        with socket.socket() as sock:
+            sock.settimeout(0.4)
+            return port if sock.connect_ex((host, port)) == 0 else None
+    with ThreadPoolExecutor(max_workers=256) as pool:
+        abertas = [p for p in pool.map(probe, range(30000, 50001)) if p]
+    for port in abertas:
+        code, out = _adb("connect", f"{host}:{port}")
+        if code == 0 and out.startswith(("connected", "already connected")):
+            return port
+    return None
+
+
+def _wifi_debug_target() -> str | None:
+    """Conecta ao tablet pela depuração por Wi-Fi: última porta conhecida, depois a varredura da LAN."""
+    host = settings.sexta_tablet_lan_host
+    if not host:
+        return None
+    state = Path(settings.tablet_adb_state_path)
+    try:
+        port = int(json.loads(state.read_text()).get("port", 0))
+    except (OSError, ValueError, AttributeError):
+        port = 0
+    if port:
+        code, out = _adb("connect", f"{host}:{port}")
+        if code == 0 and out.startswith(("connected", "already connected")):
+            return f"{host}:{port}"
+    port = _find_wifi_debug_port(host)
+    if port is None:
+        return None
+    try:
+        state.parent.mkdir(parents=True, exist_ok=True)
+        state.write_text(json.dumps({"port": port}))
+    except OSError:
+        log.warning("não consegui gravar %s", state)
+    return f"{host}:{port}"
+
+
 def _tablet_key(keycode: str) -> dict:
-    """Apaga/acende a tela do tablet pelo adb do PC (Wi-Fi/Tailscale em :5555 ou cabo USB). Nunca levanta."""
+    """Apaga/acende a tela do tablet pelo adb do PC: depuração por Wi-Fi na LAN, Tailscale :5555 ou cabo USB. Nunca levanta."""
     if shutil.which("adb") is None:
         return {"ok": False, "error": "adb não está instalado no PC"}
+    out = ""
+    target = _wifi_debug_target()
+    if target:
+        code, out = _adb("-s", target, "shell", "input", "keyevent", keycode)
+        if code == 0:
+            return {"ok": True, "via": "wifi"}
     target = f"{settings.sexta_tablet_host}:{int(settings.sexta_adb_port)}"
     _adb("connect", target)
-    code, out = _adb("-s", target, "shell", "input", "keyevent", keycode)
+    code, out2 = _adb("-s", target, "shell", "input", "keyevent", keycode)
     if code == 0:
         return {"ok": True, "via": "rede"}
+    out = out2 or out
     _, listing = _adb("devices")   # sem rede: tenta um aparelho ligado por cabo USB
     usb = [l.split()[0] for l in listing.splitlines()[1:] if l.strip().endswith("device") and ":" not in l.split()[0]]
     if len(usb) == 1:
         code, out = _adb("-s", usb[0], "shell", "input", "keyevent", keycode)
         if code == 0:
             return {"ok": True, "via": "usb"}
-    return {"ok": False, "error": out or "tablet sem adb (ligue a depuração USB e rode adb tcpip 5555)"}
+    return {"ok": False, "error": out or "tablet sem adb (ative a Depuração por Wi-Fi no tablet e pareie com `adb pair`)"}
 
 
 class PresenceService:

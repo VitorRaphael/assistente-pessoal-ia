@@ -1,3 +1,4 @@
+import json
 import asyncio
 
 import pytest
@@ -101,6 +102,7 @@ def test_tablet_key_uses_network_then_usb(monkeypatch):
         return 1, "device offline"
 
     monkeypatch.setattr(mod, "_adb", fake_adb)
+    monkeypatch.setattr(mod.settings, "sexta_tablet_lan_host", "")   # sem depuração por Wi-Fi
     monkeypatch.setattr(mod.shutil, "which", lambda name: "/usr/bin/adb")
     assert mod._tablet_key("223") == {"ok": True, "via": "usb"}
     assert ("-s", "R5CX123", "shell", "input", "keyevent", "223") in seen
@@ -109,3 +111,41 @@ def test_tablet_key_uses_network_then_usb(monkeypatch):
 def test_tablet_key_without_adb(monkeypatch):
     monkeypatch.setattr(presence_mod.shutil, "which", lambda name: None)
     assert presence_mod._tablet_key("223")["ok"] is False
+
+
+def test_tablet_key_wifi_debug_uses_saved_port(monkeypatch, tmp_path):
+    mod = presence_mod
+    state = tmp_path / "adb.json"
+    state.write_text('{"port": 41234}')
+    monkeypatch.setattr(mod.settings, "sexta_tablet_lan_host", "192.168.0.9")
+    monkeypatch.setattr(mod.settings, "tablet_adb_state_path", str(state))
+    monkeypatch.setattr(mod.shutil, "which", lambda name: "/usr/bin/adb")
+    seen = []
+
+    def fake_adb(*args):
+        seen.append(args)
+        return 0, "connected to 192.168.0.9:41234" if args[0] == "connect" else ""
+
+    monkeypatch.setattr(mod, "_adb", fake_adb)
+    monkeypatch.setattr(mod, "_find_wifi_debug_port", lambda host: pytest.fail("não devia varrer"))
+    assert mod._tablet_key("224") == {"ok": True, "via": "wifi"}
+    assert ("-s", "192.168.0.9:41234", "shell", "input", "keyevent", "224") in seen
+
+
+def test_tablet_key_wifi_debug_rescans_when_port_changed(monkeypatch, tmp_path):
+    mod = presence_mod
+    state = tmp_path / "adb.json"
+    state.write_text('{"port": 41234}')
+    monkeypatch.setattr(mod.settings, "sexta_tablet_lan_host", "192.168.0.9")
+    monkeypatch.setattr(mod.settings, "tablet_adb_state_path", str(state))
+    monkeypatch.setattr(mod.shutil, "which", lambda name: "/usr/bin/adb")
+
+    def fake_adb(*args):
+        if args[0] == "connect":
+            return (0, "connected to 192.168.0.9:45000") if args[1].endswith(":45000") else (0, "failed to connect")
+        return 0, ""
+
+    monkeypatch.setattr(mod, "_adb", fake_adb)
+    monkeypatch.setattr(mod, "_find_wifi_debug_port", lambda host: 45000)
+    assert mod._tablet_key("223") == {"ok": True, "via": "wifi"}
+    assert json.loads(state.read_text())["port"] == 45000
