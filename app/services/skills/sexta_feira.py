@@ -309,6 +309,7 @@ class SextaFeiraService:
         results = {}
         for name, run in (("pc", self._local), ("notebook", self._notebook)):
             results[name] = await self._guard(run("screen", "off"))
+        results["teclado"] = await self._guard(self._notebook("keyboard", "led", "off"))  # LED do teclado do notebook
         return {"components": results}
 
     async def screens_on(self) -> dict:
@@ -316,6 +317,7 @@ class SextaFeiraService:
         results = {}
         for name, run in (("pc", self._local), ("notebook", self._notebook)):
             results[name] = await self._guard(run("screen", "on"))
+        results["teclado"] = await self._guard(self._notebook("keyboard", "led", "on"))
         return {"components": results}
 
     async def _audio_off(self) -> str:

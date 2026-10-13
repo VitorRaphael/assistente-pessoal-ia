@@ -24,6 +24,8 @@
 #   screen night on|off                    modo sono: a tela apaga sozinha em 30 s (sem suspender o sistema); off = normal
 #   screen off                             apaga o monitor agora
 #   screen on                              acende o monitor (desfaz o "screen off")
+#   keyboard led on|off                    liga/desliga o LED do teclado GK41 (serviço fixo gk41-backlight.service, exige a regra
+#                                          sudoers de /etc/sudoers.d/jarvis-gk41; "saindo de casa"/"voltei para casa")
 #   open site <nome>                       abre um site da lista fixa (youtube, gmail-1, gmail-2, whatsapp, ...) no navegador
 #   system status                          estado da máquina (carga, memória, disco, temperatura, bateria) em chave=valor
 #   android on <IP-tailnet-do-aparelho> <porta-adb> <título>
@@ -109,7 +111,7 @@ fi
 AREA="${ARGS[0]:-}"; ACTION="${ARGS[1]:-}"; SUB=""
 # Só estas combinações têm sub-ação (3ª palavra); nas demais, os argumentos começam na 3ª posição.
 case "$AREA $ACTION" in
-  "audio send"|"audio recv"|"input server"|"input client"|"screen awake"|"screen night") SUB="${ARGS[2]:-}"; REST=("${ARGS[@]:3}") ;;
+  "audio send"|"audio recv"|"input server"|"input client"|"screen awake"|"screen night"|"keyboard led") SUB="${ARGS[2]:-}"; REST=("${ARGS[@]:3}") ;;
   *) REST=("${ARGS[@]:2}") ;;
 esac
 KEY="$AREA $ACTION${SUB:+ $SUB}"
@@ -217,6 +219,21 @@ screen_on() {  # acende o monitor (desfaz "screen off"; "voltei para casa")
     --method org.freedesktop.DBus.Properties.Set org.gnome.Mutter.DisplayConfig PowerSaveMode "<int32 0>" >/dev/null \
     || die "não consegui acender a tela (GNOME/Mutter indisponível)"
   echo "tela: acesa"
+}
+
+KEYBOARD_SERVICE="gk41-backlight.service"  # única unidade que esta ação toca; o nome nunca vem de fora
+keyboard_led_on() {
+  need_args 0 0
+  sudo -n /usr/bin/systemctl daemon-reload && sudo -n /usr/bin/systemctl enable --now "$KEYBOARD_SERVICE" \
+    || die "não consegui ligar o LED do teclado (falta a regra sudoers ou o serviço $KEYBOARD_SERVICE)"
+  echo "teclado: LED ligado ($(systemctl is-active "$KEYBOARD_SERVICE"))"
+}
+
+keyboard_led_off() {
+  need_args 0 0
+  sudo -n /usr/bin/systemctl disable --now "$KEYBOARD_SERVICE" \
+    || die "não consegui desligar o LED do teclado (falta a regra sudoers ou o serviço $KEYBOARD_SERVICE)"
+  echo "teclado: LED desligado"
 }
 
 # Sites que o Jarvis pode abrir NESTA máquina por nome (lista fixa: nunca URL vinda de fora). Mantenha igual a
@@ -726,6 +743,8 @@ case "$KEY" in
   "screen night off") screen_awake_off ;;
   "screen off") screen_off ;;
   "screen on") screen_on ;;
+  "keyboard led on") keyboard_led_on ;;
+  "keyboard led off") keyboard_led_off ;;
   "audio status") audio_status ;;
   "audio test") audio_test ;;
   "input server on") input_server_on ;;

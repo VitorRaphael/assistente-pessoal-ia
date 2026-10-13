@@ -278,7 +278,20 @@ def test_desativar_devolve_o_tempo_normal_das_telas(env):
 def test_desligar_telas_apaga_pc_e_notebook(env):
     result = run(SextaFeiraService().screens_off())
     assert all(r["ok"] for r in result["components"].values())
-    assert local_actions(env) == ["screen off"] and ssh_actions(env) == ["screen off"]
+    assert local_actions(env) == ["screen off"]
+    assert ssh_actions(env) == ["screen off", "keyboard led off"]  # LED do teclado só no notebook
+
+
+def test_ligar_telas_religa_o_led_do_teclado_do_notebook(env):
+    result = run(SextaFeiraService().screens_on())
+    assert result["components"]["teclado"]["ok"]
+    assert local_actions(env) == ["screen on"] and ssh_actions(env) == ["screen on", "keyboard led on"]
+
+
+def test_script_recusa_acao_de_led_invalida():
+    import subprocess
+    out = subprocess.run([str(sf.SCRIPT), "keyboard", "led", "blink"], capture_output=True, text=True, timeout=20)
+    assert out.returncode != 0 and "não permitida" in out.stderr + out.stdout
 
 
 def test_listar_comandos_lista_todas_as_ferramentas():
