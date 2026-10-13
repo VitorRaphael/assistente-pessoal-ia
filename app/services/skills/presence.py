@@ -7,6 +7,7 @@ O estado vai em disco para sobreviver a um restart do Jarvis.
 import asyncio
 import json
 import logging
+import re
 import shutil
 import socket
 import subprocess
@@ -76,29 +77,94 @@ def _wifi_debug_target() -> str | None:
     return f"{host}:{port}"
 
 
-def _tablet_key(keycode: str) -> dict:
-    """Apaga/acende a tela do tablet pelo adb do PC: depuração por Wi-Fi na LAN, Tailscale :5555 ou cabo USB. Nunca levanta."""
-    if shutil.which("adb") is None:
-        return {"ok": False, "error": "adb não está instalado no PC"}
-    out = ""
+def _tablet_target() -> tuple[str | None, str]:
+    """Acha por onde falar com o tablet: depuração por Wi-Fi na LAN, Tailscale :5555 ou cabo USB. Devolve (alvo, via)."""
     target = _wifi_debug_target()
-    if target:
-        code, out = _adb("-s", target, "shell", "input", "keyevent", keycode)
-        if code == 0:
-            return {"ok": True, "via": "wifi"}
+    if target and _adb("-s", target, "shell", "true")[0] == 0:
+        return target, "wifi"
     target = f"{settings.sexta_tablet_host}:{int(settings.sexta_adb_port)}"
     _adb("connect", target)
-    code, out2 = _adb("-s", target, "shell", "input", "keyevent", keycode)
-    if code == 0:
-        return {"ok": True, "via": "rede"}
-    out = out2 or out
+    if _adb("-s", target, "shell", "true")[0] == 0:
+        return target, "rede"
     _, listing = _adb("devices")   # sem rede: tenta um aparelho ligado por cabo USB
     usb = [l.split()[0] for l in listing.splitlines()[1:] if l.strip().endswith("device") and ":" not in l.split()[0]]
     if len(usb) == 1:
-        code, out = _adb("-s", usb[0], "shell", "input", "keyevent", keycode)
-        if code == 0:
-            return {"ok": True, "via": "usb"}
-    return {"ok": False, "error": out or "tablet sem adb (ative a Depuração por Wi-Fi no tablet e pareie com `adb pair`)"}
+        return usb[0], "usb"
+    return None, ""
+
+
+NO_TABLET = "tablet sem adb (ative a Depuração por Wi-Fi no tablet e pareie com `adb pair`)"
+
+
+def _tablet_key(keycode: str) -> dict:
+    """Apaga/acende a tela do tablet pelo adb do PC. Nunca levanta."""
+    if shutil.which("adb") is None:
+        return {"ok": False, "error": "adb não está instalado no PC"}
+    target, via = _tablet_target()
+    if target is None:
+        return {"ok": False, "error": NO_TABLET}
+    code, out = _adb("-s", target, "shell", "input", "keyevent", keycode)
+    return {"ok": True, "via": via} if code == 0 else {"ok": False, "error": out or NO_TABLET}
+
+
+def _tablet_wake_and_open() -> dict:
+    """"Voltei para a Oficina": acorda o tablet, destrava com o PIN (se houver trava) e abre o Moonlight na sessão do PC.
+    O PIN vem de `JARVIS_TABLET_PIN` (.env, fora do Git), só dígitos; nunca é logado nem devolvido. Nunca levanta."""
+    if shutil.which("adb") is None:
+        return {"ok": False, "error": "adb não está instalado no PC"}
+    target, via = _tablet_target()
+    if target is None:
+        return {"ok": False, "error": NO_TABLET}
+
+    def sh(*args: str) -> tuple[int, str]:
+        return _adb("-s", target, "shell", *args)
+
+    code, out = sh("input", "keyevent", KEY_WAKEUP)
+    if code != 0:
+        return {"ok": False, "error": out or NO_TABLET}
+    def keyguard() -> bool:
+        return "isKeyguardShowing=true" in sh("dumpsys", "window")[1]
+
+    for _ in range(10):   # espera a tela ligar de verdade (até ~5 s) antes de mexer nela
+        if "mScreenOnFully=true" in sh("dumpsys", "window")[1]:
+            break
+        time.sleep(0.5)
+    time.sleep(1.0)
+    pin = settings.tablet_pin
+    locked = keyguard()
+    if locked and not (pin and re.fullmatch(r"\d{4,16}", pin)):
+        return {"ok": False, "error": "tablet travado e JARVIS_TABLET_PIN não está configurado"}
+    if locked:
+        _, size = sh("wm", "size")
+        m = re.search(r"(\d+)x(\d+)", size)
+        side = min(int(m.group(1)), int(m.group(2))) if m else 1600   # lado menor: o deslize cabe em retrato e paisagem
+        for _attempt in range(2):   # no máximo 2 tentativas: PIN errado repetido bloquearia o tablet
+            sh("input", "swipe", str(side // 2), str(int(side * 0.83)), str(side // 2), str(int(side * 0.28)), "250")
+            time.sleep(1.2)
+            sh("input", "text", pin)
+            time.sleep(0.6)
+            if keyguard():
+                sh("input", "keyevent", "66")   # OK/ENTER (só se ainda travado: se a One UI já confirmou, o ENTER iria ao app)
+            for _ in range(8):
+                time.sleep(0.5)
+                if not keyguard():
+                    break
+            if not keyguard():
+                break
+        else:
+            return {"ok": False, "error": "não consegui destravar o tablet (PIN errado?)"}
+    code, out = sh("am", "start", "-n", "com.limelight/.ShortcutTrampoline", "--es", "UUID", settings.tablet_moonlight_uuid,
+                   "--es", "Name", settings.tablet_moonlight_name)
+    if code != 0:
+        return {"ok": False, "error": "tablet acordou, mas não abri o Moonlight"}
+    # O atalho abre a lista de apps do PC; um toque no tile (sessão ativa ou "Desktop") entra na transmissão.
+    time.sleep(4.0)
+    x, y = settings.tablet_moonlight_tap
+    sh("input", "tap", str(x), str(y))
+    time.sleep(2.0)
+    if "com.limelight" not in sh("dumpsys", "window")[1].split("mCurrentFocus=")[-1][:120]:
+        return {"ok": False, "error": "abri o Moonlight, mas não consegui entrar na sessão do PC"}
+    return {"ok": True, "via": via}
 
 
 class PresenceService:
@@ -136,7 +202,7 @@ class PresenceService:
         was_away = self._load()["away"]
         self._save({"away": False, "since": None})
         screens = await sexta_feira.screens_on()
-        screens["components"]["tablet"] = await asyncio.to_thread(_tablet_key, KEY_WAKEUP)
+        screens["components"]["tablet"] = await asyncio.to_thread(_tablet_wake_and_open)
         lights = None
         if not sleep.status().get("active"):  # dormindo: a luz continua apagada
             lights = await lighting.sleep_mode(False)

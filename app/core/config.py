@@ -42,6 +42,10 @@ class Settings(BaseSettings):
     sexta_phone_host: str = "100.64.0.12"
     sexta_adb_port: int = 5555
     sexta_tablet_lan_host: str = "192.168.50.41"  # IP do tablet no Wi-Fi da casa (depuração por Wi-Fi; reserve-o no roteador)
+    tablet_pin: str = ""  # PIN do tablet (JARVIS_TABLET_PIN no .env, fora do Git): "voltei para a oficina" destrava e abre o Moonlight
+    tablet_moonlight_uuid: str = "D01248C5-B5CD-972E-321E-F69ECDA059D7"  # uniqueid do Sunshine (curl localhost:47989/serverinfo)
+    tablet_moonlight_name: str = "Jarvis-Machine"
+    tablet_moonlight_tap: tuple[int, int] = (122, 356)  # centro do tile "Desktop" na lista do Moonlight (tela 2880x1800)
     tablet_adb_state_path: str = "data/tablet_adb.json"  # última porta da depuração por Wi-Fi
     sexta_audio_port: int = 46000  # UDP, RTP do PipeWire
     sexta_deskflow_port: int = 24800

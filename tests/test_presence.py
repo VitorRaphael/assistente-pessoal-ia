@@ -44,6 +44,7 @@ class _Fake:
         monkeypatch.setattr(mod.lighting, "sleep_mode", lights)
         monkeypatch.setattr(mod.sleep, "status", lambda: {"active": False})
         monkeypatch.setattr(mod, "_tablet_key", lambda key: self.calls.append(f"tablet_{key}") or {"ok": True})
+        monkeypatch.setattr(mod, "_tablet_wake_and_open", lambda: self.calls.append("tablet_wake_open") or {"ok": True})
 
 
 def test_leave_and_come_back(monkeypatch, tmp_path):
@@ -58,7 +59,7 @@ async def _leave_and_come_back(monkeypatch, tmp_path):
     assert out["away"] is True and p.status()["away"] is True
     back = await p.come_back()
     assert back["was_away"] is True and p.status()["away"] is False
-    assert fake.calls == ["screens_off", "lights_sleep_True", "tablet_223", "screens_on", "tablet_224", "lights_sleep_False"]
+    assert fake.calls == ["screens_off", "lights_sleep_True", "tablet_223", "screens_on", "tablet_wake_open", "lights_sleep_False"]
 
 
 def test_come_back_keeps_lights_off_while_sleeping(monkeypatch, tmp_path):
@@ -150,3 +151,59 @@ def test_tablet_key_wifi_debug_rescans_when_port_changed(monkeypatch, tmp_path):
     monkeypatch.setattr(mod, "_find_wifi_debug_port", lambda host: 45000)
     assert mod._tablet_key("223") == {"ok": True, "via": "wifi"}
     assert json.loads(state.read_text())["port"] == 45000
+
+
+def _wake_env(monkeypatch, locked=True, unlock_works=True, pin="123456"):
+    mod = presence_mod
+    seen = []
+    state = {"locked": locked}
+
+    def fake_adb(*args):
+        seen.append(args)
+        rest = args[3:]
+        if rest[:2] == ("dumpsys", "window"):
+            return 0, (f"mCurrentFocus=Window{{1 u0 com.limelight/com.limelight.Game}} mScreenOnFully=true "
+                       f"isKeyguardShowing={'true' if state['locked'] else 'false'}")
+        if rest[:1] == ("wm",):
+            return 0, "Physical size: 1800x2880"
+        if rest[:2] == ("input", "text") and unlock_works:
+            state["locked"] = False
+        return 0, ""
+
+    monkeypatch.setattr(mod, "_adb", fake_adb)
+    monkeypatch.setattr(mod, "_tablet_target", lambda: ("1.2.3.4:5", "wifi"))
+    monkeypatch.setattr(mod.shutil, "which", lambda name: "/usr/bin/adb")
+    monkeypatch.setattr(mod.time, "sleep", lambda s: None)
+    monkeypatch.setattr(mod.settings, "tablet_pin", pin)
+    return seen
+
+
+def test_wake_and_open_unlocks_with_pin_and_opens_moonlight(monkeypatch):
+    seen = _wake_env(monkeypatch)
+    out = presence_mod._tablet_wake_and_open()
+    assert out == {"ok": True, "via": "wifi"}
+    cmds = [a[3:] for a in seen]
+    assert ("input", "keyevent", "224") in cmds and ("input", "text", "123456") in cmds
+    assert ("input", "keyevent", "66") not in cmds
+    assert any(c[:2] == ("am", "start") and "com.limelight/.ShortcutTrampoline" in c for c in cmds)
+    assert "123456" not in repr(out)
+
+
+def test_wake_and_open_without_lock_skips_pin(monkeypatch):
+    seen = _wake_env(monkeypatch, locked=False)
+    assert presence_mod._tablet_wake_and_open()["ok"] is True
+    assert not any(a[3:5] == ("input", "text") for a in seen)
+
+
+def test_wake_and_open_wrong_pin_tries_twice_and_does_not_open_moonlight(monkeypatch):
+    seen = _wake_env(monkeypatch, unlock_works=False)
+    out = presence_mod._tablet_wake_and_open()
+    assert out["ok"] is False and "123456" not in repr(out)
+    assert sum(1 for a in seen if a[3:5] == ("input", "text")) == 2   # nunca mais que 2 tentativas
+    assert not any(a[3:5] == ("am", "start") for a in seen)
+
+
+def test_wake_and_open_locked_without_configured_pin(monkeypatch):
+    _wake_env(monkeypatch, pin="")
+    out = presence_mod._tablet_wake_and_open()
+    assert out["ok"] is False and "PIN" in out["error"]
