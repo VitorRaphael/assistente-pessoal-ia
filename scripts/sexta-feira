@@ -36,6 +36,9 @@
 #   android off <IP-tailnet-do-aparelho> <porta-adb>
 set -euo pipefail
 
+# scrcpy oficial (>= 2.0, com áudio) instalado sem sudo em ~/.local/opt/scrcpy tem prioridade sobre o do apt (1.25 no Ubuntu 24.04)
+[[ -d "$HOME/.local/opt/scrcpy" ]] && PATH="$HOME/.local/opt/scrcpy:$PATH"
+
 STATE="${XDG_CACHE_HOME:-$HOME/.cache}/sexta-feira"
 mkdir -p "$STATE"
 
