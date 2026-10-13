@@ -12,7 +12,10 @@ Soluções consolidadas em 2026-10-13. Relacionado: [[Sexta-Feira]], [[contexto]
 **Solução, sem monitor/teclado/mouse no PC:**
 1. **Automática:** `scripts/sunshine-guard.sh` (autostart) tenta de novo com espera crescente (10→120 s) até a captura voltar; `scripts/boot-check.sh` confere no boot que o Sunshine está **vivo** e **relança o guardião** se ele não existir.
 2. **Pelo Jarvis (celular/notebook/painel):** dizer **"conserta o tablet"** (também "arruma a segunda tela", "reinicia o sunshine", "o tablet caiu", "tablet sem imagem"). Roda `scripts/tablet-reparo.sh`: só age se estiver quebrado (reinicia guardião + Sunshine, espera até 2 min), nunca apaga o token do portal nem mexe no layout das telas.
+**Validado com o Sunshine realmente parado (2026-10-13):** "conserta o tablet" → reparado em 7,7 s (guardião e Sunshine mortos) e 27,9 s (Sunshine parado) com o Moonlight pronto para reconectar. A falha por bloqueio do GNOME (`Session creation inhibited`) não pôde ser reproduzida de propósito; nesse caso o script espera até 2 min e, se não voltar, responde "falhou" com o comando do Claude (coberto só por teste unitário).
 3. **Diagnóstico para o Claude do PC:** o script grava `data/diagnostico/tablet-<data>.md` (telas, processos, sessão, guardião, Sunshine, portais, boot-check; guarda os 20 últimos). Se o reparo falhar, o Jarvis **mostra** o comando para colar no terminal do PC (`cd ~/"Projeto Jarvis" && claude "Leia data/diagnostico/…md, investigue … Não altere nada antes de eu aprovar."`). O Jarvis **não executa** o Claude: só exibe o texto (o desenho de `claude run` segue em [[Design-Claude-Run]], sem implementação).
+
+**Armadilha:** nunca use `pkill -f`/`pgrep -f` com o nome do script solto: casa com qualquer comando que o cite (inclusive o shell que o chamou). O reparo usa um padrão exato do processo bash do guardião.
 
 ## 2. Sexta Feira puxava a tela do celular para o notebook
 **Causa:** o celular entrou na ordem só para dar áudio, mas o serviço (código antigo, não reiniciado) ainda abria a janela do scrcpy (`android on`).

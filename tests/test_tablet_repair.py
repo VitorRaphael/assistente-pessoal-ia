@@ -32,3 +32,22 @@ def test_resposta_mostra_o_comando_quando_falha():
     assert "Não consegui" in text and "claude \"Leia data/diagnostico/tablet-20261013-193822.md" in text
     assert "funcionando" in render(route, {"ok": True, "resultado": "ok"})
     assert "Consertei" in render(route, {"ok": True, "resultado": "reparado", "causa": "GNOME recusou"})
+
+
+def _fake_run(stdout):
+    class Done:
+        pass
+    done = Done(); done.stdout = stdout
+    return lambda *a, **k: done
+
+
+def test_run_interpreta_a_saida_do_script(monkeypatch):
+    monkeypatch.setattr(tablet_repair.subprocess, "run", _fake_run(
+        "resultado=reparado\nrelatorio=/x/data/diagnostico/tablet-20261013-194124.md\ncausa=processo parado\n"))
+    out = tablet_repair._run()
+    assert out["ok"] and out["resultado"] == "reparado" and out["report"] == "tablet-20261013-194124.md" and "claude" in out["claude"]
+    monkeypatch.setattr(tablet_repair.subprocess, "run", _fake_run("resultado=falhou\nrelatorio=/x/tablet-20261013-194124.md\ncausa=GNOME\n"))
+    bad = tablet_repair._run()
+    assert not bad["ok"] and bad["error"] and bad["claude"]
+    monkeypatch.setattr(tablet_repair.subprocess, "run", _fake_run(""))
+    assert not tablet_repair._run()["ok"]  # sem saída = falha, nunca "ok"

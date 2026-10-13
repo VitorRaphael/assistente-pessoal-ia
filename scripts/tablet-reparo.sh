@@ -24,11 +24,13 @@ healthy() {
     && tail -n 300 "$SLOG" 2>/dev/null | grep -q 'Found H.264 encoder' \
     && ! tail -n 6 "$SLOG" 2>/dev/null | grep -qE 'Main loop has exited|CreateSession failed|Fatal'
 }
-guard_up() { pgrep -f 'scripts/sunshine-guard.sh' >/dev/null; }
-cause() {  # resumo curto do que o log mostra
-  if journalctl --user --since "-15min" --no-pager 2>/dev/null | grep -q 'Session creation inhibited'; then echo "GNOME recusou a sessão de captura (Session creation inhibited)"
+# casamento exato: só o bash que executa o guardião (um `pgrep -f` solto pegaria qualquer comando que cite o nome do script)
+GUARD_RE='^(/bin/|/usr/bin/)?bash (.*/)?sunshine-guard\.sh$|^(.*/)?scripts/sunshine-guard\.sh$'
+guard_up() { pgrep -f "$GUARD_RE" >/dev/null; }
+cause() {  # resumo curto do que o log mostra (processo primeiro; avisos do journal só dos últimos 3 min)
+  if ! pgrep -x sunshine >/dev/null; then echo "processo do Sunshine não estava rodando"
+  elif journalctl --user --since "-3min" --no-pager 2>/dev/null | grep -q 'Session creation inhibited'; then echo "GNOME recusou a sessão de captura (Session creation inhibited)"
   elif tail -n 40 "$SLOG" 2>/dev/null | grep -q 'CreateSession failed'; then echo "portal de captura recusou a sessão (CreateSession failed)"
-  elif ! pgrep -x sunshine >/dev/null; then echo "processo do Sunshine não está rodando"
   elif ! xrandr 2>/dev/null | grep -q '^DP-1 connected'; then echo "monitor virtual DP-1 ausente"
   else echo "sem causa clara no log"; fi
 }
@@ -38,7 +40,7 @@ WHY="-"; [[ "$BEFORE" == quebrado ]] && WHY="$(cause)"
 ACTION="nenhuma (já estava saudável)"
 if [[ "$BEFORE" == quebrado || -n "${FORCAR:-}" ]]; then
   ACTION="guardião reiniciado (Sunshine reiniciado do zero)"
-  pkill -f 'scripts/sunshine-guard.sh' 2>/dev/null; sleep 1
+  pkill -f "$GUARD_RE" 2>/dev/null; sleep 1
   flatpak kill "$APP" 2>/dev/null; sleep 2
   nohup setsid "$ROOT/scripts/sunshine-guard.sh" >/dev/null 2>&1 &
   for _ in $(seq 1 30); do sleep 4; healthy && break; done   # até 2 min
