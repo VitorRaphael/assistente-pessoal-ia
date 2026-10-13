@@ -44,10 +44,18 @@ timeout 3 bash -c 'echo > /dev/tcp/127.0.0.1/6742' 2>/dev/null && say "ok: OpenR
 if xrandr 2>/dev/null | grep -q '^DP-1 connected primary'; then say "ok: DP-1 principal"
 else PROBLEMS+=("DP-1 (tablet) não é a tela principal: confira ~/.config/monitors.xml"); fi
 
-# Sunshine: o guardião cuida; aqui só confere depois de um tempo
-for _ in $(seq 1 30); do grep -q 'Found H.264 encoder' "$HOME/.var/app/dev.lizardbyte.app.Sunshine/config/sunshine/sunshine.log" 2>/dev/null && break; sleep 4; done
-grep -q 'Found H.264 encoder' "$HOME/.var/app/dev.lizardbyte.app.Sunshine/config/sunshine/sunshine.log" 2>/dev/null \
-  && say "ok: Sunshine com encoder" || PROBLEMS+=("Sunshine sem captura (veja ~/.cache/sunshine-guard.log)")
+# Sunshine: o guardião cuida; aqui confere que o guardião E o processo estão vivos e que há encoder.
+# Se o guardião não estiver rodando, sobe (ele tem trava: só existe um).
+SLOG="$HOME/.var/app/dev.lizardbyte.app.Sunshine/config/sunshine/sunshine.log"
+pgrep -f 'scripts/sunshine-guard.sh' >/dev/null || {
+  say "guardião do Sunshine não está rodando; iniciando"
+  nohup setsid "$HOME/Projeto Jarvis/scripts/sunshine-guard.sh" >/dev/null 2>&1 &
+}
+sun_ok() { pgrep -x sunshine >/dev/null && tail -n 200 "$SLOG" 2>/dev/null | grep -q 'Found H.264 encoder' \
+  && ! tail -n 5 "$SLOG" 2>/dev/null | grep -q 'Main loop has exited'; }
+for _ in $(seq 1 30); do sun_ok && break; sleep 4; done
+pgrep -f 'scripts/sunshine-guard.sh' >/dev/null || PROBLEMS+=("guardião do Sunshine não roda")
+sun_ok && say "ok: Sunshine vivo com encoder" || PROBLEMS+=("Sunshine sem captura (veja ~/.cache/sunshine-guard.log)")
 
 if ((${#PROBLEMS[@]})); then
   say "PROBLEMAS: ${PROBLEMS[*]}"
