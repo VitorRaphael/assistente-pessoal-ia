@@ -75,10 +75,27 @@ restore_streams() {
   rm -f "$STATE/moved-streams"
 }
 
+# Tablet = 2ª tela via Sunshine/Moonlight: o Sunshine captura o monitor da saída padrão ("Sexta Feira") e o áudio tocaria
+# também no tablet. Redireciona a captura dele para o sink virtual dele (sempre mudo). Só mexe em streams do Sunshine.
+mute_sunshine_capture() {
+  pw-dump 2>/dev/null | python3 -c '
+import json, subprocess, sys
+objs = json.load(sys.stdin)
+sink = next((o["id"] for o in objs if o.get("info", {}).get("props", {}).get("node.name") == "sink-sunshine-stereo"), None)
+if sink is None: sys.exit()
+done = {o["id"] for o in objs if o.get("type") == "PipeWire:Interface:Metadata"
+        for m in o.get("metadata", []) if m.get("key") == "target.node" and str(m.get("value")) == str(sink)}
+for o in objs:
+    p = o.get("info", {}).get("props", {})
+    if p.get("media.class") == "Stream/Input/Audio" and p.get("application.name", "").lower() == "sunshine" and o["id"] not in done:
+        subprocess.run(["pw-metadata", "-n", "default", str(o["id"]), "target.node", str(sink)], capture_output=True)
+' 2>/dev/null || true
+}
+
 # Vigia interno (iniciado por audio_send_on): move para a saída "Sexta Feira" os apps que abrirem depois, a cada 2 s.
 # Só roda com SEXTA_WATCH definido pelo próprio script; o SSH não consegue definir variáveis de ambiente.
 if [[ "${SEXTA_WATCH:-}" == "1" ]]; then
-  while true; do move_streams "$SEXTA_SINK_ID"; sleep 2; done
+  while true; do move_streams "$SEXTA_SINK_ID"; mute_sunshine_capture; sleep 2; done
 fi
 
 # Quando chamado pelo SSH, a ação vem em SSH_ORIGINAL_COMMAND; localmente, nos argumentos.
