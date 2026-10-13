@@ -30,8 +30,9 @@ log = logging.getLogger(__name__)
 
 DEVICES = ("pc", "notebook", "tablet", "phone")
 DEVICE_LABELS = {"pc": "PC", "notebook": "notebook", "tablet": "tablet", "phone": "celular"}
-DEFAULT_ORDER = ["pc", "notebook"]  # tablet/celular ficaram fora (decisão do usuário, 2026-10-11); entram só se pedidos na ordem
+DEFAULT_ORDER = ["pc", "notebook", "phone"]  # tablet fora (usa Sunshine/Moonlight); o celular entra só com o áudio (2026-10-13)
 ANDROID = ("tablet", "phone")
+AUDIO_ONLY = ("phone",)  # o celular só empresta o áudio (scrcpy sem janela) ao fone do notebook; chamadas não passam
 
 DESKFLOW_CORE = "deskflow-core"
 INPUT_SETTLE = 2.0  # espera o cliente Deskflow conectar antes de conferir se ele continua vivo
@@ -368,6 +369,9 @@ class SextaFeiraService:
     async def _android_on(self, device: str) -> str:
         """A janela do scrcpy abre no notebook (adb dele, pela tailnet): usa o teclado, o mouse e o áudio do notebook."""
         host, port = self._android_host(device), _check_port(settings.sexta_adb_port)
+        if device in AUDIO_ONLY:
+            await self._notebook("android", "audio", host, str(port))
+            return "áudio no fone do notebook"
         await self._notebook("android", "on", host, str(port), f"Sexta-Feira-{DEVICE_LABELS[device]}")
         return "janela aberta no notebook"
 

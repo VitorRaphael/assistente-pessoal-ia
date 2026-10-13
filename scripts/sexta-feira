@@ -30,6 +30,9 @@
 #   system status                          estado da máquina (carga, memória, disco, temperatura, bateria) em chave=valor
 #   android on <IP-tailnet-do-aparelho> <porta-adb> <título>
 #                                          adb connect + scrcpy numa janela com o título dado (precisa de adb e scrcpy)
+#   android audio <IP-tailnet-do-aparelho> <porta-adb>
+#                                          só o ÁUDIO do aparelho (sem janela, sem controle) na saída padrão desta máquina (fone);
+#                                          exige scrcpy >= 2.0 e Android >= 11; chamadas telefônicas não passam (limite do Android)
 #   android off <IP-tailnet-do-aparelho> <porta-adb>
 set -euo pipefail
 
@@ -572,6 +575,20 @@ android_on() {
   echo "android: janela de $SERIAL aberta"
 }
 
+android_audio() {
+  need_args 2 2; android_check
+  command -v adb >/dev/null && command -v scrcpy >/dev/null || die "adb/scrcpy ausentes (sudo apt install scrcpy adb)"
+  local ver; ver="$(scrcpy --version 2>/dev/null | head -n1 | grep -oE '[0-9]+\.[0-9]+' | head -n1)"
+  [[ -n "$ver" ]] && (( ${ver%%.*} >= 2 )) || die "scrcpy ${ver:-desconhecido} sem áudio: precisa da versão 2.0 ou mais nova (o apt do Ubuntu 24.04 traz 1.25)"
+  adb start-server >/dev/null 2>&1 || true
+  local out; out="$(timeout 10 adb connect "$SERIAL" 2>&1)" || true
+  if [[ "$out" != *"connected to"* || "$out" == *"cannot"* || "$out" == *"failed"* ]]; then
+    die "aparelho inacessível por adb (${out:-sem resposta}). Com o cabo USB, rode uma vez: adb tcpip $APORT (zera quando o aparelho reinicia)"
+  fi
+  start_proc "scrcpy-${HOST//./-}" "scrcpy" scrcpy --serial "$SERIAL" --no-video --no-control --audio-buffer=200
+  echo "android: áudio de $SERIAL na saída desta máquina"
+}
+
 android_off() {
   need_args 2 2; android_check
   stop_proc "scrcpy-${HOST//./-}" "scrcpy"
@@ -743,6 +760,7 @@ case "$KEY" in
   "input client off") input_client_off ;;
   "input status") input_status ;;
   "android on") android_on ;;
+  "android audio") android_audio ;;
   "android off") android_off ;;
   *) die "ação não permitida" ;;
 esac

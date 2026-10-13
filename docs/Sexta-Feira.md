@@ -21,6 +21,12 @@ Um único script, `scripts/sexta-feira`, vai nos dois (PC: chamado direto pelo s
 
 > **Escopo atual (2026-10-11):** a Sexta Feira une só **PC e notebook** (ordem padrão `PC, notebook`). Tablet e celular ficaram de fora por decisão do usuário; o código do scrcpy segue disponível se forem pedidos na ordem, mas exige adb em rede (cabo uma vez por reinício do aparelho). O KDE Connect foi testado e não permite controlar o tablet com o mouse do notebook.
 
+## Áudio do celular no fone do notebook (2026-10-13)
+O celular entra na ordem padrão (`PC, notebook, celular`) **só com o áudio**: o notebook roda `scrcpy --no-video --no-control` (ação `android audio <IP> <porta>`), e o som do Android sai na saída padrão do notebook, junto com o áudio do PC. Assim o fone Bluetooth fica ligado a um único aparelho. Sem janela e sem controle da tela.
+- **Exige** no notebook: `scrcpy` ≥ 2.0 (o apt do Ubuntu 24.04 traz 1.25, sem áudio; o script recusa com mensagem clara) e Android ≥ 11. No celular: depuração por USB/Wi-Fi e `adb tcpip 5555` uma vez por reinício, com o notebook autorizado.
+- **Não passa**: chamadas telefônicas (o Android bloqueia a captura).
+- Falha do celular não derruba o resto (componente `celular` no resultado). Para tirar o celular: "configurar sexta feira" sem ele na ordem.
+
 ## Voz/texto
 
 - Ligar: "ativar sexta feira", "ligar sexta feira", "Jarvis, ative o protocolo sexta feira" (o STT às vezes escreve "setx feira"; o verificador aceita).

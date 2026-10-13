@@ -125,7 +125,7 @@ def test_ativar_liga_tudo_e_persiste(env):
     assert "screen awake on" in acoes  # a tela do notebook também fica ligada
     assert "audio recv on 46000" in acoes and f"input server on {nb} {port} left" in acoes
     assert f"android on {settings.sexta_tablet_host} 5555 Sexta-Feira-tablet" in acoes  # janelas abrem NO notebook
-    assert f"android on {settings.sexta_phone_host} 5555 Sexta-Feira-celular" in acoes
+    assert f"android audio {settings.sexta_phone_host} 5555" in acoes
     assert all(kw["start_new_session"] and not kw.get("shell") for _, kw in env.popen)
     saved = json.loads(open(settings.sexta_state_path).read())
     assert saved["active"] is True and saved["android"] == ["tablet", "phone"]
@@ -138,9 +138,19 @@ def test_servidor_do_teclado_sobe_antes_do_cliente(env):
     assert env.popen and env.popen[0][0][1] == "client"
 
 
-def test_ordem_padrao_e_so_pc_e_notebook(tmp_path, monkeypatch):
+def test_ordem_padrao_e_pc_notebook_e_celular_so_audio(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "sexta_state_path", str(tmp_path / "nada.json"))
-    assert SextaFeiraService().status()["order"] == ["PC", "notebook"]
+    assert SextaFeiraService().status()["order"] == ["PC", "notebook", "celular"]
+
+
+def test_celular_empresta_so_o_audio_sem_janela(env):
+    svc = SextaFeiraService()
+    svc._save({"active": False, "order": ["pc", "notebook", "phone"], "android": []})
+    result = run(svc.activate())
+    assert result["components"]["celular"] == {"ok": True, "detail": "áudio no fone do notebook"}
+    acoes = ssh_actions(env)
+    assert f"android audio {settings.sexta_phone_host} 5555" in acoes
+    assert not any(a.startswith("android on") for a in acoes)
 
 
 def test_sem_pc_na_ordem_so_ha_janelas_android_no_notebook(env):
