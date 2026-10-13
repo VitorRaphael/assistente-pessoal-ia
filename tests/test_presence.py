@@ -10,7 +10,8 @@ from app.services.skills import presence as presence_mod
 @pytest.mark.parametrize("message,tool", [
     ("saindo de casa", "saindo_de_casa"), ("Jarvis, estou saindo de casa", "saindo_de_casa"), ("vou sair", "saindo_de_casa"),
     ("voltei para casa", "voltei_para_casa"), ("Voltei", "voltei_para_casa"), ("cheguei em casa", "voltei_para_casa"),
-    ("jarvis voltei", "voltei_para_casa"),
+    ("jarvis voltei", "voltei_para_casa"), ("saindo da oficina", "saindo_de_casa"), ("Jarvis, estou saindo da Oficina", "saindo_de_casa"),
+    ("voltei para a oficina", "voltei_para_casa"), ("Jarvis, voltei para a Oficina", "voltei_para_casa"),
 ])
 def test_router_presence_phrases(message, tool):
     route = router.match(message)

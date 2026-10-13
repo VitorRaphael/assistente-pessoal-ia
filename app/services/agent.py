@@ -139,7 +139,7 @@ _TOOL_TOPICS: tuple[tuple[re.Pattern, tuple[str, ...]], ...] = tuple((re.compile
      ("media_control", "media_now_playing", "search_music")),
     (r"\b(?:sext\w*|setx\w*|sest\w*)\W+feira\b|\bprotocolo\b|\bmesa\b|\bordem\b",
      ("sexta_feira_on", "sexta_feira_off", "sexta_feira_configure", "sexta_feira_status")),
-    (r"\b(sa[ií]nd\w*|sair|voltei|cheguei|casa)\b", ("saindo_de_casa", "voltei_para_casa")),
+    (r"\b(sa[ií]nd\w*|sair|voltei|cheguei|casa|oficina)\b", ("saindo_de_casa", "voltei_para_casa")),
     (r"\b(sono|dormir|soneca|acord\w*|tela|telas|monitor)\b", ("modo_dormir_on", "modo_dormir_off", "modo_dormir_status", "desligar_telas")),
     (r"\b(arquivos?|pastas?|diret[oó]rios?|documentos?|l[eêi]\w*|busc\w*|procur\w*)\b", FILE_TOOLS),
     (r"\b(cri[ae]\w*|escrev\w*|salv\w*|anot\w*|apag\w*|delet\w*|remov\w*|exclu\w*)\b.*\b(arquivo|nota|lembrete|texto)\b|\b(arquivo|nota|lembrete)\b.*\b(cri[ae]\w*|escrev\w*|apag\w*|delet\w*)\b",

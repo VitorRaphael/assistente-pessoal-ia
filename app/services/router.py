@@ -64,8 +64,8 @@ _SLEEP_TERMS = r"\b(soneca|dormir|modo sono|modo dormir|hora de dormir)\b"
 _SLEEP_START = r"\b(inici(a|ar|e)|ativ(a|ar|e)|comec(a|ar|e)|entr(a|ar|e)|lig(a|ar|ue)|modo)\b"
 _SLEEP_STOP = r"\b(sai(r)?|encerr(a|ar|e)|par(a|ar|e)|desativ(a|ar|e)|termin(a|ar|e)|deslig(a|ar|ue))\b"
 _WAKE = r"^(acord(a|ar|e))( jarvis)?$"
-_LEAVING = (r"\b(saindo de casa|estou saindo|to saindo|tou saindo|vou sair|vou sair de casa|ja (estou|to) saindo|protocolo saindo de casa)\b")
-_BACK = (r"^(jarvis )?(voltei|cheguei|ja voltei|ja cheguei|estou em casa|to em casa)( (pra|para|em|a) casa)?( jarvis)?$|\bprotocolo voltei\b")
+_LEAVING = (r"\b(saindo da oficina|sair da oficina|vou sair da oficina|protocolo saindo da oficina|saindo de casa|estou saindo|to saindo|tou saindo|vou sair|vou sair de casa|ja (estou|to) saindo|protocolo saindo de casa)\b")
+_BACK = (r"^(jarvis[, ]+)?(voltei|cheguei|ja voltei|ja cheguei|estou em casa|to em casa)( (pra|para|em|a|na)( a)? (casa|oficina))?( jarvis)?$|\bprotocolo voltei\b")
 _COMMANDS = (r"\b(o que (voce )?(sabe|consegue|pode) fazer|quais (sao )?(os )?(seus )?comandos|list\w* (os |seus )?comandos|"
              r"que comandos)\b|^(ajuda|help)$")
 _SEQUENCE = r"\b(e|depois|entao|ai|tambem)\s+(depois\s+)?(abr|paus|lig|deslig|toc|ativ|desativ|apag|colo|mud|deix|pul|volt|inici)\w*"

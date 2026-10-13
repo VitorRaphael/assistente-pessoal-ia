@@ -508,8 +508,8 @@ def build_default_registry() -> ToolRegistry:
     registry.register(Tool(
         name="saindo_de_casa",
         description=(
-            "Protocolo 'Saindo de casa' (SÓ quando o usuário pede): apaga as telas do PC, do notebook e do tablet e a luz da RAM. "
-            "Use para 'saindo de casa', 'vou sair', 'estou saindo'."
+            "Protocolo 'Saindo da Oficina' (SÓ quando o usuário pede): apaga as telas do PC, do notebook e do tablet, o LED do teclado e a luz da RAM. "
+            "Use para 'saindo da oficina', 'saindo de casa', 'vou sair', 'estou saindo'."
         ),
         parameters={"type": "object", "properties": {}},
         handler=_leaving_home,
@@ -517,8 +517,8 @@ def build_default_registry() -> ToolRegistry:
     registry.register(Tool(
         name="voltei_para_casa",
         description=(
-            "Protocolo 'Voltei para casa': acende as telas do PC, do notebook e do tablet e devolve a luz da RAM. "
-            "Use para 'voltei', 'voltei para casa', 'cheguei em casa'."
+            "Protocolo 'Voltei para a Oficina': acende as telas do PC, do notebook e do tablet, o LED do teclado e devolve a luz da RAM. "
+            "Use para 'voltei', 'voltei para a oficina', 'voltei para casa', 'cheguei em casa'."
         ),
         parameters={"type": "object", "properties": {}},
         handler=_back_home,
