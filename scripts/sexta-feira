@@ -588,7 +588,9 @@ android_audio() {
   if [[ "$out" != *"connected to"* || "$out" == *"cannot"* || "$out" == *"failed"* ]]; then
     die "aparelho inacessível por adb (${out:-sem resposta}). Com o cabo USB, rode uma vez: adb tcpip $APORT (zera quando o aparelho reinicia)"
   fi
-  start_proc "scrcpy-${HOST//./-}" "scrcpy" scrcpy --serial "$SERIAL" --no-video --no-control --audio-buffer=200
+  local extra=()  # sem janela alguma (o scrcpy novo abre uma mesmo com --no-video); a opção só existe nas versões recentes
+  scrcpy --help 2>&1 | grep -q -- '--no-window' && extra+=(--no-window)
+  start_proc "scrcpy-${HOST//./-}" "scrcpy" scrcpy --serial "$SERIAL" --no-video --no-control --audio-buffer=200 "${extra[@]}"
   echo "android: áudio de $SERIAL na saída desta máquina"
 }
 
