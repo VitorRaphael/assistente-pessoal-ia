@@ -27,12 +27,28 @@ healthy() {
 # casamento exato: só o bash que executa o guardião (um `pgrep -f` solto pegaria qualquer comando que cite o nome do script)
 GUARD_RE='^(/bin/|/usr/bin/)?bash (.*/)?sunshine-guard\.sh$|^(.*/)?scripts/sunshine-guard\.sh$'
 guard_up() { pgrep -f "$GUARD_RE" >/dev/null; }
-cause() {  # resumo curto do que o log mostra (processo primeiro; avisos do journal só dos últimos 3 min)
-  if ! pgrep -x sunshine >/dev/null; then echo "processo do Sunshine não estava rodando"
-  elif journalctl --user --since "-3min" --no-pager 2>/dev/null | grep -q 'Session creation inhibited'; then echo "GNOME recusou a sessão de captura (Session creation inhibited)"
+inhibited() { journalctl --user --since "-3min" --no-pager 2>/dev/null | grep -q 'Session creation inhibited'; }
+cause() {  # resumo curto da causa, medido ANTES de mexer em qualquer coisa (o GNOME vem primeiro: com o guardião em ciclo de reinício o processo some e mascarava a causa real)
+  if inhibited; then echo "GNOME recusou a sessão de captura (Session creation inhibited)"
+  elif ! pgrep -x sunshine >/dev/null; then echo "processo do Sunshine não estava rodando"
   elif tail -n 40 "$SLOG" 2>/dev/null | grep -q 'CreateSession failed'; then echo "portal de captura recusou a sessão (CreateSession failed)"
   elif ! xrandr 2>/dev/null | grep -q '^DP-1 connected'; then echo "monitor virtual DP-1 ausente"
   else echo "sem causa clara no log"; fi
+}
+# O GNOME só volta a aceitar a sessão de captura depois de uma mudança na configuração das telas (hotplug; visto em 13 e 14/10).
+# Sem monitor real, provoca essa mudança reaplicando o DP-1 com outra escala por um instante e voltando à original.
+kick_display() {
+  command -v gdctl >/dev/null || return 1
+  gdctl() { env PATH=/usr/bin:/bin /usr/bin/gdctl "$@"; }   # o venv do Jarvis esconde o python3 do sistema (módulo gi)
+  local info mode scale
+  info="$(gdctl show 2>/dev/null)"
+  mode="$(grep -A1 'Current mode' <<<"$info" | grep -oE '[0-9]+x[0-9]+@[0-9.]+' | head -n1)"
+  scale="$(grep -oE 'Scale: [0-9.]+' <<<"$info" | head -n1 | cut -d' ' -f2)"
+  [[ -n "$mode" && -n "$scale" ]] || return 1
+  local tmp=1.0; [[ "$scale" == "1.0" || "$scale" == "1" ]] && tmp=1.25
+  gdctl set --logical-monitor --primary --monitor DP-1 --mode "$mode" --scale "$tmp" >/dev/null 2>&1 || return 1
+  sleep 3
+  gdctl set --logical-monitor --primary --monitor DP-1 --mode "$mode" --scale "$scale" >/dev/null 2>&1
 }
 
 BEFORE=ok; healthy || BEFORE=quebrado
@@ -40,6 +56,10 @@ WHY="-"; [[ "$BEFORE" == quebrado ]] && WHY="$(cause)"
 ACTION="nenhuma (já estava saudável)"
 if [[ "$BEFORE" == quebrado || -n "${FORCAR:-}" ]]; then
   ACTION="guardião reiniciado (Sunshine reiniciado do zero)"
+  if [[ "$WHY" == GNOME* ]]; then
+    if kick_display; then ACTION="telas reaplicadas (DP-1) para destravar o GNOME; $ACTION"; else ACTION="reaplicar as telas falhou; $ACTION"; fi
+    sleep 2
+  fi
   pkill -f "$GUARD_RE" 2>/dev/null; sleep 1
   flatpak kill "$APP" 2>/dev/null; sleep 2
   nohup setsid "$ROOT/scripts/sunshine-guard.sh" >/dev/null 2>&1 &
