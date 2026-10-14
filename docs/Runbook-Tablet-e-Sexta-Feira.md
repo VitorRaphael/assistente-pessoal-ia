@@ -27,3 +27,6 @@ Ver `~/.cache/sunshine-guard.log`, `~/.cache/boot-check.log` e o último arquivo
 
 ## 4. Se "conserta o tablet" falhar com `Session creation inhibited`
 Último recurso (funcionou em 14/10): ligar o cabo HDMI ao PC por alguns segundos. A causa agora é medida **antes** de reiniciar (antes saía "processo não estava rodando", porque o guardião em ciclo de reinício mascarava o GNOME).
+
+## 5. Validação final (2026-10-14, 06:36)
+Com `idle-delay=0`: protetor ativado + Sunshine parado → o guardião desativou o protetor e restaurou a captura em 12 s, sem intervenção; "conserta o tablet" com tudo saudável → `resultado=ok` (não mexe em nada); 511 testes. Cenário `Session creation inhibited` reproduzido e coberto em 3 camadas: `idle-delay=0` (prevenção), guardião (automático) e "conserta o tablet" (manual).
