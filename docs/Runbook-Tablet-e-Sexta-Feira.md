@@ -30,3 +30,6 @@ Ver `~/.cache/sunshine-guard.log`, `~/.cache/boot-check.log` e o último arquivo
 
 ## 5. Validação final (2026-10-14, 06:36)
 Com `idle-delay=0`: protetor ativado + Sunshine parado → o guardião desativou o protetor e restaurou a captura em 12 s, sem intervenção; "conserta o tablet" com tudo saudável → `resultado=ok` (não mexe em nada); 511 testes. Cenário `Session creation inhibited` reproduzido e coberto em 3 camadas: `idle-delay=0` (prevenção), guardião (automático) e "conserta o tablet" (manual).
+
+## 6. "Saindo/Voltei para a Oficina" não mexe no tablet (`tablet: False`) — `adb` offline (2026-10-14)
+**Sintoma:** log `presence: ... tablet: False`; `adb devices` mostra o tablet como `offline` e a porta da Depuração por Wi-Fi aberta. `adb disconnect`/`kill-server` não resolvem. **Causa provável:** serviço de Depuração por Wi-Fi do Android travado/autorização velha (depois de muito tempo parado). **Solução:** no tablet, Opções do desenvolvedor → Depuração por Wi-Fi: desligar e ligar (aceitar o aviso se aparecer). A porta muda e o Jarvis a acha sozinho. Validado: apagar e "voltei" (acordar, PIN, Moonlight) ok pelo wifi.
