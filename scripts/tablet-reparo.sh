@@ -35,6 +35,15 @@ cause() {  # resumo curto da causa, medido ANTES de mexer em qualquer coisa (o G
   elif ! xrandr 2>/dev/null | grep -q '^DP-1 connected'; then echo "monitor virtual DP-1 ausente"
   else echo "sem causa clara no log"; fi
 }
+# Causa confirmada em 14/10 (reproduzida de propósito): com o protetor de tela do GNOME ATIVO (mesmo sem senha: lock-enabled=false, LockedHint=no) ele recusa a sessão de captura; ao desativar o protetor, volta.
+SS_CALL=(gdbus call --session --dest org.gnome.ScreenSaver --object-path /org/gnome/ScreenSaver --method)
+shield_active() { [[ "$("${SS_CALL[@]}" org.gnome.ScreenSaver.GetActive 2>/dev/null)" == *true* ]]; }
+shield_off() {
+  shield_active || return 1
+  "${SS_CALL[@]}" org.gnome.ScreenSaver.SetActive false >/dev/null 2>&1
+  for _ in 1 2 3 4 5 6 7 8; do sleep 1; shield_active || return 0; done
+  return 1
+}
 # O GNOME só volta a aceitar a sessão de captura depois de uma mudança na configuração das telas (hotplug; visto em 13 e 14/10).
 # Sem monitor real, provoca essa mudança reaplicando o DP-1 com outra escala por um instante e voltando à original.
 kick_display() {
@@ -57,7 +66,8 @@ ACTION="nenhuma (já estava saudável)"
 if [[ "$BEFORE" == quebrado || -n "${FORCAR:-}" ]]; then
   ACTION="guardião reiniciado (Sunshine reiniciado do zero)"
   if [[ "$WHY" == GNOME* ]]; then
-    if kick_display; then ACTION="telas reaplicadas (DP-1) para destravar o GNOME; $ACTION"; else ACTION="reaplicar as telas falhou; $ACTION"; fi
+    if shield_off; then ACTION="protetor de tela do GNOME desativado; $ACTION"
+    elif kick_display; then ACTION="telas reaplicadas (DP-1) para destravar o GNOME; $ACTION"; else ACTION="reaplicar as telas falhou; $ACTION"; fi
     sleep 2
   fi
   pkill -f "$GUARD_RE" 2>/dev/null; sleep 1
@@ -77,6 +87,7 @@ if [[ "$AFTER" == ok ]]; then RES=$([[ "$BEFORE" == ok ]] && echo ok || echo rep
   echo "- ação: $ACTION"
   echo; echo "## Telas (xrandr)"; xrandr 2>&1 | grep -E '^(Screen|HDMI|DP|eDP)'
   echo; echo "## Processos"; pgrep -af 'sunshine' | cut -c1-120
+  echo; echo "## Protetor de tela (GetActive)"; "${SS_CALL[@]}" org.gnome.ScreenSaver.GetActive 2>&1
   echo; echo "## Sessão"; loginctl show-session "$(loginctl 2>/dev/null | awk -v u="$USER" '$0 ~ u {print $1; exit}')" -p LockedHint -p IdleHint -p Active 2>&1
   echo; echo "## Guardião (últimas 15)"; tail -n 15 "$GLOG" 2>&1
   echo; echo "## Sunshine (últimas 40)"; tail -n 40 "$SLOG" 2>&1 | cut -c1-220
