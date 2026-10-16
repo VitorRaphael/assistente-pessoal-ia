@@ -23,7 +23,7 @@ Um único script, `scripts/sexta-feira`, vai nos dois (PC: chamado direto pelo s
 
 ## Áudio do celular no fone do notebook (2026-10-13)
 O celular entra na ordem padrão (`PC, notebook, celular`) **só com o áudio**: o notebook roda `scrcpy --no-video --no-control` (ação `android audio <IP> <porta>`), e o som do Android sai na saída padrão do notebook, junto com o áudio do PC. Assim o fone Bluetooth fica ligado a um único aparelho. Sem janela e sem controle da tela.
-- **Exige** no notebook: `scrcpy` ≥ 2.0 (o apt do Ubuntu 24.04 traz 1.25, sem áudio; o script recusa com mensagem clara) e Android ≥ 11. No celular: depuração por USB/Wi-Fi e `adb tcpip 5555` uma vez por reinício, com o notebook autorizado.
+- **Exige** no notebook: `scrcpy` ≥ 2.0 (o apt do Ubuntu 24.04 traz 1.25, sem áudio; o script recusa com mensagem clara) e Android ≥ 11. No celular: **Depuração por Wi-Fi** (pareada uma vez **no notebook**: `adb pair IP:porta código`; sobrevive a reinícios). O script do notebook (`adb_connect_any`) tenta a última porta (cache em `~/.cache/sexta-feira/adb-<IP>.port`), depois a 5555 (legado) e, por fim, varre 30000–50000 no IP da tailnet do aparelho (python3 no notebook). Vale para celular e tablet.
 - **Não passa**: chamadas telefônicas (o Android bloqueia a captura).
 - Falha do celular não derruba o resto (componente `celular` no resultado). Para tirar o celular: "configurar sexta feira" sem ele na ordem.
 

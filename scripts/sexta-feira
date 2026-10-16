@@ -564,16 +564,46 @@ android_check() {  # valida host/porta e dependências; define HOST, APORT, SERI
   SERIAL="$HOST:$APORT"
 }
 
+adb_try() {  # adb connect em $HOST:$1; sucesso = "connected to" / "already connected" sem erro
+  local out; out="$(timeout 10 adb connect "$HOST:$1" 2>&1)" || true
+  [[ "$out" == *"connected to"* && "$out" != *"cannot"* && "$out" != *"failed"* ]]
+}
+
+adb_connect_any() {  # tenta a porta pedida, a última da depuração por Wi-Fi e, por fim, varre 30000-50000 (a porta muda a cada ativação)
+  local cache="$STATE/adb-${HOST//./-}.port" cached=""
+  [[ -r "$cache" ]] && cached="$(head -c 6 "$cache")"
+  if [[ "$cached" =~ ^[0-9]{4,5}$ ]] && adb_try "$cached"; then SERIAL="$HOST:$cached"; return 0; fi
+  if adb_try "$APORT"; then SERIAL="$HOST:$APORT"; return 0; fi
+  if command -v python3 >/dev/null; then
+    local found port
+    found="$(python3 - "$HOST" <<'PY'
+import socket, sys
+from concurrent.futures import ThreadPoolExecutor
+host = sys.argv[1]
+def probe(p):
+    with socket.socket() as s:
+        s.settimeout(0.6)
+        return p if s.connect_ex((host, p)) == 0 else None
+with ThreadPoolExecutor(max_workers=256) as pool:
+    print(*[p for p in pool.map(probe, range(30000, 50001)) if p])
+PY
+)" || true
+    for port in $found; do
+      if adb_try "$port"; then
+        mkdir -p "$STATE"; echo "$port" >"$cache"; SERIAL="$HOST:$port"; return 0
+      fi
+    done
+  fi
+  die "aparelho inacessível por adb em $HOST (porta $APORT e varredura 30000-50000). Ative a Depuração por Wi-Fi no aparelho e pareie uma vez neste notebook: adb pair IP:porta código (ou, com cabo USB, adb tcpip $APORT)"
+}
+
 android_on() {
   need_args 3 20; android_check
   local title="${REST[*]:2}"
   [[ "$title" =~ ^[A-Za-z0-9\ _.-]{1,40}$ ]] || die "título inválido: $title"
   command -v adb >/dev/null && command -v scrcpy >/dev/null || die "adb/scrcpy ausentes (sudo apt install scrcpy adb)"
   adb start-server >/dev/null 2>&1 || true
-  local out; out="$(timeout 10 adb connect "$SERIAL" 2>&1)" || true
-  if [[ "$out" != *"connected to"* || "$out" == *"cannot"* || "$out" == *"failed"* ]]; then
-    die "aparelho inacessível por adb (${out:-sem resposta}). Com o cabo USB, rode uma vez: adb tcpip $APORT (zera quando o aparelho reinicia)"
-  fi
+  adb_connect_any
   start_proc "scrcpy-${HOST//./-}" "scrcpy" scrcpy --serial "$SERIAL" --window-title "$title"
   echo "android: janela de $SERIAL aberta"
 }
@@ -584,10 +614,7 @@ android_audio() {
   local ver; ver="$(scrcpy --version 2>/dev/null | head -n1 | grep -oE '[0-9]+\.[0-9]+' | head -n1)"
   [[ -n "$ver" ]] && (( ${ver%%.*} >= 2 )) || die "scrcpy ${ver:-desconhecido} sem áudio: precisa da versão 2.0 ou mais nova (o apt do Ubuntu 24.04 traz 1.25)"
   adb start-server >/dev/null 2>&1 || true
-  local out; out="$(timeout 10 adb connect "$SERIAL" 2>&1)" || true
-  if [[ "$out" != *"connected to"* || "$out" == *"cannot"* || "$out" == *"failed"* ]]; then
-    die "aparelho inacessível por adb (${out:-sem resposta}). Com o cabo USB, rode uma vez: adb tcpip $APORT (zera quando o aparelho reinicia)"
-  fi
+  adb_connect_any
   local extra=()  # sem janela alguma (o scrcpy novo abre uma mesmo com --no-video); a opção só existe nas versões recentes
   scrcpy --help 2>&1 | grep -q -- '--no-window' && extra+=(--no-window)
   start_proc "scrcpy-${HOST//./-}" "scrcpy" scrcpy --serial "$SERIAL" --no-video --no-control --audio-buffer=200 "${extra[@]}"
@@ -597,6 +624,9 @@ android_audio() {
 android_off() {
   need_args 2 2; android_check
   stop_proc "scrcpy-${HOST//./-}" "scrcpy"
+  local cache="$STATE/adb-${HOST//./-}.port" cached=""
+  [[ -r "$cache" ]] && cached="$(head -c 6 "$cache")"
+  [[ "$cached" =~ ^[0-9]{4,5}$ ]] && SERIAL="$HOST:$cached"
   command -v adb >/dev/null && { timeout 10 adb disconnect "$SERIAL" >/dev/null 2>&1 || true; }
   echo "android: $SERIAL desconectado"
 }
