@@ -39,6 +39,7 @@ INPUT_SETTLE = 2.0  # espera o cliente Deskflow conectar antes de conferir se el
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "sexta-feira"
 USER_STATE = Path.home() / ".cache" / "sexta-feira"  # onde o script guarda pidfiles (PC e notebook)
 SSH_TIMEOUT = 20.0
+ANDROID_SSH_TIMEOUT = 75.0   # achar a porta da depuração por Wi-Fi (mDNS + varredura) leva até ~40 s na 1ª vez
 LOCAL_TIMEOUT = 30.0
 PACKAGES = {"deskflow-core": "deskflow", "ssh": "openssh-client"}
 
@@ -259,7 +260,8 @@ class SextaFeiraService:
     async def _notebook(self, *parts: str) -> str:
         """Ações fixas do script restrito do notebook; os argumentos já chegam validados."""
         _need("ssh")
-        code, out = await _run(self._ssh_argv(" ".join(parts)), SSH_TIMEOUT)
+        slow = parts[:1] == ("android",) and parts[1:2] != ("off",)
+        code, out = await _run(self._ssh_argv(" ".join(parts)), ANDROID_SSH_TIMEOUT if slow else SSH_TIMEOUT)
         if code != 0:
             raise SkillError(f"Notebook não respondeu ({' '.join(parts[:3])}): {out or f'código {code}'}")
         return out or "ok"
