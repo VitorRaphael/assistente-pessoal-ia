@@ -564,19 +564,41 @@ android_check() {  # valida host/porta e dependências; define HOST, APORT, SERI
   SERIAL="$HOST:$APORT"
 }
 
-adb_try() {  # adb connect em $HOST:$1; sucesso = "connected to" / "already connected" sem erro
-  local out; out="$(timeout 10 adb connect "$HOST:$1" 2>&1)" || true
-  [[ "$out" == *"connected to"* && "$out" != *"cannot"* && "$out" != *"failed"* ]]
+lan_host() {  # IP da rede local do aparelho (a depuração por Wi-Fi do Android só aceita a LAN); cai no IP da tailnet
+  local ip=""
+  command -v tailscale >/dev/null && command -v python3 >/dev/null && ip="$(tailscale status --json 2>/dev/null | python3 -c '
+import json, sys
+host = sys.argv[1]
+try:
+    for peer in json.load(sys.stdin).get("Peer", {}).values():
+        if host in peer.get("TailscaleIPs", []):
+            print(peer.get("CurAddr", "").rsplit(":", 1)[0])
+except Exception:
+    pass' "$HOST" 2>/dev/null)" || true
+  [[ "$ip" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] && echo "$ip" || echo "$HOST"
 }
 
-adb_connect_any() {  # tenta a porta pedida, a última da depuração por Wi-Fi e, por fim, varre 30000-50000 (a porta muda a cada ativação)
-  local cache="$STATE/adb-${HOST//./-}.port" cached=""
+adb_try() {  # conecta em $TARGET:$1 e só aceita se o aparelho responde de verdade (conectado mas "offline" não serve)
+  timeout 10 adb connect "$TARGET:$1" >/dev/null 2>&1 || true
+  if timeout 8 adb -s "$TARGET:$1" shell true >/dev/null 2>&1; then return 0; fi
+  timeout 5 adb disconnect "$TARGET:$1" >/dev/null 2>&1 || true
+  return 1
+}
+
+adb_connect_any() {  # ordem: última porta, mDNS, 5555, varredura 30000-50000 (a porta muda a cada ativação)
+  TARGET="$(lan_host)"
+  local cache="$STATE/adb-${HOST//./-}.port" cached="" port
   [[ -r "$cache" ]] && cached="$(head -c 6 "$cache")"
-  if [[ "$cached" =~ ^[0-9]{4,5}$ ]] && adb_try "$cached"; then SERIAL="$HOST:$cached"; return 0; fi
-  if adb_try "$APORT"; then SERIAL="$HOST:$APORT"; return 0; fi
+  local cands=()
+  [[ "$cached" =~ ^[0-9]{4,5}$ ]] && cands+=("$cached")
+  while read -r port; do [[ "$port" =~ ^[0-9]{4,5}$ ]] && cands+=("$port"); done < <(timeout 8 adb mdns services 2>/dev/null | grep -F "_adb-tls-connect" | grep -F "$TARGET:" | sed -E 's/.*:([0-9]+)[[:space:]]*$/\1/')
+  cands+=("$APORT")
+  for port in "${cands[@]}"; do
+    if adb_try "$port"; then SERIAL="$TARGET:$port"; mkdir -p "$STATE"; echo "$port" >"$cache"; return 0; fi
+  done
   if command -v python3 >/dev/null; then
-    local found port
-    found="$(python3 - "$HOST" <<'PY'
+    local found
+    found="$(python3 - "$TARGET" <<'PY'
 import socket, sys
 from concurrent.futures import ThreadPoolExecutor
 host = sys.argv[1]
@@ -589,12 +611,10 @@ with ThreadPoolExecutor(max_workers=256) as pool:
 PY
 )" || true
     for port in $found; do
-      if adb_try "$port"; then
-        mkdir -p "$STATE"; echo "$port" >"$cache"; SERIAL="$HOST:$port"; return 0
-      fi
+      if adb_try "$port"; then SERIAL="$TARGET:$port"; mkdir -p "$STATE"; echo "$port" >"$cache"; return 0; fi
     done
   fi
-  die "aparelho inacessível por adb em $HOST (porta $APORT e varredura 30000-50000). Ative a Depuração por Wi-Fi no aparelho e pareie uma vez neste notebook: adb pair IP:porta código (ou, com cabo USB, adb tcpip $APORT)"
+  die "aparelho inacessível por adb em $TARGET (mDNS, porta $APORT e varredura 30000-50000). Ative a Depuração por Wi-Fi no aparelho (na mesma rede do notebook) e pareie uma vez aqui: adb pair IP:porta código (ou, com cabo USB, adb tcpip $APORT)"
 }
 
 android_on() {
@@ -626,7 +646,7 @@ android_off() {
   stop_proc "scrcpy-${HOST//./-}" "scrcpy"
   local cache="$STATE/adb-${HOST//./-}.port" cached=""
   [[ -r "$cache" ]] && cached="$(head -c 6 "$cache")"
-  [[ "$cached" =~ ^[0-9]{4,5}$ ]] && SERIAL="$HOST:$cached"
+  [[ "$cached" =~ ^[0-9]{4,5}$ ]] && SERIAL="$(lan_host):$cached"
   command -v adb >/dev/null && { timeout 10 adb disconnect "$SERIAL" >/dev/null 2>&1 || true; }
   echo "android: $SERIAL desconectado"
 }
