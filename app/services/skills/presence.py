@@ -48,7 +48,9 @@ def _find_wifi_debug_port(host: str) -> int | None:
     for port in abertas:
         code, out = _adb("connect", f"{host}:{port}")
         if code == 0 and out.startswith(("connected", "already connected")):
-            return port
+            if _adb("-s", f"{host}:{port}", "shell", "true")[0] == 0:
+                return port
+            _adb("disconnect", f"{host}:{port}")
     return None
 
 
@@ -63,9 +65,12 @@ def _wifi_debug_target() -> str | None:
     except (OSError, ValueError, AttributeError):
         port = 0
     if port:
-        code, out = _adb("connect", f"{host}:{port}")
+        target = f"{host}:{port}"
+        code, out = _adb("connect", target)
         if code == 0 and out.startswith(("connected", "already connected")):
-            return f"{host}:{port}"
+            if _adb("-s", target, "shell", "true")[0] == 0:
+                return target
+            _adb("disconnect", target)   # "already connected" mas offline: sessão velha; derruba para a varredura recomeçar limpa
     port = _find_wifi_debug_port(host)
     if port is None:
         return None
@@ -93,7 +98,8 @@ def _tablet_target() -> tuple[str | None, str]:
     return None, ""
 
 
-NO_TABLET = "tablet sem adb (ative a Depuração por Wi-Fi no tablet e pareie com `adb pair`)"
+NO_TABLET = ("tablet sem adb (no tablet: Opções do desenvolvedor > Depuração por Wi-Fi, desligar e ligar de novo; "
+             "se não resolver, pareie com `adb pair`)")
 
 
 def _tablet_key(keycode: str) -> dict:
