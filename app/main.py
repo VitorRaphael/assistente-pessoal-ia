@@ -18,14 +18,17 @@ if not logging.getLogger().handlers:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    """Tarefas de fundo do Jarvis: o modo sono confere o relógio a cada 30 s (entra/sai do modo noite, encerra às 05:00)."""
+    """Tarefas de fundo do Jarvis: o modo sono confere o relógio a cada 30 s (entra/sai do modo noite, encerra às 05:00);
+    a vigia do tablet confere o adb a cada 5 min e avisa no notebook se cair."""
     from app.services.skills.sleep import sleep
-    task = asyncio.create_task(sleep.run_forever())
+    from app.services.skills.presence import tablet_watch
+    tasks = [asyncio.create_task(sleep.run_forever()), asyncio.create_task(tablet_watch.run_forever())]
     try:
         yield
     finally:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 app = FastAPI(title=settings.app_name, version=settings.version, debug=settings.debug, lifespan=lifespan)

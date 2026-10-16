@@ -229,3 +229,32 @@ def test_wifi_debug_stale_offline_session_is_not_accepted(monkeypatch):
     Path("/tmp/_tablet_adb_test.json").write_text('{"port": 5}')
     assert presence_mod._wifi_debug_target() is None
     assert ("disconnect", "1.2.3.4:5") in calls
+
+
+def _watch(monkeypatch, target, reachable=True):
+    w = presence_mod.TabletWatch()
+    monkeypatch.setattr(presence_mod, "_tablet_target", lambda: target)
+    monkeypatch.setattr(presence_mod.shutil, "which", lambda n: "/usr/bin/adb")
+    monkeypatch.setattr(presence_mod.settings, "sexta_tablet_lan_host", "1.2.3.4")
+    monkeypatch.setattr(w, "_reachable", lambda: reachable)
+    return w
+
+
+def test_tablet_watch_warns_once_after_two_failures_and_when_back(monkeypatch):
+    w = _watch(monkeypatch, (None, ""))
+    assert w.check() is None                      # 1ª falha: ainda não avisa
+    text, down = w.check()                        # 2ª: avisa
+    assert down and "Depuração por Wi-Fi" in text
+    w.warned = True
+    assert w.check() is None                      # já avisado: silêncio
+    monkeypatch.setattr(presence_mod, "_tablet_target", lambda: ("1.2.3.4:5", "wifi"))
+    assert w.check() == ("Tablet com adb de volta.", False)
+    w.warned = False
+    assert w.check() is None
+
+
+def test_tablet_watch_tells_when_tablet_is_off_the_network(monkeypatch):
+    w = _watch(monkeypatch, (None, ""), reachable=False)
+    w.check()
+    text, down = w.check()
+    assert down and "fora da rede" in text

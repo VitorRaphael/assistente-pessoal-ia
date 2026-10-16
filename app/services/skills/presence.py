@@ -17,6 +17,7 @@ from pathlib import Path
 
 from app.core.config import settings
 from app.services.lighting import lighting
+from app.services.skills.files import files
 from app.services.skills.sexta_feira import sexta_feira
 from app.services.skills.sleep import sleep
 
@@ -216,4 +217,56 @@ class PresenceService:
         return {"away": False, "was_away": was_away, "screens": screens["components"], "lights_restored": lights}
 
 
+WATCH_SECONDS = 300
+WATCH_FAILS = 2   # falhas seguidas antes de avisar (evita alarme por soluço de rede)
+
+
+class TabletWatch:
+    """Vigia o `adb` do tablet: se a Depuração por Wi-Fi cair (reinício do Android, sessão travada), avisa o usuário no
+    notebook uma vez e avisa de novo quando voltar. Só lê e notifica; nunca mexe no tablet."""
+
+    def __init__(self) -> None:
+        self.fails = 0
+        self.warned = False
+
+    def _reachable(self) -> bool:
+        host = settings.sexta_tablet_lan_host
+        return bool(host) and subprocess.run(["ping", "-c1", "-W1", host], capture_output=True).returncode == 0
+
+    def check(self) -> tuple[str, bool] | None:
+        """Devolve (texto, caiu) a notificar, ou None. Roda em thread (adb e varredura são bloqueantes)."""
+        if shutil.which("adb") is None or not settings.sexta_tablet_lan_host:
+            return None
+        target, _ = _tablet_target()
+        if target is not None:
+            self.fails = 0
+            return ("Tablet com adb de volta.", False) if self.warned else None
+        self.fails += 1
+        if self.fails < WATCH_FAILS or self.warned:
+            return None
+        if self._reachable():
+            return ("Tablet sem adb: no tablet, Opções do desenvolvedor > Depuração por Wi-Fi, desligue e ligue de novo.", True)
+        return ("Tablet fora da rede (desligado ou sem Wi-Fi): o Jarvis não consegue apagá-lo nem acordá-lo.", True)
+
+    async def run_forever(self) -> None:
+        while True:
+            try:
+                found = await asyncio.to_thread(self.check)
+                if found:
+                    text, down = found
+                    try:
+                        await files.notify("notebook", text)
+                    except Exception as exc:  # noqa: BLE001  notebook desligado: tenta de novo no próximo ciclo
+                        log.warning("tablet watch: não consegui avisar (%s): %s", exc, text)
+                    else:
+                        self.warned = down
+                        log.warning("tablet watch: %s", text)
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001
+                log.exception("falha na vigia do tablet")
+            await asyncio.sleep(WATCH_SECONDS)
+
+
 presence = PresenceService()
+tablet_watch = TabletWatch()
