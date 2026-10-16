@@ -34,3 +34,4 @@ Esboço inicial para debater (sem decisão):
 
 ## Registro do debate
 - 2026-10-16: tema aberto pelo usuário (dois eixos acima). Explicados prefill, swap/zram, cache de prefixo e iGPU; próximo passo sugerido: medir (só leitura).
+- 2026-10-16: usuário diz que o Claude é muito superior ao Gemini, mas usá-lo para tudo gasta tokens com bobagem e obriga a economizar (modelos mais fracos) justo nas tarefas grandes. **Problema central = orçamento de tokens do Claude.** Princípio proposto: reservar o Claude para o que só ele faz bem; Jarvis local e Gemini absorvem o trabalho barato/volumoso.
