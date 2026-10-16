@@ -1,0 +1,36 @@
+---
+tags: [jarvis, estrategia, debate]
+atualizado: 2026-10-16
+---
+
+# Estratégia das 3 IAs — Jarvis local + Claude + Gemini Pro
+
+Documento vivo de debate (aberto em 2026-10-16). Nada aqui está decidido; registrar conclusões ao longo das conversas. Relacionados: [[Roadmap-Upgrade]], [[Cérebro-Ollama]], [[Pendencias-do-Usuario]].
+
+## Eixo 1 — O que a IA local pode entregar
+**Hoje (fatos dos docs):** o roteador (regex + ferramenta, sem LLM) responde em <1,1 s: RAM/cores, status, modo sono, sites, arquivos, Sexta Feira, tablet/celular. Já o caminho com LLM (qwen2.5:7b / qwen3:8b, CPU Ryzen 7 5700G, 16 GB) levou 75–120 s em quase todos os casos medidos, com 2 timeouts e 1 erro grave em 6.
+**Hipóteses a medir (não são fatos):** prefill do prompt grande; swap por falta de RAM; ausência de cache de prefixo; iGPU (Vulkan) descartada pelo Ollama.
+**A estudar:**
+- [ ] Prompt por seção (persona, regras, memória, histórico, ferramentas): tokens de cada uma.
+- [ ] `vmstat 1` durante uma chamada; swap/zram atuais.
+- [ ] Cache de prefixo: prompt com parte fixa primeiro, variável no fim.
+- [ ] iGPU: teste A/B com prompt fixo (avisar antes; derruba a Sexta Feira).
+- [ ] Mapa do que o local faz bem × mal: comandos, classificação de intenção, resumo, conversa, código, raciocínio.
+
+## Eixo 2 — Hierarquia de tarefas entre as 3 IAs
+Esboço inicial para debater (sem decisão):
+| IA | Papel candidato |
+|---|---|
+| Jarvis local | Comandos, ambiente (casa/PC/notebook), privacidade, tarefas curtas e frequentes, classificar intenção |
+| Claude | Desenvolvimento, arquitetura, revisão, análise longa, código |
+| Gemini Pro | A definir: pesquisa, contexto longo, multimodal (imagem/vídeo), Workspace |
+
+**Perguntas abertas:**
+- Quem decide a quem encaminhar? (Proposta: o roteador, em código; nunca o LLM sozinho.)
+- Que dados podem sair do PC? Nuvem opcional só para perguntas sem ação?
+- Como o Gemini entra tecnicamente (app, API, CLI) dentro da assinatura Pro?
+- Regra firme: o Claude nunca delega ações pelo Jarvis; ordens só do usuário. Vale também para o Gemini.
+- Como evitar que uma IA atropele a outra (padrão das sessões DEV/TREINO em [[Coordenacao-Sessoes]])?
+
+## Registro do debate
+- 2026-10-16: tema aberto pelo usuário (dois eixos acima). Explicados prefill, swap/zram, cache de prefixo e iGPU; próximo passo sugerido: medir (só leitura).
