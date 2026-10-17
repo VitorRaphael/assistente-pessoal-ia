@@ -78,6 +78,25 @@
   .opts { display: flex; justify-content: space-between; font-size: 12px; color: var(--dim); padding-bottom: 6px; }
   .opts label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
   .opts button { all: unset; cursor: pointer; text-decoration: underline; }
+  #send[hidden], #stop[hidden] { display: none; }
+  #stop { background: var(--err); color: #1a0004; border-color: var(--err); }
+  #stop svg { fill: currentColor; stroke: none; }
+
+  /* Pedidos de aprovação: aparecem sobre o chat até você decidir */
+  #approvals { display: flex; flex-direction: column; gap: 10px; margin: 6px 0; }
+  #approvals:empty { display: none; }
+  .appr { border: 1px solid var(--warn); border-radius: 14px; background: #1a1405; padding: 12px 14px; }
+  .appr h2 { margin: 0 0 4px; font-size: 15px; color: var(--warn); }
+  .appr p { margin: 4px 0; font-size: 14px; overflow-wrap: anywhere; }
+  .appr .facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  .appr .tag { font-size: 11px; border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; color: var(--dim); }
+  .appr .tag.safe { color: var(--ok); border-color: #1d5a46; }
+  .appr .tag.risk { color: var(--err); border-color: #6b2a33; }
+  .appr .btns { display: flex; gap: 10px; margin-top: 10px; }
+  .appr .btns button { width: auto; height: 46px; border-radius: 12px; flex: 1; font-weight: 600; }
+  .appr .yes { background: var(--ok); color: #00241a; border-color: var(--ok); }
+  .appr .no { color: var(--err); border-color: #6b2a33; }
+  .appr .left { font-size: 11px; color: var(--dim); }
 </style>
 </head>
 <body data-state="idle">
@@ -89,6 +108,7 @@
 <div class="core"><div class="ring"><i></i></div></div>
 <div class="state" id="stateLabel">offline</div>
 
+<div id="approvals" aria-live="assertive"></div>
 <main id="log" aria-live="polite"></main>
 
 <div class="notice" id="micNotice" hidden></div>
@@ -103,6 +123,9 @@
   <textarea id="text" rows="1" placeholder="Escreva para o JARVIS…" enterkeyhint="send"></textarea>
   <button type="submit" id="send" title="Enviar" aria-label="Enviar" disabled>
     <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+  </button>
+  <button type="button" id="stop" title="Parar tudo" aria-label="Parar tudo" hidden>
+    <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
   </button>
 </form>
 
@@ -137,6 +160,7 @@ let ws = null, ready = false, busy = false, bot = null, retry = 0, reconnectTime
 function setState(s) { document.body.dataset.state = s; $("stateLabel").textContent = LABELS[s] || s; }
 function setConn(on, label) { $("conn").dataset.on = String(on); $("connText").textContent = label; }
 function refreshControls() {
+  send.hidden = busy; $("stop").hidden = !busy;
   send.disabled = !ready || busy;
   mic.disabled = !ready || (busy && !recorder) || !micSupported;
 }
@@ -192,6 +216,10 @@ function handle(m) {
       if (!bot) bot = add("bot", "");
       bot.textContent = m.message; bot.classList.remove("live");
       if ($("speak").checked && m.message) speak(m.message);
+      finishTurn("idle"); break;
+    case "stopped":
+      if (bot) { bot.classList.remove("live"); bot.textContent += "  [interrompido]"; }
+      else add("note", "Interrompido.");
       finishTurn("idle"); break;
     case "error":
       if (bot) { bot.classList.remove("live"); bot = null; }
@@ -266,6 +294,68 @@ $("clear").addEventListener("click", () => {
   add("note", "Nova conversa iniciada.");
   if (ws) ws.close();     // reconecta já com a sessão nova
 });
+
+// ---- Parar tudo: o servidor interrompe o LLM e a ferramenta em curso e descarta confirmações pendentes ----
+$("stop").addEventListener("click", async () => {
+  $("stop").disabled = true;
+  try {
+    const r = await fetch("/stop", { method: "POST", headers: authHeaders() });
+    if (!r.ok) throw new Error(r.status);
+  } catch (e) { add("err", "Não consegui enviar o pedido de parar."); }
+  finally { $("stop").disabled = false; }
+});
+
+// ---- Aprovações: ações sensíveis esperando o seu OK, explicadas pelo servidor (nunca pelo modelo) ----
+const apprBox = $("approvals");
+let apprSeen = new Set(), apprTimer = null;
+async function api(path, method = "GET") {
+  const r = await fetch(path, { method, headers: authHeaders() });
+  return { ok: r.ok, status: r.status, body: await r.json().catch(() => ({})) };
+}
+function tag(cls, t) { const s = document.createElement("span"); s.className = "tag " + cls; s.textContent = t; return s; }
+function renderApprovals(list) {
+  apprBox.textContent = "";
+  for (const a of list) {
+    const i = a.info || {};
+    const card = document.createElement("div"); card.className = "appr";
+    const h = document.createElement("h2"); h.textContent = "Autorizar: " + (i.titulo || a.tool); card.appendChild(h);
+    const p = document.createElement("p"); p.textContent = i.efeito || ""; card.appendChild(p);
+    const facts = document.createElement("div"); facts.className = "facts";
+    facts.appendChild(tag("", "onde: " + (i.onde || "?")));
+    facts.appendChild(tag(i.sai_do_pc ? "risk" : "safe", i.sai_do_pc ? "dados saem do PC" : "nada sai do PC"));
+    facts.appendChild(tag(i.reversivel ? "safe" : "risk", i.reversivel ? "dá para desfazer" : "não dá para desfazer"));
+    facts.appendChild(tag("", "pedido de: " + (i.origem || a.session)));
+    card.appendChild(facts);
+    const left = document.createElement("div"); left.className = "left"; left.textContent = `expira em ${a.seconds_left}s`; card.appendChild(left);
+    const btns = document.createElement("div"); btns.className = "btns";
+    const no = document.createElement("button"); no.className = "no"; no.textContent = "Negar";
+    const yes = document.createElement("button"); yes.className = "yes"; yes.textContent = "Aprovar";
+    const decide = async (what) => {
+      yes.disabled = no.disabled = true;
+      const r = await api(`/approvals/${encodeURIComponent(a.session)}/${what}`, "POST");
+      if (what === "approve") add("note", r.ok ? (r.body.ok ? `Feito: ${i.titulo || a.tool}.` : `Não consegui: ${(r.body.result && r.body.result.error) || "erro"}`) : "O pedido já expirou ou foi decidido.");
+      else add("note", r.ok ? "Negado. Nada foi feito." : "O pedido já tinha sido decidido.");
+      pollApprovals();
+    };
+    no.addEventListener("click", () => decide("deny")); yes.addEventListener("click", () => decide("approve"));
+    btns.append(no, yes); card.appendChild(btns);
+    apprBox.appendChild(card);
+  }
+}
+async function pollApprovals() {
+  if (document.hidden) return;
+  try {
+    const r = await api("/approvals");
+    if (!r.ok) return;
+    const list = r.body.approvals || [];
+    const keys = new Set(list.map((a) => a.session + a.tool + JSON.stringify(a.arguments)));
+    if ([...keys].some((k) => !apprSeen.has(k)) && navigator.vibrate) navigator.vibrate([120, 60, 120]);
+    apprSeen = keys;
+    renderApprovals(list);
+  } catch (e) {}
+}
+apprTimer = setInterval(pollApprovals, 2000);
+document.addEventListener("visibilitychange", pollApprovals);
 
 add("note", "Escreva ou use o microfone.");
 refreshControls();

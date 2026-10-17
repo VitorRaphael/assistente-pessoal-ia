@@ -22,10 +22,11 @@ Checklist vivo. Marcar `[x]` ao concluir (com commit) e registrar no [[Diario-de
 - [ ] Teste A/B da iGPU (avisar antes; derruba a Sexta Feira)
 
 ## Etapa 1 — Permissão explicada e botão de parar (núcleo de segurança)
-- [ ] Tela de permissão no celular: o que será feito, onde, quem pediu, o que sai do PC, Aprovar/Negar
-- [ ] Mesma tela para aprovações vindas da delegação à nuvem
-- [ ] Botão de parar: cancela a corrida do agente e ações em andamento (não desfaz o que já foi feito)
-- [ ] Testes + documentação + commit
+- [x] Tela de permissão no celular: o que será feito, onde, quem pediu, o que sai do PC, Aprovar/Negar (cartões em `index.html`, consulta `/approvals` a cada 2 s; falta validar no celular real)
+- [ ] Mesma tela para aprovações vindas da delegação à nuvem (`sai_do_pc` já existe no `info`; liga na Etapa 2/5)
+- [x] Botão de parar: cancela a corrida do agente e ações em andamento (não desfaz o que já foi feito). `POST /stop` + botão vermelho no lugar do enviar; validado ao vivo (parou o LLM em ~4 s)
+- [x] Testes + documentação + commit (521 testes)
+- [ ] Pendente: aprovação só com digital/passkey (Fase 3) — hoje qualquer aparelho com o token aprova; botão de parar também no tablet
 
 ## Etapa 2 — Registro de delegações e painel
 - [ ] Formato do registro: quem recebeu, por quê (regra), tempo, cota, resultado
