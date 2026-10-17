@@ -35,7 +35,8 @@ Checklist vivo. Marcar `[x]` ao concluir (com commit) e registrar no [[Diario-de
 - [x] Contador de cota do Gemini (`delegations.quota()/quota_ok()`, janela móvel, reserva para o uso manual). O limite (200/24 h) é ESTIMATIVA de fórum: medir e ajustar em `gemini_quota_limit`
 
 ## Etapa 3 — Janelas de conversa
-- [ ] Lista, criar, renomear e apagar conversas (usa `session_id`)
+- [x] Lista, criar, renomear e apagar conversas (usa `session_id`; tabela `conversations`, menu "☰ Conversas" no painel do celular, histórico carregado ao abrir). Falta validar no celular real
+- [ ] O modo `estudo` já existe como marca da conversa; o comportamento é da Etapa 6
 
 ## Etapa 4 — Ver o PC e o notebook no tablet
 - [ ] Print periódico do PC e do notebook

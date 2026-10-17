@@ -27,3 +27,9 @@ def _ambiente_grafico_falso(monkeypatch):
 def _delegacoes_isoladas(tmp_path, monkeypatch):
     """Nenhum teste escreve no registro real de delegações (data/delegations.jsonl)."""
     monkeypatch.setattr(settings, "delegation_path", str(tmp_path / "delegations.jsonl"))
+
+
+@pytest.fixture(autouse=True)
+def _historico_isolado(tmp_path, monkeypatch):
+    """Nenhum teste escreve no histórico real de conversas (data/history.db)."""
+    monkeypatch.setattr(settings, "history_db_path", str(tmp_path / "history.db"))

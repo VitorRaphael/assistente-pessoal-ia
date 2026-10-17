@@ -11,7 +11,7 @@ from app.services.delegation import delegations
 from app.services.agent import AgentError, AgentStopped, AgentUnavailableError, agent
 from app.services.skills.presence import presence
 from app.services.assistant import DEFAULT_SESSION
-from app.services.history import history
+from app.services.history import MODES, SESSION_ID, history
 from app.services.lighting import LightingError, State, lighting
 from app.services.stt import STTError, stt
 from app.services.tts import TTSError, tts
@@ -110,6 +110,48 @@ async def _ask(message: str, session_id: str) -> str:
 async def chat(req: ChatRequest):
     async with lighting.activity(State.THINKING):
         return ChatResponse(response=await _ask(req.message, req.session_id))
+
+
+class NewConversation(BaseModel):
+    mode: str = "principal"
+    title: str = ""
+
+
+class RenameConversation(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+
+
+def _valid_session(session_id: str) -> str:
+    if not SESSION_ID.match(session_id):
+        raise HTTPException(status_code=422, detail="Identificador de conversa inválido")
+    return session_id
+
+
+@router.get("/conversations")
+async def conversations_list(all: bool = False):
+    """Janelas de conversa (as do painel/celular; `?all=true` inclui voz, CLI e outras origens), mais recente primeiro."""
+    return {"modes": list(MODES), "conversations": history.list_conversations("" if all else "web-")}
+
+
+@router.post("/conversations")
+async def conversations_create(req: NewConversation):
+    if req.mode not in MODES:
+        raise HTTPException(status_code=422, detail=f"Modo inválido. Use: {', '.join(MODES)}")
+    return history.create_conversation(req.mode, req.title)
+
+
+@router.post("/conversations/{session_id}/rename")
+async def conversations_rename(session_id: str, req: RenameConversation):
+    if not history.rename_conversation(_valid_session(session_id), req.title):
+        raise HTTPException(status_code=404, detail="Conversa não encontrada")
+    return history.get_conversation(session_id)
+
+
+@router.delete("/conversations/{session_id}")
+async def conversations_delete(session_id: str):
+    if not history.delete_conversation(_valid_session(session_id)):
+        raise HTTPException(status_code=404, detail="Conversa não encontrada")
+    return {"deleted": True}
 
 
 @router.get("/chat/{session_id}/history")

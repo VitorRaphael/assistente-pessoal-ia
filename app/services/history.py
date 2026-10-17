@@ -1,8 +1,15 @@
 import json
+import re
+import secrets
 import sqlite3
 from pathlib import Path
 
 from app.core.config import settings
+from app.core.security import redact
+
+MODES = ("principal", "estudo")  # 'estudo' ganha comportamento próprio na Etapa 6; por ora só marca a conversa
+SESSION_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+TITLE_MAX = 60
 
 
 class HistoryStore:
@@ -30,6 +37,22 @@ class HistoryStore:
             "content TEXT NOT NULL, "
             "upto_id INTEGER NOT NULL)"  # o resumo cobre as mensagens com id <= upto_id
         )
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS conversations ("
+            "session_id TEXT PRIMARY KEY, "
+            "title TEXT NOT NULL DEFAULT '', "
+            "mode TEXT NOT NULL DEFAULT 'principal', "
+            "created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f','now')), "
+            "updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f','now')))"
+        )
+        missing = conn.execute("SELECT session_id, MAX(created_at) FROM messages WHERE session_id NOT IN "
+                               "(SELECT session_id FROM conversations) GROUP BY session_id").fetchall()
+        if missing:  # sessões que já tinham mensagens antes das "janelas" (ou criadas por outro caminho) entram na lista
+            with conn:
+                for sid, last in missing:
+                    first = conn.execute("SELECT content FROM messages WHERE session_id = ? AND role = 'user' AND meta IS NULL ORDER BY id LIMIT 1", (sid,)).fetchone()
+                    title = str(redact(" ".join(first[0].split())[:TITLE_MAX])) if first else ""
+                    conn.execute("INSERT OR IGNORE INTO conversations (session_id, title, created_at, updated_at) VALUES (?, ?, ?, ?)", (sid, title, last, last))
         return conn
 
     def add(self, session_id: str, *messages: tuple) -> None:
@@ -45,6 +68,15 @@ class HistoryStore:
                     "INSERT INTO messages (session_id, role, content, meta) VALUES (?, ?, ?, ?)",
                     [(session_id, m[0], m[1], json.dumps(m[2], ensure_ascii=False) if len(m) > 2 else None) for m in messages],
                 )
+                conn.execute(  # toda sessão com mensagens vira uma "janela de conversa" (as antigas aparecem sozinhas)
+                    "INSERT INTO conversations (session_id) VALUES (?) "
+                    "ON CONFLICT(session_id) DO UPDATE SET updated_at = strftime('%Y-%m-%d %H:%M:%f','now')",
+                    (session_id,),
+                )
+                first_user = next((m[1] for m in messages if m[0] == "user" and len(m) == 2), None)
+                if first_user:  # título = começo da primeira pergunta (mascarado); só se ainda não tem
+                    conn.execute("UPDATE conversations SET title = ? WHERE session_id = ? AND title = ''",
+                                 (str(redact(" ".join(first_user.split())[:TITLE_MAX])), session_id))
         finally:
             conn.close()
 
@@ -118,6 +150,64 @@ class HistoryStore:
                 message.update(json.loads(meta))
             messages.append(message)
         return (found[0] if found else None), messages
+
+    # ---- janelas de conversa ----
+    @staticmethod
+    def _iso(ts: str | None) -> str | None:
+        return ts.replace(" ", "T") + "Z" if ts else None  # CURRENT_TIMESTAMP do SQLite é UTC
+
+    def create_conversation(self, mode: str = "principal", title: str = "") -> dict:
+        if mode not in MODES:
+            raise ValueError(f"modo inválido: {mode}")
+        session_id = "web-" + secrets.token_hex(4)
+        conn = self._connect()
+        try:
+            with conn:
+                conn.execute("INSERT INTO conversations (session_id, title, mode) VALUES (?, ?, ?)",
+                             (session_id, str(redact(" ".join(title.split())[:TITLE_MAX])), mode))
+        finally:
+            conn.close()
+        return self.get_conversation(session_id)
+
+    def list_conversations(self, prefix: str = "web-", limit: int = 100) -> list[dict]:
+        """Janelas de conversa, a mais recente primeiro. `prefix=""` inclui as sessões de outras origens (voz, CLI)."""
+        conn = self._connect()
+        try:
+            rows = conn.execute(
+                "SELECT c.session_id, c.title, c.mode, c.created_at, c.updated_at, "
+                "(SELECT COUNT(*) FROM messages m WHERE m.session_id = c.session_id AND m.meta IS NULL), "
+                "(SELECT content FROM messages m WHERE m.session_id = c.session_id AND m.meta IS NULL AND m.role = 'assistant' "
+                " ORDER BY m.id DESC LIMIT 1) "
+                "FROM conversations c ORDER BY c.updated_at DESC, c.rowid DESC"
+            ).fetchall()
+        finally:
+            conn.close()
+        out = [{"id": sid, "title": title or "Nova conversa", "mode": mode, "created_at": self._iso(created),
+                "updated_at": self._iso(updated), "messages": count, "preview": " ".join((last or "").split())[:80]}
+               for sid, title, mode, created, updated, count, last in rows if sid.startswith(prefix)]
+        return out[:limit]
+
+    def get_conversation(self, session_id: str) -> dict | None:
+        return next((c for c in self.list_conversations(prefix="", limit=100_000) if c["id"] == session_id), None)
+
+    def rename_conversation(self, session_id: str, title: str) -> bool:
+        conn = self._connect()
+        try:
+            with conn:
+                return conn.execute("UPDATE conversations SET title = ? WHERE session_id = ?",
+                                    (str(redact(" ".join(title.split())[:TITLE_MAX])), session_id)).rowcount > 0
+        finally:
+            conn.close()
+
+    def delete_conversation(self, session_id: str) -> bool:
+        """Apaga mensagens, resumo e a própria janela. False se ela não existia."""
+        removed = self.clear(session_id)
+        conn = self._connect()
+        try:
+            with conn:
+                return conn.execute("DELETE FROM conversations WHERE session_id = ?", (session_id,)).rowcount > 0 or removed > 0
+        finally:
+            conn.close()
 
     def clear(self, session_id: str) -> int:
         conn = self._connect()

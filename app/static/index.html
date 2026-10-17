@@ -97,16 +97,44 @@
   .appr .yes { background: var(--ok); color: #00241a; border-color: var(--ok); }
   .appr .no { color: var(--err); border-color: #6b2a33; }
   .appr .left { font-size: 11px; color: var(--dim); }
+  #menu { width: auto; height: 34px; border-radius: 10px; padding: 0 12px; font-size: 13px; }
+  #drawer { position: fixed; inset: 0; z-index: 20; display: flex; }
+  #drawer[hidden] { display: none; }
+  #drawer .shade { flex: 1; background: #000a; }
+  #drawer .sheet { width: min(88vw, 360px); order: -1; background: var(--bg); border-right: 1px solid var(--line); display: flex; flex-direction: column;
+                   padding: max(14px, env(safe-area-inset-top)) 14px 14px; }
+  #drawer h2 { margin: 0 0 10px; font-size: 12px; letter-spacing: .25em; color: var(--dim); text-transform: uppercase; }
+  #newConv { width: 100%; height: 44px; border-radius: 12px; background: var(--accent); color: #00222e; border-color: var(--accent); font-weight: 600; margin-bottom: 10px; }
+  #convs { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+  .conv { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 9px 12px; cursor: pointer; }
+  .conv.cur { border-color: var(--accent); }
+  .conv .t { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+  .conv .p { font-size: 12px; color: var(--dim); overflow-wrap: anywhere; margin-top: 2px; }
+  .conv .m { display: flex; gap: 10px; align-items: center; font-size: 11px; color: var(--dim); margin-top: 6px; }
+  .conv .m span.mode { border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; }
+  .conv .m button { all: unset; cursor: pointer; text-decoration: underline; margin-left: auto; }
+  .conv .m button + button { margin-left: 0; color: var(--err); }
+  #curTitle { font-size: 11px; color: var(--dim); text-align: center; min-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
 </head>
 <body data-state="idle">
+<div id="drawer" hidden>
+  <div class="sheet">
+    <h2>Conversas</h2>
+    <button type="button" id="newConv">+ Nova conversa</button>
+    <div id="convs"></div>
+  </div>
+  <div class="shade" id="shade"></div>
+</div>
 <header>
+  <button type="button" id="menu" aria-label="Conversas">☰ Conversas</button>
   <h1>JARVIS</h1>
   <div class="conn" id="conn" data-on="false"><span class="dot"></span><span id="route" title="Por onde você está conectado"></span><span id="connText">conectando…</span></div>
 </header>
 
 <div class="core"><div class="ring"><i></i></div></div>
 <div class="state" id="stateLabel">offline</div>
+<div id="curTitle"></div>
 
 <div id="approvals" aria-live="assertive"></div>
 <main id="log" aria-live="polite"></main>
@@ -228,7 +256,7 @@ function handle(m) {
       finishTurn(m.code === "no_speech" ? "idle" : "error"); break;
   }
 }
-function finishTurn(state) { busy = false; bot = null; userBubble = null; answer = ""; setState(state); refreshControls(); }
+function finishTurn(state) { if (!$("curTitle").textContent) setTimeout(refreshTitle, 300); busy = false; bot = null; userBubble = null; answer = ""; setState(state); refreshControls(); }
 function beginTurn(userText) {
   busy = true; answer = ""; bot = null;
   userBubble = add("user", userText);
@@ -290,11 +318,79 @@ async function speak(msg) {
   } catch (e) { add("note", "Não consegui tocar a voz (o navegador pode exigir um toque antes)."); }
 }
 
-$("clear").addEventListener("click", () => {
-  session = newSid(); log.textContent = "";
-  add("note", "Nova conversa iniciada.");
-  if (ws) ws.close();     // reconecta já com a sessão nova
-});
+// ---- Janelas de conversa: lista, abrir, criar, renomear, apagar (o servidor guarda tudo; o celular só escolhe a sessão) ----
+const drawer = $("drawer");
+const when = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); };
+async function apiJson(path, method = "GET", body) {
+  const r = await fetch(path, { method, headers: { ...authHeaders(), ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  return { ok: r.ok, status: r.status, body: await r.json().catch(() => ({})) };
+}
+function showHistory(messages) {
+  log.textContent = "";
+  if (!messages.length) { add("note", "Escreva ou use o microfone."); return; }
+  for (const m of messages) add(m.role === "user" ? "user" : "bot", m.content);
+}
+async function loadHistory() {
+  try {
+    const r = await apiJson(`/chat/${encodeURIComponent(session)}/history`);
+    if (r.ok) showHistory(r.body.messages || []);
+  } catch (e) {}
+  refreshTitle();
+}
+async function refreshTitle() {
+  try {
+    const r = await apiJson("/conversations");
+    const cur = (r.body.conversations || []).find((c) => c.id === session);
+    $("curTitle").textContent = cur ? cur.title : "";
+  } catch (e) {}
+}
+function switchTo(id) {
+  if (busy) { add("note", "Aguarde a resposta terminar ou toque em parar antes de trocar de conversa."); return; }
+  session = id; try { localStorage.setItem("jarvis.sid", id); } catch (e) {}
+  drawer.hidden = true; log.textContent = "";
+  loadHistory();
+  if (ws) ws.close(); else connect();   // reconecta já com a sessão escolhida
+}
+async function renderConvs() {
+  const box = $("convs"); box.textContent = "";
+  const r = await apiJson("/conversations");
+  const list = r.body.conversations || [];
+  if (!list.length) { const e = document.createElement("div"); e.className = "msg note"; e.textContent = "Nenhuma conversa ainda."; box.appendChild(e); }
+  for (const c of list) {
+    const row = document.createElement("div"); row.className = "conv" + (c.id === session ? " cur" : "");
+    const t = document.createElement("div"); t.className = "t"; t.textContent = c.title; row.appendChild(t);
+    if (c.preview) { const p = document.createElement("div"); p.className = "p"; p.textContent = c.preview; row.appendChild(p); }
+    const m = document.createElement("div"); m.className = "m";
+    const mode = document.createElement("span"); mode.className = "mode"; mode.textContent = c.mode; m.appendChild(mode);
+    const when_ = document.createElement("span"); when_.textContent = `${when(c.updated_at)} · ${c.messages} msg`; m.appendChild(when_);
+    const ren = document.createElement("button"); ren.textContent = "renomear";
+    const del = document.createElement("button"); del.textContent = "apagar";
+    ren.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const name = window.prompt("Novo nome da conversa:", c.title);
+      if (name && name.trim()) { await apiJson(`/conversations/${encodeURIComponent(c.id)}/rename`, "POST", { title: name.trim() }); renderConvs(); refreshTitle(); }
+    });
+    del.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      if (!window.confirm(`Apagar a conversa "${c.title}" e todas as mensagens dela?`)) return;
+      await apiJson(`/conversations/${encodeURIComponent(c.id)}`, "DELETE");
+      if (c.id === session) { await newConversation(); drawer.hidden = true; } else renderConvs();
+    });
+    m.append(ren, del); row.appendChild(m);
+    row.addEventListener("click", () => switchTo(c.id));
+    box.appendChild(row);
+  }
+}
+async function newConversation() {
+  if (busy) { add("note", "Aguarde a resposta terminar ou toque em parar antes de abrir outra conversa."); return; }
+  let id;
+  try { const r = await apiJson("/conversations", "POST", {}); id = r.ok && r.body.id; } catch (e) {}
+  switchTo(id || newSid());
+}
+$("menu").addEventListener("click", () => { drawer.hidden = false; renderConvs(); });
+$("shade").addEventListener("click", () => { drawer.hidden = true; });
+$("newConv").addEventListener("click", newConversation);
+$("clear").addEventListener("click", newConversation);
 
 // ---- Parar tudo: o servidor interrompe o LLM e a ferramenta em curso e descarta confirmações pendentes ----
 $("stop").addEventListener("click", async () => {
@@ -358,8 +454,8 @@ async function pollApprovals() {
 apprTimer = setInterval(pollApprovals, 2000);
 document.addEventListener("visibilitychange", pollApprovals);
 
-add("note", "Escreva ou use o microfone.");
 refreshControls();
+loadHistory();
 connect();
 </script>
 <script>
