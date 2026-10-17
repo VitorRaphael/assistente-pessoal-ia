@@ -95,6 +95,7 @@ class Pending:
     tool: str
     arguments: dict
     expires: float
+    info: dict | None = None  # explicação para a tela de aprovação (montada em código, nunca pelo LLM)
 
 
 class Confirmations:
@@ -109,11 +110,23 @@ class Confirmations:
         item = self._items.get(session)
         return item is not None and item.expires >= self._clock()
 
-    def request(self, session: str, tool: str, arguments: dict) -> None:
+    def request(self, session: str, tool: str, arguments: dict, info: dict | None = None) -> None:
         ttl = self._ttl if self._ttl is not None else settings.confirm_ttl_seconds
         now = self._clock()
         self._items = {k: v for k, v in self._items.items() if v.expires >= now}  # descarta as vencidas
-        self._items[session] = Pending(tool, dict(arguments), self._clock() + ttl)
+        self._items[session] = Pending(tool, dict(arguments), self._clock() + ttl, info)
+
+    def listing(self) -> list[dict]:
+        """Pedidos pendentes de todas as sessões, para a tela de aprovação. Argumentos já mascarados."""
+        now = self._clock()
+        return [{"session": k, "tool": v.tool, "arguments": redact(v.arguments), "info": v.info or {},
+                 "seconds_left": max(0, round(v.expires - now))}
+                for k, v in self._items.items() if v.expires >= now]
+
+    def cancel_all(self) -> int:
+        n = len(self._items)
+        self._items.clear()
+        return n
 
     def take(self, session: str) -> Pending | None:
         item = self._items.pop(session, None)

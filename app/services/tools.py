@@ -31,6 +31,21 @@ class Tool:
     parameters: dict  # JSON Schema dos argumentos
     handler: Handler
     tier: Tier = Tier.ACTION  # nível de permissão; SENSITIVE exige confirmação do usuário
+    title: str = ""           # nome curto na tela de aprovação
+    effect: str = ""          # o que vai acontecer, em português simples; aceita {argumentos}
+    reversible: bool = True   # dá para desfazer depois?
+
+    def explain(self, args: dict, session: str) -> dict:
+        """Texto da tela de aprovação, montado em código a partir da própria ferramenta (nunca pelo LLM)."""
+        class _Safe(dict):
+            def __missing__(self, key):
+                return "?"
+        try:
+            effect = self.effect.format_map(_Safe({k: redact(v, k) for k, v in args.items()})) if self.effect else self.description
+        except (ValueError, IndexError):
+            effect = self.description
+        return {"titulo": self.title or self.name, "efeito": effect, "onde": args.get("dispositivo") or "notebook",
+                "reversivel": self.reversible, "sai_do_pc": False, "origem": session}
 
     def schema(self) -> dict:
         """Formato esperado pelo campo `tools` do Ollama."""
@@ -74,7 +89,7 @@ class ToolRegistry:
                 arguments = json.loads(arguments or "{}")
             args = arguments or {}
             if tool.tier is Tier.SENSITIVE and not confirmed:
-                confirmations.request(session, name, args)
+                confirmations.request(session, name, args, tool.explain(args, session))
                 what = f"{name}({redact(args)})"  # o usuário confirma sabendo EXATAMENTE o que vai rodar
                 result = {"ok": False, "needs_confirmation": True, "pending": what,
                           "error": f"Ação sensível pendente: {what}. Diga ao usuário exatamente isso e peça 'confirmo' ou 'cancela'. Nada foi executado."}
@@ -472,6 +487,9 @@ def build_default_registry() -> ToolRegistry:
             "required": ["nome", "conteudo"]},
         handler=_file_write_tool,
         tier=Tier.SENSITIVE,
+        title='Criar arquivo',
+        effect='Cria o arquivo novo "{nome}" na pasta ~/Jarvis com um texto curto. Nunca sobrescreve um arquivo existente.',
+        reversible=True,
     ))
     registry.register(Tool(
         name="apagar_arquivo",
@@ -482,6 +500,9 @@ def build_default_registry() -> ToolRegistry:
             "required": ["nome"]},
         handler=_file_delete_tool,
         tier=Tier.SENSITIVE,
+        title='Apagar arquivo',
+        effect='Manda o arquivo "{nome}" da pasta ~/Jarvis para a lixeira. Não mexe em outras pastas.',
+        reversible=True,
     ))
     registry.register(Tool(
         name="notificar",
@@ -492,6 +513,9 @@ def build_default_registry() -> ToolRegistry:
             "required": ["texto"]},
         handler=_notify_tool,
         tier=Tier.SENSITIVE,
+        title='Mostrar notificação',
+        effect='Mostra na tela a mensagem: "{texto}".',
+        reversible=True,
     ))
     registry.register(Tool(
         name="abrir_app_no_aparelho",
@@ -502,6 +526,9 @@ def build_default_registry() -> ToolRegistry:
             "required": ["app"]},
         handler=_open_app_device_tool,
         tier=Tier.SENSITIVE,
+        title='Abrir aplicativo',
+        effect='Abre o aplicativo "{app}" (da lista fixa).',
+        reversible=True,
     ))
     registry.register(Tool(
         name="ver_auditoria",

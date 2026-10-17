@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 
 from app.core.config import origin_allowed, settings
 from app.core.security import token_valid
-from app.services.agent import AgentError, AgentUnavailableError, agent
+from app.services.agent import AgentError, AgentStopped, AgentUnavailableError, agent
 from app.services.skills.presence import presence
 from app.services.assistant import DEFAULT_SESSION
 from app.services.history import history
@@ -15,6 +15,8 @@ from app.services.stt import STTError, stt
 from app.services.tts import TTSError, tts
 
 router = APIRouter()
+
+STOPPED_TEXT = "Interrompido."
 
 
 class ChatRequest(BaseModel):
@@ -32,6 +34,32 @@ async def presence_state():
     return presence.status()
 
 
+@router.post("/stop")
+async def stop():
+    """Botão "parar": interrompe tudo o que o Jarvis está fazendo agora e descarta pedidos de confirmação pendentes."""
+    return agent.stop_all()
+
+
+@router.get("/approvals")
+async def approvals():
+    return {"approvals": agent.approvals()}
+
+
+@router.post("/approvals/{session_id}/approve")
+async def approve(session_id: str):
+    done = await agent.approve(session_id)
+    if done is None:
+        raise HTTPException(status_code=404, detail="Não há pedido pendente (ele pode ter expirado ou já foi decidido).")
+    return {"tool": done["tool"], "ok": bool(done["result"].get("ok")), "result": done["result"]}
+
+
+@router.post("/approvals/{session_id}/deny")
+async def deny(session_id: str):
+    if not agent.deny(session_id):
+        raise HTTPException(status_code=404, detail="Não há pedido pendente.")
+    return {"denied": True}
+
+
 @router.get("/health")
 async def health():
     return {"status": "ok", "name": settings.app_name, "version": settings.version}
@@ -45,6 +73,8 @@ async def _ask(message: str, session_id: str) -> str:
     """
     try:
         return await agent.run(message, session_id)
+    except AgentStopped:
+        return STOPPED_TEXT
     except AgentUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc))
     except AgentError as exc:
@@ -163,10 +193,14 @@ async def _ws_answer(ws: WebSocket, text: str, session_id: str) -> None:
         parts = []
         async with lighting.activity(State.THINKING):
             # aclosing: se o cliente cair no meio, o gerador do agente é fechado na hora.
-            async with aclosing(agent.stream(text, session_id)) as pieces:
-                async for piece in pieces:  # só a resposta final; a fase de ferramentas é silenciosa
-                    parts.append(piece)
-                    await ws.send_json({"type": "token", "message": piece})
+            try:
+                async with aclosing(agent.stream(text, session_id)) as pieces:
+                    async for piece in pieces:  # só a resposta final; a fase de ferramentas é silenciosa
+                        parts.append(piece)
+                        await ws.send_json({"type": "token", "message": piece})
+            except AgentStopped:  # dentro do bloco de iluminação: parar não pisca vermelho
+                await ws.send_json({"type": "stopped", "message": STOPPED_TEXT})
+                return
         await ws.send_json({"type": "done", "message": "".join(parts).strip()})
     except AgentError as exc:
         await ws.send_json({"type": "error", "message": str(exc)})

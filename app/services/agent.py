@@ -1,12 +1,14 @@
 """Agent loop: o LLM decide se chama ferramentas, o laço as executa e devolve a resposta final."""
+import asyncio
 import json
 import logging
 import re
 from collections.abc import AsyncIterator
+from contextlib import aclosing
 
 from app.services.assistant import DEFAULT_SESSION, Assistant, assistant, estimate_tokens
 from app.services.brain import BrainError, OllamaBrain, brain as default_brain
-from app.core.security import Tier, redact
+from app.core.security import Tier, audit, confirmations, redact
 from app.services.history import history
 from app.services.router import IntentRouter, render, router as default_router
 from app.services.tools import ToolRegistry, build_default_registry
@@ -206,6 +208,10 @@ class AgentError(Exception):
     """O laço não conseguiu produzir uma resposta (resposta vazia ou limite de rodadas)."""
 
 
+class AgentStopped(Exception):
+    """O usuário apertou "parar": o laço foi interrompido. Nada vai ao histórico."""
+
+
 class AgentUnavailableError(AgentError):
     """O LLM está fora do ar ou respondeu algo inválido."""
 
@@ -234,8 +240,69 @@ class Agent:
         self._llm = llm or default_brain
         self._tools = tools or build_default_registry()
         self._router = router  # None = tudo passa pelo LLM (o padrão nos testes); o `agent` global usa o roteador
+        self._stop_gen = 0  # sobe a cada "parar"; um pedido iniciado antes dele é interrompido
+        self._active = 0    # pedidos em andamento
 
-    async def _fast_path(self, message: str, session_id: str) -> str | None:
+    def stop_all(self) -> dict:
+        """Botão "parar": interrompe todo pedido em andamento (o LLM e a ferramenta que estiver rodando) e
+        descarta as confirmações pendentes. Não desfaz o que já foi feito."""
+        stopped = self._active
+        self._stop_gen += 1
+        cancelled = confirmations.cancel_all()
+        audit.record(session="*", tool="parar", tier="action", ok=True, stopped=stopped, cancelled_pending=cancelled)
+        return {"stopped": stopped, "cancelled_pending": cancelled}
+
+    def approvals(self) -> list[dict]:
+        """Ações sensíveis esperando o seu OK (todas as sessões), com a explicação para a tela de aprovação."""
+        return confirmations.listing()
+
+    async def approve(self, session: str) -> dict | None:
+        """Aprovação pela tela (equivale ao "confirmo" falado). None = não há pedido ou ele expirou."""
+        done = await self._tools.confirm(session)
+        if done:
+            audit.record(session=session, tool="aprovar_pela_tela", tier="action", ok=bool(done["result"].get("ok")), approved=done["tool"])
+        return done
+
+    def deny(self, session: str) -> bool:
+        denied = self._tools.cancel_pending(session)
+        if denied:
+            audit.record(session=session, tool="negar_pela_tela", tier="action", ok=True)
+        return denied
+
+    def _check(self, gen: int) -> None:
+        if self._stop_gen != gen:
+            raise AgentStopped()
+
+    async def _guard_call(self, coro, gen: int):
+        """Espera `coro` verificando o "parar" a cada 0,2 s; ao parar, cancela a espera (e a requisição em curso)."""
+        task = asyncio.ensure_future(coro)
+        try:
+            while not task.done():
+                await asyncio.wait({task}, timeout=0.2)
+                if self._stop_gen != gen:
+                    raise AgentStopped()
+            return task.result()
+        finally:
+            if not task.done():
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)  # espera o cancelamento terminar (libera o gerador do LLM)
+
+    async def _guard_stream(self, it, gen: int):
+        """Itera o stream do LLM com a mesma vigia: até o prefill (sem nenhum pedaço ainda) pode ser interrompido."""
+        it = it.__aiter__()
+        try:
+            while True:
+                try:
+                    item = await self._guard_call(it.__anext__(), gen)
+                except StopAsyncIteration:
+                    return
+                yield item
+        finally:
+            aclose = getattr(it, "aclose", None)
+            if aclose:
+                await aclose()
+
+    async def _fast_path(self, message: str, session_id: str, gen: int) -> str | None:
         """Pedidos básicos sem LLM: confirmação/cancelamento, ou ferramenta escolhida pelo roteador. None = segue para o LLM."""
         if self._router is None:
             return None
@@ -255,7 +322,7 @@ class Agent:
             answer = render(route, {})
             history.add(session_id, ("user", message), ("assistant", answer))
             return answer
-        result = await self._tools.execute(route.tool, route.arguments, session_id)
+        result = await self._guard_call(self._tools.execute(route.tool, route.arguments, session_id), gen)
         log.info("roteador: %s(%s) -> ok=%s", route.tool, redact(route.arguments), result.get("ok"))
         answer = (f"Vou executar {result['pending']}. Diga 'confirmo' para executar ou 'cancela'."
                   if result.get("needs_confirmation") else render(route, result))
@@ -265,13 +332,13 @@ class Agent:
         assistant.schedule_summary(session_id)
         return answer
 
-    async def _read_and_answer(self, message: str, session_id: str) -> str | None:
+    async def _read_and_answer(self, message: str, session_id: str, gen: int) -> str | None:
         """"Lê o arquivo X e me diz Y": o roteador lê (não depende do modelo escolher a ferramenta) e o modelo, SEM ferramentas,
         só responde sobre o texto, que vai delimitado como dado não confiável. None = não é esse tipo de pedido."""
         if self._router is None or not (parsed := self._router.match_read_task(message)):
             return None
         route, task = parsed
-        result = await self._tools.execute(route.tool, route.arguments, session_id)
+        result = await self._guard_call(self._tools.execute(route.tool, route.arguments, session_id), gen)
         log.info("roteador: %s(%s) -> ok=%s (leitura + resposta)", route.tool, redact(route.arguments), result.get("ok"))
         call = {"function": {"name": route.tool, "arguments": route.arguments}}
         if not result.get("ok"):
@@ -284,7 +351,7 @@ class Agent:
             ]
             text = ""
             try:
-                async for item in self._llm.chat_stream(prompt, None):
+                async for item in self._guard_stream(self._llm.chat_stream(prompt, None), gen):
                     if isinstance(item, str):
                         text += item
             except BrainError as exc:
@@ -304,6 +371,19 @@ class Agent:
         return "".join([piece async for piece in self.stream(message, session_id)]).strip()
 
     async def stream(self, message: str, session_id: str = DEFAULT_SESSION) -> AsyncIterator[str]:
+        """Roda `_stream` contando o pedido como ativo e fixando a geração do "parar" no início.
+
+        `AgentStopped` sobe para o chamador (as rotas a transformam em "Interrompido")."""
+        gen = self._stop_gen
+        self._active += 1
+        try:
+            async with aclosing(self._stream(message, session_id, gen)) as pieces:
+                async for piece in pieces:
+                    yield piece
+        finally:
+            self._active -= 1
+
+    async def _stream(self, message: str, session_id: str, gen: int) -> AsyncIterator[str]:
         """Roda o laço e emite a resposta ao usuário em pedaços, conforme o LLM a escreve.
 
         Toda rodada é pedida em streaming, mas só o texto sai para o chamador. Uma rodada com `tool_calls`
@@ -311,10 +391,10 @@ class Agent:
         é a resposta final e é emitida incrementalmente, sem uma segunda chamada ao Ollama.
         O par pergunta/resposta só vai ao histórico se o laço terminar por completo.
         """
-        if (fast := await self._fast_path(message, session_id)) is not None:
+        if (fast := await self._fast_path(message, session_id, gen)) is not None:
             yield fast
             return
-        if (read := await self._read_and_answer(message, session_id)) is not None:
+        if (read := await self._read_and_answer(message, session_id, gen)) is not None:
             yield read
             return
         negated = is_negated_action(message)  # só leitura: o modelo pode conversar, nunca executar efeito
@@ -344,7 +424,7 @@ class Agent:
             lead = "\n\n" if emitted else ""
             held, flushing, reply = "", False, None
             try:
-                async for item in self._llm.chat_stream(messages, schemas or None):
+                async for item in self._guard_stream(self._llm.chat_stream(messages, schemas or None), gen):
                     if isinstance(item, dict):
                         reply = item
                     elif flushing:
@@ -405,7 +485,8 @@ class Agent:
                     log.warning("ferramenta %s bloqueada: o turno leu conteúdo de arquivo (possível injeção)", name)
                     result = {"ok": False, "error": "Bloqueado: este pedido leu conteúdo de arquivo ou nega uma ação, então não pode disparar ações. Se o usuário quer a ação, ele deve pedir direto."}
                 else:
-                    result = await self._tools.execute(name, args, session_id)
+                    self._check(gen)
+                    result = await self._guard_call(self._tools.execute(name, args, session_id), gen)
                 log.info("tool %s(%s) -> ok=%s", name, redact(args), result.get("ok"))
                 for_model = result
                 if name in FILE_TOOLS:
