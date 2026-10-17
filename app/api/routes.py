@@ -5,7 +5,9 @@ from fastapi import APIRouter, File, HTTPException, Response, UploadFile, WebSoc
 from pydantic import BaseModel, Field
 
 from app.core.config import origin_allowed, settings
+from app.core.dataguard import check_outbound
 from app.core.security import token_valid
+from app.services.delegation import delegations
 from app.services.agent import AgentError, AgentStopped, AgentUnavailableError, agent
 from app.services.skills.presence import presence
 from app.services.assistant import DEFAULT_SESSION
@@ -58,6 +60,29 @@ async def deny(session_id: str):
     if not agent.deny(session_id):
         raise HTTPException(status_code=404, detail="Não há pedido pendente.")
     return {"denied": True}
+
+
+@router.get("/delegations")
+async def delegations_list(limit: int = 50, executor: str | None = None):
+    """Painel: tarefas em andamento (ao vivo) e histórico recente, mais recentes primeiro."""
+    return {"active": delegations.active(), "items": delegations.tail(max(1, min(limit, 500)), executor)}
+
+
+@router.get("/delegations/stats")
+async def delegations_stats(hours: float = 24.0):
+    return {**delegations.stats(max(0.1, min(hours, 24 * 30))), "quota": {"gemini": delegations.quota("gemini")}}
+
+
+class OutboundCheck(BaseModel):
+    text: str = ""
+    path: str | None = None
+
+
+@router.post("/outbound/check")
+async def outbound_check(req: OutboundCheck):
+    """Simula o filtro de saída (nível A) SEM enviar nada: diz se o conteúdo poderia ir para a nuvem e por quê."""
+    d = check_outbound(req.text, req.path)
+    return {"allowed": d.allowed, "level": d.level, "reasons": d.reasons, "masked": d.text}
 
 
 @router.get("/health")

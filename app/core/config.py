@@ -53,6 +53,10 @@ class Settings(BaseSettings):
     api_token: str = ""  # JARVIS_API_TOKEN
     audit_path: str = "data/audit.jsonl"  # registro de toda execução de ferramenta (rotaciona em audit_max_bytes)
     audit_max_bytes: int = 5_000_000
+    delegation_path: str = "data/delegations.jsonl"  # registro de quem recebeu cada tarefa (Jarvis/Gemini/Claude)
+    delegation_max_bytes: int = 5_000_000
+    gemini_quota_limit: int = 200  # estimativa (relatos de fórum: CLI com login pessoal, 24 h móveis); MEDIR e ajustar
+    gemini_quota_window_hours: float = 24.0
     confirm_ttl_seconds: float = 120.0  # validade de um pedido de confirmação ("confirmo")
     # Modo sono (só quando pedido): pedido dentro desta janela => as telas voltam a apagar sozinhas até o fim dela
     sleep_window_start: str = "20:00"

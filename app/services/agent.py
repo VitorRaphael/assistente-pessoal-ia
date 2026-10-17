@@ -9,6 +9,7 @@ from contextlib import aclosing
 from app.services.assistant import DEFAULT_SESSION, Assistant, assistant, estimate_tokens
 from app.services.brain import BrainError, OllamaBrain, brain as default_brain
 from app.core.security import Tier, audit, confirmations, redact
+from app.services.delegation import delegations
 from app.services.history import history
 from app.services.router import IntentRouter, render, router as default_router
 from app.services.tools import ToolRegistry, build_default_registry
@@ -302,22 +303,25 @@ class Agent:
             if aclose:
                 await aclose()
 
-    async def _fast_path(self, message: str, session_id: str, gen: int) -> str | None:
+    async def _fast_path(self, message: str, session_id: str, gen: int, rec: dict) -> str | None:
         """Pedidos básicos sem LLM: confirmação/cancelamento, ou ferramenta escolhida pelo roteador. None = segue para o LLM."""
         if self._router is None:
             return None
         # "confirmo"/"cancela" só são tratados aqui quando HÁ algo pendente; senão é conversa normal ("pode fazer isso?").
         if self._router.is_confirm(message) and self._tools.has_pending(session_id):
+            rec.update(executor="jarvis-roteador", motivo="confirmação de ação pendente (palavra-chave)")
             done = await self._tools.confirm(session_id)
             answer = render_confirmed(done) if done else "O pedido de confirmação expirou."
             history.add(session_id, ("user", message), ("assistant", answer))
             return answer
         if self._router.is_cancel(message) and self._tools.cancel_pending(session_id):
+            rec.update(executor="jarvis-roteador", motivo="cancelamento de ação pendente (palavra-chave)")
             history.add(session_id, ("user", message), ("assistant", "Cancelado."))
             return "Cancelado."
         route = self._router.match(message)
         if route is None:
             return None
+        rec.update(executor="jarvis-roteador", motivo=f"regra do roteador: {route.tool or 'esclarecimento'}", ferramentas=[route.tool] if route.tool else [])
         if route.tool is None:  # pergunta de esclarecimento pronta
             answer = render(route, {})
             history.add(session_id, ("user", message), ("assistant", answer))
@@ -332,12 +336,13 @@ class Agent:
         assistant.schedule_summary(session_id)
         return answer
 
-    async def _read_and_answer(self, message: str, session_id: str, gen: int) -> str | None:
+    async def _read_and_answer(self, message: str, session_id: str, gen: int, rec: dict) -> str | None:
         """"Lê o arquivo X e me diz Y": o roteador lê (não depende do modelo escolher a ferramenta) e o modelo, SEM ferramentas,
         só responde sobre o texto, que vai delimitado como dado não confiável. None = não é esse tipo de pedido."""
         if self._router is None or not (parsed := self._router.match_read_task(message)):
             return None
         route, task = parsed
+        rec.update(executor="jarvis-llm", motivo=f"roteador leu o arquivo ({route.tool}); o modelo só respondeu", ferramentas=[route.tool])
         result = await self._guard_call(self._tools.execute(route.tool, route.arguments, session_id), gen)
         log.info("roteador: %s(%s) -> ok=%s (leitura + resposta)", route.tool, redact(route.arguments), result.get("ok"))
         call = {"function": {"name": route.tool, "arguments": route.arguments}}
@@ -376,14 +381,25 @@ class Agent:
         `AgentStopped` sobe para o chamador (as rotas a transformam em "Interrompido")."""
         gen = self._stop_gen
         self._active += 1
+        rec: dict = {"executor": "jarvis-llm", "motivo": "sem rota direta: conversa ou pedido livre", "ferramentas": []}
+        did = delegations.begin(session_id, message)
+        status, erro = "interrompido", None
         try:
-            async with aclosing(self._stream(message, session_id, gen)) as pieces:
+            async with aclosing(self._stream(message, session_id, gen, rec)) as pieces:
                 async for piece in pieces:
                     yield piece
+            status = "ok"
+        except AgentStopped:
+            status = "parado"
+            raise
+        except Exception as exc:
+            status, erro = "erro", f"{type(exc).__name__}: {exc}"[:200]
+            raise
         finally:
             self._active -= 1
+            delegations.finish(did, status, erro=erro, **rec)
 
-    async def _stream(self, message: str, session_id: str, gen: int) -> AsyncIterator[str]:
+    async def _stream(self, message: str, session_id: str, gen: int, rec: dict) -> AsyncIterator[str]:
         """Roda o laço e emite a resposta ao usuário em pedaços, conforme o LLM a escreve.
 
         Toda rodada é pedida em streaming, mas só o texto sai para o chamador. Uma rodada com `tool_calls`
@@ -391,10 +407,10 @@ class Agent:
         é a resposta final e é emitida incrementalmente, sem uma segunda chamada ao Ollama.
         O par pergunta/resposta só vai ao histórico se o laço terminar por completo.
         """
-        if (fast := await self._fast_path(message, session_id, gen)) is not None:
+        if (fast := await self._fast_path(message, session_id, gen, rec)) is not None:
             yield fast
             return
-        if (read := await self._read_and_answer(message, session_id, gen)) is not None:
+        if (read := await self._read_and_answer(message, session_id, gen, rec)) is not None:
             yield read
             return
         negated = is_negated_action(message)  # só leitura: o modelo pode conversar, nunca executar efeito
@@ -486,6 +502,7 @@ class Agent:
                     result = {"ok": False, "error": "Bloqueado: este pedido leu conteúdo de arquivo ou nega uma ação, então não pode disparar ações. Se o usuário quer a ação, ele deve pedir direto."}
                 else:
                     self._check(gen)
+                    rec["ferramentas"].append(name)
                     result = await self._guard_call(self._tools.execute(name, args, session_id), gen)
                 log.info("tool %s(%s) -> ok=%s", name, redact(args), result.get("ok"))
                 for_model = result

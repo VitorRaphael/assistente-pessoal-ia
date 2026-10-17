@@ -29,10 +29,10 @@ Checklist vivo. Marcar `[x]` ao concluir (com commit) e registrar no [[Diario-de
 - [ ] Pendente: aprovação só com digital/passkey (Fase 3) — hoje qualquer aparelho com o token aprova; botão de parar também no tablet
 
 ## Etapa 2 — Registro de delegações e painel
-- [ ] Formato do registro: quem recebeu, por quê (regra), tempo, cota, resultado
-- [ ] Painel ao vivo + histórico (FastAPI)
-- [ ] Classificador de dados e filtro de saída em código (nível A) com testes
-- [ ] Contador de cota do Gemini no roteador
+- [x] Formato do registro: quem recebeu, por quê (regra), tempo, cota, resultado (`app/services/delegation.py`, `data/delegations.jsonl`, 0600; o agente registra cada pedido)
+- [x] Painel ao vivo + histórico (FastAPI): `/painel` (`painel.html`), link no painel do celular; falta ver no tablet/celular
+- [x] Classificador de dados e filtro de saída em código (nível A) com testes (`app/core/dataguard.py`): bloqueia segredos, dados pessoais e arquivos fora do projeto/`.env`/`data`/`.git`; ainda NÃO está ligado a nenhum envio (não existe envio)
+- [x] Contador de cota do Gemini (`delegations.quota()/quota_ok()`, janela móvel, reserva para o uso manual). O limite (200/24 h) é ESTIMATIVA de fórum: medir e ajustar em `gemini_quota_limit`
 
 ## Etapa 3 — Janelas de conversa
 - [ ] Lista, criar, renomear e apagar conversas (usa `session_id`)

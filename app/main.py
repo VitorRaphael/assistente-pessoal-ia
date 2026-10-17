@@ -36,7 +36,7 @@ app.include_router(router)
 
 # Só o painel (HTML/PWA) e o /health são públicos; o resto da API exige o token quando JARVIS_API_TOKEN está definido.
 # (O WebSocket confere o token na própria rota: este middleware não vê conexões WebSocket.)
-PUBLIC_PATHS = {"/", "/ui", "/tablet", "/health", "/manifest.webmanifest", "/tablet.webmanifest", "/sw.js"}
+PUBLIC_PATHS = {"/", "/ui", "/tablet", "/painel", "/health", "/manifest.webmanifest", "/tablet.webmanifest", "/sw.js"}
 
 
 @app.middleware("http")
@@ -69,6 +69,12 @@ PWA_ICONS = {"icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-tou
 async def ui() -> FileResponse:
     """Painel web (um único HTML, sem dependências externas) para tablet/celular na rede local."""
     return FileResponse(INDEX_HTML, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/painel", include_in_schema=False)
+async def painel_ui() -> FileResponse:
+    """Painel de delegações: ao vivo + histórico (a página é pública; os dados exigem o token)."""
+    return FileResponse(STATIC / "painel.html", media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/tablet", include_in_schema=False)

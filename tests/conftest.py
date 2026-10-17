@@ -21,3 +21,9 @@ def _ambiente_grafico_falso(monkeypatch):
     from app.services.skills import base
 
     monkeypatch.setattr(base, "_systemd_environment", lambda: "WAYLAND_DISPLAY=wayland-teste\nIGNORADA=x\n")
+
+
+@pytest.fixture(autouse=True)
+def _delegacoes_isoladas(tmp_path, monkeypatch):
+    """Nenhum teste escreve no registro real de delegações (data/delegations.jsonl)."""
+    monkeypatch.setattr(settings, "delegation_path", str(tmp_path / "delegations.jsonl"))

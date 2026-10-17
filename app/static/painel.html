@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050a0f">
+<title>JARVIS · Delegações</title>
+<style>
+  :root { --bg:#050a0f; --panel:#0a141d; --line:#123041; --text:#cfeaf5; --dim:#6b8c9c; --accent:#3fd5ff; --ok:#52f0b0; --warn:#ffb347; --err:#ff5d6c; --think:#a78bfa; }
+  * { box-sizing: border-box; }
+  body { margin:0; background: radial-gradient(ellipse at 50% -10%, #0b2433 0%, var(--bg) 60%) fixed; color:var(--text);
+         font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; padding:12px max(14px, env(safe-area-inset-left)) 40px; }
+  header { display:flex; justify-content:space-between; align-items:center; max-width:1100px; margin:0 auto 10px; }
+  h1 { font-size:14px; letter-spacing:.4em; color:var(--accent); margin:0; font-weight:600; }
+  a { color:var(--accent); font-size:13px; }
+  main { max-width:1100px; margin:0 auto; display:grid; gap:14px; }
+  h2 { font-size:12px; letter-spacing:.2em; text-transform:uppercase; color:var(--dim); margin:0 0 8px; font-weight:600; }
+  .lanes { display:grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap:10px; }
+  .lane { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px; min-height:150px; }
+  .lane .name { display:flex; justify-content:space-between; align-items:baseline; }
+  .lane .name b { font-size:15px; }
+  .lane .lvl { font-size:11px; color:var(--dim); }
+  .lane[data-ex="jarvis-roteador"] { border-top:2px solid var(--ok); }
+  .lane[data-ex="jarvis-llm"] { border-top:2px solid var(--think); }
+  .lane[data-ex="claude"] { border-top:2px solid var(--accent); }
+  .lane[data-ex="gemini"] { border-top:2px solid var(--warn); }
+  .stat { display:flex; gap:12px; font-size:12px; color:var(--dim); margin:6px 0 8px; flex-wrap:wrap; }
+  .stat b { color:var(--text); font-weight:600; }
+  .job { border:1px solid var(--line); border-radius:10px; padding:6px 9px; margin-top:6px; font-size:13px; background:#071019; overflow-wrap:anywhere; position:relative; }
+  .job.run::after { content:""; position:absolute; right:9px; top:11px; width:8px; height:8px; border-radius:50%; background:var(--think); animation:p 1s ease-in-out infinite; }
+  @keyframes p { 50% { opacity:.2; } }
+  .quota { height:8px; background:#0e2230; border-radius:6px; overflow:hidden; margin-top:6px; }
+  .quota i { display:block; height:100%; background:var(--warn); }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; }
+  .tile { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:10px 12px; }
+  .tile b { display:block; font-size:24px; }
+  .tile span { font-size:12px; color:var(--dim); }
+  .bar { display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap; }
+  select, button { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 10px; font:inherit; }
+  .table { background:var(--panel); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+  .row { display:grid; grid-template-columns: 70px 120px 1fr 70px 90px; gap:8px; padding:8px 12px; border-top:1px solid var(--line); font-size:13px; align-items:start; }
+  .row:first-child { border-top:0; color:var(--dim); font-size:11px; text-transform:uppercase; letter-spacing:.1em; }
+  .row div { overflow-wrap:anywhere; }
+  .why { color:var(--dim); font-size:12px; }
+  .st-ok { color:var(--ok); } .st-erro { color:var(--err); } .st-parado, .st-interrompido { color:var(--warn); } .st-bloqueado { color:var(--err); }
+  .cloud { color:var(--warn); font-size:11px; border:1px solid #5b4520; border-radius:999px; padding:0 6px; margin-left:6px; }
+  .empty { color:var(--dim); font-size:13px; padding:12px; }
+  @media (max-width:640px) { .row { grid-template-columns: 56px 1fr 56px; } .row .c2, .row .c5 { display:none; } }
+</style>
+</head>
+<body>
+<header><h1>JARVIS · DELEGAÇÕES</h1><a href="/">← painel</a></header>
+<main>
+  <section><h2>Quem está trabalhando agora</h2><div class="lanes" id="lanes"></div></section>
+  <section><h2>Últimas 24 horas</h2><div class="tiles" id="tiles"></div></section>
+  <section>
+    <h2>Histórico</h2>
+    <div class="bar">
+      <select id="flt"><option value="">todos</option><option value="jarvis-roteador">roteador</option><option value="jarvis-llm">Jarvis (modelo local)</option><option value="gemini">Gemini</option><option value="claude">Claude</option></select>
+    </div>
+    <div class="table" id="hist"></div>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const NAMES = { "jarvis-roteador": ["Roteador", "nível 1 · código, sem IA"], "jarvis-llm": ["Jarvis (modelo)", "nível 1 · local"], claude: ["Claude", "nível 2 · nuvem"], gemini: ["Gemini", "nível 3 · nuvem"] };
+const tk = () => { try { return localStorage.getItem("jarvis-token") || ""; } catch (e) { return ""; } };
+async function api(path) {
+  const r = await fetch(path, { headers: tk() ? { "X-Jarvis-Token": tk() } : {} });
+  if (r.status === 401) { const t = prompt("Token do Jarvis:"); if (t) { try { localStorage.setItem("jarvis-token", t.trim()); } catch (e) {} } throw new Error("401"); }
+  return r.json();
+}
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+const fmtMs = (ms) => ms < 1000 ? ms + " ms" : (ms / 1000).toFixed(1) + " s";
+const hhmm = (ts) => new Date(ts * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+let stats = null, live = [], items = [];
+function renderLanes() {
+  const box = $("lanes"); box.textContent = "";
+  for (const ex of Object.keys(NAMES)) {
+    const lane = el("div", "lane"); lane.dataset.ex = ex;
+    const name = el("div", "name"); name.append(el("b", "", NAMES[ex][0]), el("span", "lvl", NAMES[ex][1])); lane.append(name);
+    const s = stats && stats.por_executor[ex] || { tarefas: 0, erros: 0, ms_medio: 0 };
+    const st = el("div", "stat");
+    for (const [k, v] of [["tarefas", s.tarefas], ["erros", s.erros], ["tempo médio", fmtMs(s.ms_medio)]]) { const b = el("span"); b.append(el("b", "", String(v)), " " + k); st.append(b); }
+    lane.append(st);
+    if (ex === "gemini" && stats && stats.quota) {
+      const q = stats.quota.gemini, pct = Math.min(100, Math.round(100 * q.usado / q.limite));
+      lane.append(el("div", "stat", `cota (estimada): ${q.usado}/${q.limite} em ${q.janela_horas} h`));
+      const bar = el("div", "quota"); const i = el("i"); i.style.width = pct + "%"; bar.append(i); lane.append(bar);
+    }
+    for (const j of live.filter((x) => x.executor === ex)) { const d = el("div", "job run", j.tarefa); d.title = j.motivo || ""; lane.append(d); }
+    box.append(lane);
+  }
+}
+function renderTiles() {
+  const box = $("tiles"); box.textContent = "";
+  if (!stats) return;
+  const tiles = [["tarefas", stats.total], ["sem IA (roteador)", (stats.por_executor["jarvis-roteador"] || {}).tarefas || 0],
+                 ["no modelo local", (stats.por_executor["jarvis-llm"] || {}).tarefas || 0], ["modelo local > 10 s", stats.lentas_10s],
+                 ["na nuvem", ((stats.por_executor.gemini || {}).tarefas || 0) + ((stats.por_executor.claude || {}).tarefas || 0)]];
+  for (const [label, v] of tiles) { const t = el("div", "tile"); t.append(el("b", "", String(v)), el("span", "", label)); box.append(t); }
+}
+function renderHist() {
+  const box = $("hist"); box.textContent = "";
+  const head = el("div", "row"); for (const h of ["hora", "quem", "tarefa / por quê", "tempo", "resultado"]) head.append(el("div", "c" + (head.children.length + 1), h)); box.append(head);
+  if (!items.length) { box.append(el("div", "empty", "Nada registrado ainda.")); return; }
+  for (const r of items) {
+    const row = el("div", "row");
+    row.append(el("div", "c1", hhmm(r.ts)));
+    const who = el("div", "c2", (NAMES[r.executor] || [r.executor])[0]); if (r.saiu_do_pc) who.append(el("span", "cloud", "nuvem")); row.append(who);
+    const what = el("div", "c3", r.tarefa); what.append(el("div", "why", (r.motivo || "") + ((r.ferramentas || []).length ? " · " + r.ferramentas.join(", ") : "") + (r.erro ? " · " + r.erro : ""))); row.append(what);
+    row.append(el("div", "c4", fmtMs(r.ms || 0)));
+    row.append(el("div", "c5 st-" + r.status, r.status));
+    box.append(row);
+  }
+}
+async function tick(full) {
+  try {
+    const f = $("flt").value, q = f ? "&executor=" + f : "";
+    const d = await api("/delegations?limit=60" + q); live = d.active; items = d.items;
+    if (full) stats = await api("/delegations/stats?hours=24");
+    renderLanes(); renderHist(); renderTiles();
+  } catch (e) {}
+}
+$("flt").addEventListener("change", () => tick(false));
+tick(true);
+setInterval(() => { if (!document.hidden) tick(false); }, 1500);
+setInterval(() => { if (!document.hidden) tick(true); }, 8000);
+</script>
+</body>
+</html>
