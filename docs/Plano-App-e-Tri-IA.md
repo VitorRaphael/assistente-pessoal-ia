@@ -1,0 +1,58 @@
+---
+tags: [jarvis, plano, app, tri-ia]
+atualizado: 2026-10-17
+---
+# Plano — App melhor e união Jarvis + Claude + Gemini
+
+Checklist vivo. Marcar `[x]` ao concluir (com commit) e registrar no [[Diario-de-Sessoes]]. Debate e justificativas em [[Estrategia-IA-Tripla]]; pesquisa Gemini em [[Prompts-Pesquisa-Gemini]]. Hierarquia de aparelhos em [[Roadmap-Upgrade]].
+
+## Decisões firmes (2026-10-17)
+- [x] Hierarquia de confiança/dados: **Jarvis (1) > Claude (2) > Gemini (3, trabalho braçal)**. O usuário delega; o Jarvis recebe primeiro, guarda os dados sensíveis, autoriza ou escala a aprovação ao usuário.
+- [x] Envio à nuvem começa no **nível A**: só conteúdo público e código do próprio projeto (nada de `.env`, segredos, dados pessoais).
+- [x] Claude e Gemini devolvem **texto**, nunca ordens que o Jarvis execute. Ordens vêm só do usuário.
+- [x] App continua **PWA** (sem app nativo por ora).
+- [x] Botão de parar é **único**: para tudo; só pede confirmação se houver ação sensível em curso.
+- [x] **Fora do escopo:** envio de fotos e vídeos pelo Jarvis (reabrir só se houver modelo de visão local).
+- [x] Papéis: **celular** = redigir comandos e aprovar; **tablet** = supervisionar (ver o que o PC/notebook fazem).
+
+## Etapa 0 — Medir o Jarvis local (só leitura)
+- [ ] Prompt decomposto por seção (persona, regras, memória, histórico, ferramentas)
+- [ ] `vmstat 1` durante uma chamada; swap/zram atuais
+- [ ] Cache de prefixo (parte fixa primeiro, variável no fim)
+- [ ] Teste A/B da iGPU (avisar antes; derruba a Sexta Feira)
+
+## Etapa 1 — Permissão explicada e botão de parar (núcleo de segurança)
+- [ ] Tela de permissão no celular: o que será feito, onde, quem pediu, o que sai do PC, Aprovar/Negar
+- [ ] Mesma tela para aprovações vindas da delegação à nuvem
+- [ ] Botão de parar: cancela a corrida do agente e ações em andamento (não desfaz o que já foi feito)
+- [ ] Testes + documentação + commit
+
+## Etapa 2 — Registro de delegações e painel
+- [ ] Formato do registro: quem recebeu, por quê (regra), tempo, cota, resultado
+- [ ] Painel ao vivo + histórico (FastAPI)
+- [ ] Classificador de dados e filtro de saída em código (nível A) com testes
+- [ ] Contador de cota do Gemini no roteador
+
+## Etapa 3 — Janelas de conversa
+- [ ] Lista, criar, renomear e apagar conversas (usa `session_id`)
+
+## Etapa 4 — Ver o PC e o notebook no tablet
+- [ ] Print periódico do PC e do notebook
+- [ ] (se o print não bastar) transmissão ao vivo
+
+## Etapa 5 — Handoffs automáticos
+- [ ] Verificar termos de uso da automação das CLIs (Claude e Gemini por assinatura)
+- [ ] Medir a cota real do Gemini CLI no plano do usuário (ver [[Prompts-Pesquisa-Gemini]])
+- [ ] Jarvis → Gemini: tarefa braçal simples (resumir arquivo), medindo cota
+- [ ] Jarvis → Claude: resumos prontos
+- [ ] Roteamento aprendido a partir dos dados do painel
+
+## Etapa 6 — Modo estudo
+- [ ] Pesquisar se o NotebookLM tem API oficial
+- [ ] Modo "professor" no app (Gemini modelo simples)
+- [ ] Preparação de material para o NotebookLM (pasta de fontes)
+
+## Pendências do usuário
+- [ ] Rodar P1 e P2 de [[Prompts-Pesquisa-Gemini]] e medir a cota do Gemini CLI
+- [ ] Conferir as configurações de privacidade/treino das contas Claude e Gemini
+- [ ] Confirmar o nome do Flash-Lite (3.1 ou 3.6)
