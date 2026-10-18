@@ -15,7 +15,7 @@ Checklist vivo. Marcar `[x]` ao concluir (com commit) e registrar no [[Diario-de
 | 2 | Registro de delegações + painel `/painel` + filtro de saída | **Feita** (falta só medir a cota real do Gemini) |
 | 3 | Janelas de conversa | **Feita** |
 | 4 | Ver PC e notebook no celular/tablet (Supervisão) | **Feita** (PC e notebook funcionando; falta só você abrir a aba Notebook no S24+) |
-| 0 | Medir o Jarvis local (por que o LLM é lento) | Não começada |
+| 0 | Medir o Jarvis local (por que o LLM é lento) | **Medida** (falta só o teste da iGPU) |
 | 5 | Handoffs automáticos Jarvis → Gemini / Claude | **EM ANDAMENTO**: termos verificados, `agy` instalado e 1º handoff (Jarvis→Gemini, resumir arquivo) feito; faltam medir a cota real do Antigravity e o roteamento aprendido a partir do painel |
 | 6 | Modo estudo (professor + NotebookLM) | Depois da 5 |
 
@@ -30,11 +30,14 @@ Checklist vivo. Marcar `[x]` ao concluir (com commit) e registrar no [[Diario-de
 - [x] **Fora do escopo:** envio de fotos e vídeos pelo Jarvis (reabrir só se houver modelo de visão local).
 - [x] Papéis: **celular** = redigir comandos e aprovar; **tablet** = supervisionar (ver o que o PC/notebook fazem).
 
-## Etapa 0 — Medir o Jarvis local (só leitura)
-- [ ] Prompt decomposto por seção (persona, regras, memória, histórico, ferramentas)
-- [ ] `vmstat 1` durante uma chamada; swap/zram atuais
-- [ ] Cache de prefixo (parte fixa primeiro, variável no fim)
+## Etapa 0 — Medir o Jarvis local (só leitura) — medido em 2026-10-18 (qwen2.5:7b, CPU, 8 núcleos/16 threads)
+- [x] Prompt por seção: conversa pura = **57 tokens** (sem ferramentas); pedido com ferramentas = **~1.340-1.400 tokens** na 1ª rodada e ~1.400-1.700 na 2ª (só as ferramentas do assunto, `select_tools`). Antes (24 ferramentas) passava de 5 mil.
+- [x] `vmstat 1` durante uma chamada: CPU ~53% usada (8 núcleos físicos cheios), **sem swap ativo** (si/so ≈ 0; zram usa 630 MB parado), sem espera de disco. RAM: 14 GB total, ~3 GB disponíveis (o Ollama pega 6 GB; Firefox + Claude Desktop pegam ~2 GB): folga pequena, mas sem pressão agora.
+- [x] Velocidades: **geração 9,3 tokens/s** (limite de banda da memória DDR4: cada token lê os ~4,7 GB do modelo; não melhora com mais threads) e **leitura do prompt (prefill) ~60 tokens/s**.
+- [x] Threads: padrão (8) = 9,3 tok/s; 12 threads = 8,0; 16 threads = 6,2. **Não mexer** (o padrão é o melhor).
+- [x] Cache de prefixo: prompt de 1.763 tokens **29 s frio → 0,45 s** com o mesmo começo; se o começo muda, volta a 40 s. No Jarvis real: conversa 2-8 s; "abre a calculadora" 5 s (LLM, cache quente); rotas do roteador 0,7-1 s. O caso ruim (~25-30 s) é a 1ª vez depois de trocar o conjunto de ferramentas (o Ollama põe as ferramentas no começo do prompt, então mudar o conjunto invalida o cache) ou depois de outro uso do Ollama.
 - [ ] Teste A/B da iGPU (avisar antes; derruba a Sexta Feira)
+- **Conclusões:** (1) o gargalo de geração é físico (banda de memória): só um modelo menor/quantização mais forte ou respostas mais curtas ajudam; (2) o de leitura é compensado pelo cache, então **manter o começo do prompt estável** é a otimização mais barata; (3) ideia a testar depois: 2-3 conjuntos fixos de ferramentas em vez de um por frase, para o cache quase sempre acertar; (4) o roteador (sem LLM) já resolve a maior parte dos pedidos em ~1 s.
 
 ## Etapa 1 — Permissão explicada e botão de parar (núcleo de segurança)
 - [x] Tela de permissão no celular: o que será feito, onde, quem pediu, o que sai do PC, Aprovar/Negar (cartões em `index.html`, consulta `/approvals` a cada 2 s; falta validar no celular real)
