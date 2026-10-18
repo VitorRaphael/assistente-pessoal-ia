@@ -17,7 +17,7 @@ Checklist vivo. Marcar `[x]` ao concluir (com commit) e registrar no [[Diario-de
 | 4 | Ver PC e notebook no celular/tablet (Supervisão) | **Feita** (PC e notebook funcionando; falta só você abrir a aba Notebook no S24+) |
 | 0 | Medir o Jarvis local (por que o LLM é lento) | **Medida** (falta só o teste da iGPU) |
 | 5 | Handoffs automáticos Jarvis → Gemini / Claude | **EM ANDAMENTO**: termos verificados, `agy` instalado e 1º handoff (Jarvis→Gemini, resumir arquivo) feito; faltam medir a cota real do Antigravity e o roteamento aprendido a partir do painel |
-| 6 | Modo estudo (professor + NotebookLM) | Depois da 5 |
+| 6 | Modo estudo (professor + NotebookLM) | **Feita** (falta validar no celular e decidir a pasta de material) |
 
 **Fora do plano, resolvido no caminho (2026-10-18):** PC travando = hubs raiz USB do A520 em laço (corrigido, regra udev gravada); "saindo/voltei da oficina" falhando = notebook fora da rede (suspenso/tampa), agora com mensagem clara; áudio picotando = Wi-Fi do notebook com economia de energia (no cabo está ótimo). Detalhes no [[Diario-de-Sessoes]] e em [[Pendencias-do-Usuario]].
 
@@ -54,7 +54,7 @@ Checklist vivo. Marcar `[x]` ao concluir (com commit) e registrar no [[Diario-de
 
 ## Etapa 3 — Janelas de conversa
 - [x] Lista, criar, renomear e apagar conversas (usa `session_id`; tabela `conversations`, menu "☰ Conversas" no painel do celular, histórico carregado ao abrir). Falta validar no celular real
-- [ ] O modo `estudo` já existe como marca da conversa; o comportamento é da Etapa 6
+- [x] O modo `estudo` virou o professor (Etapa 6)
 
 ## Etapa 4 — Ver o PC e o notebook no tablet
 Achados (2026-10-17): o PC roda GNOME 50 em Wayland; a captura direta do GNOME (`org.gnome.Shell.Screenshot`) é **negada** a programas comuns. Caminho viável: portal ScreenCast/PipeWire (há `pipewiresrc`, `jpegenc` e `python3-gi` no sistema), que pede **uma autorização única na tela do PC**. O monitor do PC é o virtual `DP-1` 3072x1920 (o mesmo que o tablet mostra pelo Moonlight). O notebook precisa de uma ação nova `screenshot` no script restrito (o usuário copia o script) e de saber se lá é Wayland ou X11. Regras: modo "Supervisão" ligado só por pedido do usuário, desliga sozinho, imagem só na memória, nunca vai ao LLM nem à nuvem, auditado.
@@ -78,10 +78,12 @@ Achados (2026-10-17): o PC roda GNOME 50 em Wayland; a captura direta do GNOME (
 - [x] Jarvis → Claude: resumos prontos — feito 2026-10-18 como **briefing em arquivo**: ferramenta `preparar_briefing_para_claude(caminhos≤5, titulo)` (SENSITIVE, `sai_do_pc`): resume cada arquivo pelo Gemini (mesmas barreiras do handoff 1) e grava `docs/briefings/AAAA-MM-DD-HHMM-titulo.md`, marcado como DADO (não ordens) para o Claude ler na sessão do usuário. **Não chama o Claude** (respeita os termos: nada de `claude -p` automático pela assinatura). Painel: Gemini (cota 1 por arquivo, saiu do PC) + Claude (cota 0, `saiu_do_pc` falso). Validado ao vivo (2 arquivos, 13 s). 583 testes. Obs.: a frase do LLM local antes da confirmação pode vir imprecisa ("arquivos sensíveis"); vale a tela de aprovação, montada em código.
 - [ ] Roteamento aprendido a partir dos dados do painel
 
-## Etapa 6 — Modo estudo
-- [ ] Pesquisar se o NotebookLM tem API oficial
-- [ ] Modo "professor" no app (Gemini modelo simples)
-- [ ] Preparação de material para o NotebookLM (pasta de fontes)
+## Etapa 6 — Modo estudo (feito em 2026-10-18)
+- [x] NotebookLM tem API oficial? **Só a Enterprise** (Gemini Notebook Enterprise, preview, no Google Cloud, para organizações). **Não existe API para conta pessoal.** Decisão: o Jarvis não controla o NotebookLM; prepara a pasta e o usuário envia à mão.
+- [x] Modo "professor": conversa de modo `estudo` (botão "+ Conversa de estudo (professor)" no menu Conversas do app). `Agent._study_path` manda a fala + as últimas 6 trocas ao Gemini (`HandoffService.teach`, mesmo `agy`/modelo Flash) com prompt de professor (aula curta, exemplo, 1 pergunta de checagem). **Sem roteador e sem ferramentas**: nada executa no PC. Cada fala passa pelo `dataguard` (e-mail, CPF, segredos...) e pela cota; se barrar, nada é enviado e o app avisa. O consentimento é pelo MODO (o app explica que vai à nuvem), não por mensagem. Registro no painel: executor `gemini`, cota 1. Validado ao vivo: aula de present perfect em 8,9 s; mensagem com e-mail barrada em 0,7 s.
+- [x] Preparação de fontes: ferramenta `preparar_fontes_notebooklm(caminhos, titulo)` (SENSITIVE; só copia, nada sai do PC) → `docs/estudo/fontes-notebooklm/<titulo>/` + `LEIA-ME.md`. Só arquivos do projeto, já filtrados. Para material fora do projeto (ex.: Projeto-Ingles) falta decidir se o nível A pode incluir essa pasta.
+- [ ] Decisão do usuário: o material de estudo vive em `Projeto-Ingles/`, fora do Jarvis. Permitir essa pasta como fonte?
+- 588 testes. Falta validar no celular (botão e aviso de estudo).
 
 ## Pendências do usuário
 - [ ] Rodar P1 e P2 de [[Prompts-Pesquisa-Gemini]] e medir a cota do Gemini CLI

@@ -7,7 +7,7 @@ from pathlib import Path
 from app.core.config import settings
 from app.core.security import redact
 
-MODES = ("principal", "estudo")  # 'estudo' ganha comportamento próprio na Etapa 6; por ora só marca a conversa
+MODES = ("principal", "estudo")  # 'estudo' = professor (Gemini); ver Agent._study_path
 SESSION_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 TITLE_MAX = 60
 
@@ -186,6 +186,15 @@ class HistoryStore:
                 "updated_at": self._iso(updated), "messages": count, "preview": " ".join((last or "").split())[:80]}
                for sid, title, mode, created, updated, count, last in rows if sid.startswith(prefix)]
         return out[:limit]
+
+    def mode(self, session_id: str) -> str:
+        """Modo da conversa (`principal` se a sessão não é uma janela cadastrada)."""
+        conn = self._connect()
+        try:
+            row = conn.execute("SELECT mode FROM conversations WHERE session_id = ?", (session_id,)).fetchone()
+        finally:
+            conn.close()
+        return row[0] if row else "principal"
 
     def get_conversation(self, session_id: str) -> dict | None:
         return next((c for c in self.list_conversations(prefix="", limit=100_000) if c["id"] == session_id), None)

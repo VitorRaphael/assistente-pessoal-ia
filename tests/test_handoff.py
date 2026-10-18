@@ -143,3 +143,62 @@ def test_briefing_so_aparece_quando_pedido():
     names = build_default_registry().names()
     assert "preparar_briefing_para_claude" in select_tools("prepara um briefing do README.md para o claude", names)
     assert "preparar_briefing_para_claude" not in select_tools("resuma o arquivo README.md", names)
+
+
+# ---------- Etapa 6: modo estudo ----------
+def test_professor_envia_conversa_filtrada_e_devolve_texto(log):
+    calls = []
+    svc = HandoffService(fake(calls, "Explicação."))
+    turns = [{"role": "user", "content": "o que é loop?"}, {"role": "assistant", "content": "É uma repetição."}]
+    r = go(svc.teach("e o while?", turns))
+    assert r["resposta"] == "Explicação." and "Aluno: e o while?" in calls[0] and "Professor: É uma repetição." in calls[0]
+
+
+def test_professor_nao_envia_dado_pessoal(log):
+    calls = []
+    with pytest.raises(SkillError, match="Não enviei"):
+        go(HandoffService(fake(calls)).teach("meu cpf é 123.456.789-09, me ajude", []))
+    assert calls == []
+
+
+def test_conversa_de_estudo_vai_ao_professor_sem_tocar_no_llm_local(monkeypatch):
+    from app.services import agent as agent_mod
+    from app.services.history import history
+    from app.services.tools import ToolRegistry
+    from tests.test_agent import FakeBrain
+    seen = []
+
+    async def teach(question, turns):
+        seen.append(question)
+        return {"resposta": "Aula.", "tokens": 1}
+    monkeypatch.setattr(agent_mod.handoff, "teach", teach)
+    sid = history.create_conversation("estudo", "t")["id"]
+    brain = FakeBrain([])
+    out = go(agent_mod.Agent(llm=brain, tools=ToolRegistry()).run("abre a calculadora e explica função", sid))
+    assert out == "Aula." and seen == ["abre a calculadora e explica função"] and brain.calls == []
+    assert history.recent(sid)[-1]["content"] == "Aula."
+    assert history.mode(sid) == "estudo" and history.mode("web-inexistente") == "principal"
+
+
+def test_conversa_de_estudo_bloqueada_avisa_e_nao_envia(monkeypatch):
+    from app.services import agent as agent_mod
+    from app.services.history import history
+    from app.services.tools import ToolRegistry
+    from tests.test_agent import FakeBrain
+    sid = history.create_conversation("estudo", "t")["id"]
+    brain = FakeBrain([])
+    out = go(agent_mod.Agent(llm=brain, tools=ToolRegistry()).run("meu cpf 123.456.789-09, ajuda", sid))
+    assert "Não enviei ao Gemini" in out and "CPF" in out and brain.calls == []
+
+
+def test_fontes_notebooklm_copia_so_o_permitido(tmp_path, monkeypatch):
+    monkeypatch.setattr(dataguard, "PROJECT_ROOT", tmp_path)
+    _write(tmp_path, "docs/aula.md", "conteudo da aula")
+    _write(tmp_path, "docs/segredo.md", "token = abcdefgh123")
+    _write(tmp_path, ".env", "A=1")
+    r = HandoffService().prepare_sources(["docs/aula.md", "docs/segredo.md", ".env"], "Inglês Básico")
+    assert r["copiados"] == ["aula.md"] and len(r["pulados"]) == 2
+    assert (tmp_path / r["pasta"] / "aula.md").read_text() == "conteudo da aula"
+    assert "notebooklm.google.com" in (tmp_path / r["pasta"] / "LEIA-ME.md").read_text()
+    with pytest.raises(SkillError, match="Nenhum"):
+        HandoffService().prepare_sources([".env"], "x")

@@ -252,6 +252,12 @@ async def _claude_briefing_tool(caminhos, titulo="briefing") -> dict:
     return {"ok": True, **await handoff.briefing(list(caminhos), str(titulo))}
 
 
+async def _notebooklm_sources_tool(caminhos, titulo="estudo") -> dict:
+    if isinstance(caminhos, str):
+        caminhos = [caminhos]
+    return {"ok": True, **handoff.prepare_sources(list(caminhos), str(titulo))}
+
+
 async def _files_search_tool(termo, dispositivo="notebook", caminho="~") -> dict:
     return {"ok": True, **await files.search(str(dispositivo), str(termo), str(caminho))}
 
@@ -544,6 +550,20 @@ def build_default_registry() -> ToolRegistry:
         effect='Envia o conteúdo dos arquivos {caminhos} à nuvem (Gemini) para resumir e grava os resumos em docs/briefings/ para o Claude ler. Só arquivos do projeto, sem segredos.',
         reversible=True,
         sai_do_pc=True,
+    ))
+    registry.register(Tool(
+        name="preparar_fontes_notebooklm",
+        description=("Copia arquivos de texto DO PROJETO (sem segredos) para uma pasta de fontes em docs/estudo/, para o usuário enviar "
+                     "ao NotebookLM à mão. Não envia nada à internet."),
+        parameters={"type": "object", "properties": {
+            "caminhos": {"type": "array", "items": {"type": "string"}, "description": "Arquivos do projeto"},
+            "titulo": {"type": "string", "description": "Nome da pasta, ex.: ingles-basico"}},
+            "required": ["caminhos"]},
+        handler=_notebooklm_sources_tool,
+        tier=Tier.SENSITIVE,
+        title='Preparar fontes para o NotebookLM',
+        effect='Copia os arquivos {caminhos} (do projeto, já filtrados) para uma pasta em docs/estudo/. Nada sai do PC.',
+        reversible=True,
     ))
     registry.register(Tool(
         name="notificar",

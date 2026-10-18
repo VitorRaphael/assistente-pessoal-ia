@@ -113,6 +113,8 @@
   #drawer .sheet { width: min(88vw, 360px); order: -1; background: var(--bg); border-right: 1px solid var(--line); display: flex; flex-direction: column;
                    padding: max(14px, env(safe-area-inset-top)) 14px 14px; }
   #drawer h2 { margin: 0 0 10px; font-size: 12px; letter-spacing: .25em; color: var(--dim); text-transform: uppercase; }
+  #newStudy { width: 100%; height: 40px; border-radius: 12px; background: transparent; color: var(--accent); border: 1px solid var(--accent); font-weight: 600; margin-bottom: 6px; }
+  #studyNote { font-size: 11px; color: var(--dim); margin: 0 2px 10px; }
   #newConv { width: 100%; height: 44px; border-radius: 12px; background: var(--accent); color: #00222e; border-color: var(--accent); font-weight: 600; margin-bottom: 10px; }
   #convs { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
   .conv { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 9px 12px; cursor: pointer; }
@@ -165,6 +167,8 @@
   <div class="sheet">
     <h2>Conversas</h2>
     <button type="button" id="newConv">+ Nova conversa</button>
+    <button type="button" id="newStudy">+ Conversa de estudo (professor)</button>
+    <div id="studyNote">Estudo: suas perguntas vão ao Gemini (nuvem) com a explicação em forma de aula. Dados pessoais e segredos são barrados e nada é executado no PC.</div>
     <div id="convs"></div>
   </div>
   <div class="shade" id="shade"></div>
@@ -445,10 +449,10 @@ async function renderConvs() {
     box.appendChild(row);
   }
 }
-async function newConversation() {
+async function newConversation(mode) {
   if (busy) { add("note", "Aguarde a resposta terminar ou toque em parar antes de abrir outra conversa."); return; }
   let id;
-  try { const r = await apiJson("/conversations", "POST", {}); id = r.ok && r.body.id; } catch (e) {}
+  try { const r = await apiJson("/conversations", "POST", mode === "estudo" ? { mode, title: "Estudo" } : {}); id = r.ok && r.body.id; } catch (e) {}
   switchTo(id || newSid());
 }
 
@@ -530,8 +534,9 @@ $("wOff").addEventListener("click", async () => { await fetch("/screens/off", { 
 document.addEventListener("visibilitychange", () => { if (document.hidden) clearTimeout(watch.timer); else watchTick(); });
 $("menu").addEventListener("click", () => { drawer.hidden = false; renderConvs(); });
 $("shade").addEventListener("click", () => { drawer.hidden = true; });
-$("newConv").addEventListener("click", newConversation);
-$("clear").addEventListener("click", newConversation);
+$("newConv").addEventListener("click", () => newConversation());
+$("newStudy").addEventListener("click", () => newConversation("estudo"));
+$("clear").addEventListener("click", () => newConversation());
 
 // ---- Parar tudo: o servidor interrompe o LLM e a ferramenta em curso e descarta confirmações pendentes ----
 $("stop").addEventListener("click", async () => {

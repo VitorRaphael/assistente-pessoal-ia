@@ -11,6 +11,8 @@ from app.services.brain import BrainError, OllamaBrain, brain as default_brain
 from app.core.security import Tier, audit, confirmations, redact
 from app.services.delegation import delegations
 from app.services.history import history
+from app.services.skills.base import SkillError
+from app.services.skills.handoff import handoff
 from app.services.router import IntentRouter, render, router as default_router
 from app.services.tools import ToolRegistry, build_default_registry
 from app.services.text import normalize
@@ -345,6 +347,19 @@ class Agent:
         assistant.schedule_summary(session_id)
         return answer
 
+    async def _study_path(self, message: str, session_id: str, gen: int, rec: dict) -> str:
+        """Conversa em modo `estudo`: professor (Gemini, modelo simples). Sem ferramentas e sem roteador: nada aqui executa
+        ações no PC. Cada fala passa pelo filtro de saída (nível A); se não puder sair, nada é enviado e o usuário é avisado."""
+        rec.update(executor="gemini", motivo="modo estudo: professor", ferramentas=[], cota=1)
+        try:
+            out = await self._guard_call(handoff.teach(message, history.recent(session_id, 8)), gen)
+        except SkillError as exc:
+            rec.update(cota=0, executor="jarvis-roteador", motivo=f"modo estudo: não enviado ({str(exc)[:80]})")
+            return f"{exc} Reescreva sem esses dados ou use a conversa principal."
+        history.add(session_id, ("user", message), ("assistant", out["resposta"]))
+        assistant.schedule_summary(session_id)
+        return out["resposta"]
+
     async def _read_and_answer(self, message: str, session_id: str, gen: int, rec: dict) -> str | None:
         """"Lê o arquivo X e me diz Y": o roteador lê (não depende do modelo escolher a ferramenta) e o modelo, SEM ferramentas,
         só responde sobre o texto, que vai delimitado como dado não confiável. None = não é esse tipo de pedido."""
@@ -416,6 +431,9 @@ class Agent:
         é a resposta final e é emitida incrementalmente, sem uma segunda chamada ao Ollama.
         O par pergunta/resposta só vai ao histórico se o laço terminar por completo.
         """
+        if history.mode(session_id) == "estudo":
+            yield await self._study_path(message, session_id, gen, rec)
+            return
         if (fast := await self._fast_path(message, session_id, gen, rec)) is not None:
             yield fast
             return
