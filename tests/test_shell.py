@@ -152,3 +152,40 @@ def test_files_write_nao_escreve_atraves_de_link_simbolico_quebrado(tmp_path):
     (home / "Jarvis" / "a.txt").symlink_to(alvo)
     rc, out = run_files(home, "write", sh._b64("a.txt"), sh._b64("invasor"))
     assert rc != 0 and not alvo.exists()
+
+
+def test_screen_awake_off_sem_estado_nao_aborta(tmp_path):
+    home = tmp_path / "home"
+    home.mkdir()
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    g = fake / "gsettings"
+    g.write_text("#!/bin/bash\necho \"'nothing'\"\n")
+    g.chmod(0o755)
+    env = {"HOME": str(home), "PATH": f"{fake}:/usr/bin:/bin", "XDG_CACHE_HOME": str(home / "c")}
+    for _ in range(2):   # a 2ª vez o arquivo de estado já não existe: antes `set -e` abortava com "Arquivo inexistente"
+        r = subprocess.run([str(SCRIPT), "screen", "awake", "off"], capture_output=True, text=True, timeout=20, env=env)
+        assert r.returncode == 0 and "voltou ao tempo normal" in r.stdout
+
+
+def test_stop_proc_espera_morrer_e_acha_processo_pelo_marcador(tmp_path):
+    """Simula o Deskflow Flatpak: o pidfile guarda um pid MORTO e o processo real vive sob outro pid; o marcador o encontra e o stop o mata."""
+    import os
+    import time
+    home = tmp_path / "home"
+    state = home / "c" / "sexta-feira"
+    state.mkdir(parents=True)
+    (state / "input-server.pid").write_text("999999")   # pid do wrapper que já saiu
+    proc = subprocess.Popen(["bash", "-c", "exec -a marcador-unico-xyz sleep 60"], start_new_session=True)
+    time.sleep(0.2)
+    try:
+        # chama as funções do script sem executar uma ação: carrega só até a definição (source parcial via função isolada)
+        snippet = (f'STATE="{state}"; ' + subprocess.run(["sed", "-n", "/^is_ours()/,/^start_proc()/p", str(SCRIPT)], capture_output=True, text=True).stdout.rsplit("start_proc()", 1)[0]
+                   + 'stop_proc input-server "marcador-unico-x""yz"; echo feito')   # o marcador não pode aparecer inteiro no cmdline deste bash
+        r = subprocess.run(["bash", "-c", snippet], capture_output=True, text=True, timeout=20, env={"PATH": "/usr/bin:/bin"})
+        assert "feito" in r.stdout, r.stderr
+        proc.wait(timeout=5)
+        assert proc.returncode is not None   # o processo achado pelo marcador foi encerrado
+    finally:
+        if proc.poll() is None:
+            os.killpg(proc.pid, 9)

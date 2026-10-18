@@ -115,7 +115,10 @@ for o in objs:
 # Vigia interno (iniciado por audio_send_on): move para a saída "Sexta Feira" os apps que abrirem depois, a cada 2 s.
 # Só roda com SEXTA_WATCH definido pelo próprio script; o SSH não consegue definir variáveis de ambiente.
 if [[ "${SEXTA_WATCH:-}" == "1" ]]; then
-  while true; do move_streams "$SEXTA_SINK_ID"; mute_sunshine_capture; sleep 2; done
+  while true; do
+    _p="$(cat "$STATE/audio-tx.pid" 2>/dev/null)"; [[ -n "$_p" && -d "/proc/$_p" ]] || exit 0   # o envio de áudio morreu: o vigia não fica órfão para sempre
+    move_streams "$SEXTA_SINK_ID"; mute_sunshine_capture; sleep 2
+  done
 fi
 
 # Quando chamado pelo SSH, a ação vem em SSH_ORIGINAL_COMMAND; localmente, nos argumentos.
@@ -147,10 +150,18 @@ valid_port() { [[ "$1" =~ ^[0-9]{1,5}$ ]] && (( $1 >= 1 && $1 <= 65535 )); }
 
 is_ours() {  # o pidfile ainda aponta para o nosso processo?
   local pid; pid="$(cat "$STATE/$1.pid" 2>/dev/null)" || return 1
-  [[ -r "/proc/$pid/cmdline" ]] && tr '\0' ' ' <"/proc/$pid/cmdline" | grep -q -- "$2"
+  if [[ -r "/proc/$pid/cmdline" ]] && tr '\0' ' ' <"/proc/$pid/cmdline" | grep -q -- "$2"; then return 0; fi
+  # Flatpak (Deskflow no notebook): o pid gravado é o do `flatpak run`, não o do processo real dentro do sandbox. Acha pelo marcador.
+  pid="$(pgrep -u "$(id -u)" -n -f -- "$2" 2>/dev/null)" || return 1
+  echo "$pid" >"$STATE/$1.pid"
 }
 stop_proc() {
-  if is_ours "$1" "$2"; then kill "$(cat "$STATE/$1.pid")" 2>/dev/null || true; fi
+  if is_ours "$1" "$2"; then
+    local p; p="$(cat "$STATE/$1.pid")"
+    kill -- "-$p" 2>/dev/null || kill "$p" 2>/dev/null || true       # o grupo (setsid), senão só o processo
+    for _ in {1..20}; do kill -0 "$p" 2>/dev/null || break; sleep 0.1; done   # espera morrer: o novo não sobe disputando porta/nome de tela
+    if kill -0 "$p" 2>/dev/null; then kill -9 -- "-$p" 2>/dev/null || kill -9 "$p" 2>/dev/null || true; fi
+  fi
   rm -f "$STATE/$1.pid"
 }
 start_proc() {  # nome, marcador, comando...
@@ -198,7 +209,7 @@ screen_awake_off() {
   while read -r schema key value; do
     [[ -n "$key" ]] || continue
     gsettings set "$schema" "$key" "$value" || failed=1
-  done <"$STATE/screen-previous" 2>/dev/null
+  done < <(cat "$STATE/screen-previous" 2>/dev/null)   # sem o arquivo (já estava normal) o laço só não roda: antes `set -e` abortava aqui
   # só esquece os valores originais se TODOS foram restaurados; senão dá para tentar de novo
   (( failed )) && die "não consegui restaurar a tela; tente de novo"
   rm -f "$STATE/screen-previous"
@@ -783,7 +794,7 @@ files_search() {  # files search <caminho> <termo>: nomes que contêm o termo (s
     case "${e,,}" in */.ssh/*|*/.gnupg/*|*/.claude/*|*/.mozilla/*|*/.config/*|*/.local/*|*/snap/*|*.pem|*.key|*.kdbx|*token*|*secret*|*password*) continue ;; esac
     printf '%s\n' "${e/#"$HOME"/~}"
     (( ++n >= FILES_MAX_HITS )) && { echo "... (limite de $FILES_MAX_HITS resultados)"; break; }
-  done < <(timeout 10 find "$dir" -maxdepth 6 -not -path '*/.*' -iname "*${term}*" -print0 2>/dev/null)
+  done < <(timeout 10 find "$dir" -maxdepth 6 -name '.*' -prune -o -iname "*${term}*" -print0 2>/dev/null)
   (( n > 0 )) || echo "(nada encontrado)"
 }
 
