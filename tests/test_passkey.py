@@ -179,3 +179,52 @@ def test_rota_exige_aparelho_pareado(api):
     who["id"] = None
     assert c.get("/passkey/status").status_code == 403
     assert c.post("/passkey/unlock/begin", json={"session": "s1"}).status_code == 403
+
+
+# ---- /terminal/run ----
+def _destrava(c, pk, phone, session="s1"):
+    a = c.post("/passkey/unlock/begin", json={"session": session}).json()
+    assert c.post("/passkey/unlock/finish", json={"session": session, "ticket": a["ticket"], "credential": phone.assert_(a["options"])}).status_code == 200
+
+
+def test_terminal_so_roda_com_a_conversa_destravada(api, monkeypatch, tmp_path):
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "terminal_workdir", str(tmp_path / "J"))
+    c, pk, _, _ = api
+    phone = _cadastra(c, pk)
+    body = {"session": "s1", "target": "pc", "command": "echo ola-mundo"}
+    r = c.post("/terminal/run", json=body)
+    assert r.status_code == 403 and r.json()["needs"] == "unlock" and "ola-mundo" not in r.text.replace("echo ola-mundo", "")
+    _destrava(c, pk, phone)
+    r = c.post("/terminal/run", json=body)
+    assert r.status_code == 200 and "ola-mundo" in r.text and "[saiu com código 0]" in r.text
+    assert c.post("/terminal/run", json={**body, "session": "s2"}).status_code == 403  # outra conversa continua travada
+
+
+def test_terminal_comando_de_risco_pede_digital_de_novo_ligada_ao_texto(api, monkeypatch, tmp_path):
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "terminal_workdir", str(tmp_path / "J"))
+    c, pk, _, _ = api
+    phone = _cadastra(c, pk)
+    _destrava(c, pk, phone)
+    cmd = f"rm -r {tmp_path}/nao-existe"
+    body = {"session": "s1", "target": "pc", "command": cmd}
+    r = c.post("/terminal/run", json=body)
+    assert r.status_code == 409 and r.json()["needs"] == "digital" and "rm -r" in r.json()["reason"]
+    ch = r.json()
+    cred = phone.assert_(ch["options"])
+    # a assinatura é do comando A; mandar o comando B com ela é recusado
+    assert c.post("/terminal/run", json={**body, "command": f"rm -r {tmp_path}/outro", "ticket": ch["ticket"], "credential": cred}).status_code == 403
+    r2 = c.post("/terminal/run", json=body)  # novo desafio para o comando certo
+    ch2 = r2.json()
+    r3 = c.post("/terminal/run", json={**body, "ticket": ch2["ticket"], "credential": phone.assert_(ch2["options"])})
+    assert r3.status_code == 200 and "[saiu com código" in r3.text
+    assert c.post("/terminal/run", json={**body, "ticket": ch2["ticket"], "credential": cred}).status_code in (403, 409)  # sem reuso
+
+
+def test_terminal_bloqueado_nem_com_digital(api):
+    c, pk, _, _ = api
+    phone = _cadastra(c, pk)
+    _destrava(c, pk, phone)
+    r = c.post("/terminal/run", json={"session": "s1", "target": "pc", "command": "rm -rf /"})
+    assert r.status_code == 400 and "barrado" in r.json()["detail"]

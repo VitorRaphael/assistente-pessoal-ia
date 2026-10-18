@@ -79,6 +79,9 @@ class Settings(BaseSettings):
     terminal_enabled: bool = True  # chave geral das ferramentas de terminal/Gemini em janela (docs/Seguranca-Terminal.md)
     terminal_launches_per_hour: int = 6
     terminal_workdir: str = "~/Jarvis"
+    shell_timeout_seconds: int = 120  # comandos pelo telefone: tempo máximo (docs/Plano-Comandos-pelo-Telefone.md)
+    shell_output_max_bytes: int = 200_000
+    shell_exec_secret_path: str = "data/exec_secret"  # segredo do selo dos comandos do notebook (0600; a cópia fica no notebook)
     confirm_ttl_seconds: float = 120.0  # validade de um pedido de confirmação ("confirmo")
     # Modo sono (só quando pedido): pedido dentro desta janela => as telas voltam a apagar sozinhas até o fim dela
     sleep_window_start: str = "20:00"

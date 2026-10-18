@@ -12,6 +12,9 @@ from app.services.delegation import delegations
 from app.core.deviceauth import AuthLocked, device_auth
 from app.services.jobs import jobs
 from app.services.skills.launcher import launcher
+from app.services.skills.shell import classify, clean_command, shell
+from app.services.skills.base import SkillError
+from fastapi.responses import JSONResponse, StreamingResponse
 from app.services.screen import SOURCES as SCREEN_SOURCES, screen
 from app.services.agent import AgentError, AgentStopped, AgentUnavailableError, agent
 from app.services.skills.presence import presence
@@ -47,6 +50,7 @@ async def stop():
     screen.disable("botao parar")
     out = agent.stop_all()
     out["janelas_gemini_fechadas"] = launcher.close_gemini()
+    out["comandos_interrompidos"] = shell.stop_all()
     out["sessoes_travadas"] = unlocks.lock_all()  # o Parar também tira a digital de todas as conversas
     return out
 
@@ -169,6 +173,52 @@ async def passkey_unlock_finish(req: PasskeyUnlockFinish, request: Request):
 async def passkey_lock(req: PasskeySession, request: Request):
     _device_of(request)
     return {"locked": unlocks.lock(req.session)}
+
+
+class TerminalRun(PasskeySession):
+    target: str = Field(pattern="^(pc|notebook)$")
+    command: str = Field(min_length=1, max_length=2100)
+    ticket: str | None = Field(default=None, max_length=80)
+    credential: dict | None = None
+
+
+@router.post("/terminal/run")
+async def terminal_run(req: TerminalRun, request: Request):
+    """Executa um comando do USUÁRIO no PC ou no notebook e devolve a saída aos poucos (texto). Só com a conversa destravada pela
+    digital; comandos de risco (step-up) pedem a digital de novo, ligada ao texto exato. A saída NUNCA vai ao LLM."""
+    device = _device_of(request)
+    try:
+        command = clean_command(req.command)
+    except SkillError as exc:
+        raise HTTPException(400, str(exc))
+    verdict = classify(command)
+    if verdict["level"] == "blocked":
+        raise HTTPException(400, f"Comando barrado: {verdict['reason']}.")
+    if not unlocks.is_unlocked(req.session, device):
+        return JSONResponse({"needs": "unlock", "detail": "Libere esta conversa com a digital."}, status_code=403)
+    if verdict["level"] == "stepup":
+        action = {"type": "command", "session": req.session, "target": req.target, "command": command}
+        if not (req.ticket and req.credential):
+            try:
+                challenge = passkeys.begin_assertion(device, action)
+            except PasskeyError as exc:
+                raise HTTPException(400, str(exc))
+            return JSONResponse({"needs": "digital", "reason": verdict["reason"], **challenge}, status_code=409)
+        try:
+            passkeys.verify_assertion(req.ticket, device, action, req.credential)
+        except PasskeyError as exc:
+            raise HTTPException(403, str(exc))
+    stream = shell.run(req.target, command, req.session, device)
+    try:
+        first = await stream.__anext__()  # erros de início (desligado, limite) viram HTTP em vez de quebrar o fluxo
+    except SkillError as exc:
+        raise HTTPException(400, str(exc))
+
+    async def body():
+        yield first
+        async for chunk in stream:
+            yield chunk
+    return StreamingResponse(body(), media_type="text/plain; charset=utf-8", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 
 class ScreenOn(BaseModel):

@@ -40,6 +40,9 @@
 #                                          exige scrcpy >= 2.0 e Android >= 11; chamadas telefônicas não passam (limite do Android)
 #   android off <IP-tailnet-do-aparelho> <porta-adb>
 #   terminal open                          abre uma janela de terminal VAZIA nesta máquina, em ~/Jarvis (nada é digitado nela)
+#   exec run <validade> <nonce> <selo> <comando-base64url>
+#                                          executa um comando livre SÓ se o selo HMAC (assinado pelo PC com o segredo guardado em
+#                                          ~/.config/sexta-feira/exec-secret, 0600) bater, estiver na validade (60 s) e o nonce for inédito
 #   script version                         sha256 deste script (e o commit do clone local, se houver): confere se PC e notebook estão iguais
 #   script update <sha256>                 busca scripts/sexta-feira do ramo fixo no clone local e SÓ instala se o sha256 for o
 #                                          informado (o PC é quem atesta a versão); guarda .bak e valida a sintaxe antes de trocar
@@ -1126,6 +1129,28 @@ network_powersave() {
   esac
 }
 
+# Comando livre, mas só com selo do PC (docs/Plano-Comandos-pelo-Telefone.md): o PC só assina depois da digital do usuário.
+# Sem o segredo ou com selo errado/vencido/repetido, nada roda. Saída (stdout+stderr) volta pelo SSH; tempo máximo 120 s.
+exec_run() {
+  need_args 4 4
+  local exp=${REST[0]} nonce=${REST[1]} mac=${REST[2]} b64=${REST[3]} secret_file="${XDG_CONFIG_HOME:-$HOME/.config}/sexta-feira/exec-secret" now
+  [[ "$exp" =~ ^[0-9]{10}$ && "$nonce" =~ ^[0-9a-f]{16}$ && "$mac" =~ ^[0-9a-f]{64}$ && "$b64" =~ ^[A-Za-z0-9_-]{1,3200}$ ]] || die "selo malformado"
+  [[ -f "$secret_file" && "$(stat -c %a "$secret_file")" == "600" ]] || die "exec não configurado neste aparelho (falta o segredo 0600)"
+  now=$(date +%s); (( exp >= now && exp <= now + 120 )) || die "selo vencido"
+  local expected; expected="$(printf '%s' "$exp.$nonce.$b64" | openssl dgst -sha256 -hmac "$(tr -d '\n' <"$secret_file")" | awk '{print $NF}')"
+  [[ "$expected" == "$mac" ]] || die "selo inválido"
+  local used="$STATE/exec-nonces"
+  grep -qx "$nonce" "$used" 2>/dev/null && die "selo já usado"
+  echo "$nonce" >>"$used"; tail -n 200 "$used" >"$used.tmp" && mv "$used.tmp" "$used"
+  local pad="" cmd
+  case $(( ${#b64} % 4 )) in 2) pad="==" ;; 3) pad="=" ;; 1) die "comando ilegível" ;; esac
+  cmd="$(printf '%s%s' "$b64" "$pad" | tr '_-' '/+' | base64 -d)" || die "comando ilegível"
+  mkdir -p "$HOME/Jarvis"; cd "$HOME/Jarvis" || die "sem ~/Jarvis"
+  set +e
+  timeout -k 3 120 bash --noprofile --norc -c "$cmd" </dev/null 2>&1
+  exit $?
+}
+
 # Versão e autoatualização. O sha256 vem do PC (a máquina mais confiável): mesmo que o GitHub fosse alterado, o
 # notebook só instala exatamente o arquivo que o PC conhece. Repositório e ramo são fixos aqui, não vêm do SSH.
 SELF="$(readlink -f "${BASH_SOURCE[0]}")"
@@ -1194,6 +1219,7 @@ case "$KEY" in
   "android audio") android_audio ;;
   "android off") android_off ;;
   "terminal open") terminal_open ;;
+  "exec run") exec_run ;;
   "script version") script_version ;;
   "script update") script_update ;;
   *) die "ação não permitida" ;;
