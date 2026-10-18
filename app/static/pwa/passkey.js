@@ -1,0 +1,58 @@
+// Digital/rosto (WebAuthn) por conversa — docs/Plano-Comandos-pelo-Telefone.md. Carregado depois de auth.js (que embrulha o fetch).
+// - Cadastro: abrir o link do PC (#passkey=CÓDIGO) neste aparelho já pareado e usar a digital.
+// - Destravar: jarvisPasskey.unlock(idDaConversa) pede a digital e libera os comandos dessa conversa por tempo limitado.
+"use strict";
+const jarvisPasskey = (() => {
+  const b2buf = (s) => { s = s.replace(/-/g, "+").replace(/_/g, "/"); s += "=".repeat((4 - (s.length % 4)) % 4); return Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer; };
+  const buf2b = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const post = async (url, body) => {
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.detail || ("erro " + r.status));
+    return j;
+  };
+  const supported = () => !!(window.PublicKeyCredential && navigator.credentials && window.isSecureContext);
+
+  async function register(code) {
+    const o = await post("/passkey/register/begin", { code });
+    o.challenge = b2buf(o.challenge);
+    o.user.id = b2buf(o.user.id);
+    (o.excludeCredentials || []).forEach((c) => { c.id = b2buf(c.id); });
+    const c = await navigator.credentials.create({ publicKey: o });
+    return post("/passkey/register/finish", { code, credential: {
+      id: c.id, rawId: buf2b(c.rawId), type: c.type, clientExtensionResults: c.getClientExtensionResults(),
+      response: { attestationObject: buf2b(c.response.attestationObject), clientDataJSON: buf2b(c.response.clientDataJSON) } } });
+  }
+
+  // true = cadastrou | false = falhou (mostra o motivo) | null = não era um link de cadastro
+  async function registerFromHash(say) {
+    const m = /(?:^|[#&])passkey=([^&]+)/.exec(location.hash || "");
+    if (!m) return null;
+    const code = decodeURIComponent(m[1]);
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+    if (!supported()) { say("Este navegador não oferece digital (precisa de HTTPS e Chrome/Samsung Internet atualizado)."); return false; }
+    try { await register(code); return true; } catch (e) { say("Cadastro da digital falhou: " + e.message); return false; }
+  }
+
+  const status = async (session) => (await fetch("/passkey/status?session=" + encodeURIComponent(session))).json();
+
+  // Pede a digital se a conversa ainda não está destravada. Devolve true (liberada) ou lança erro com o motivo.
+  async function unlock(session) {
+    if (!supported()) throw new Error("Este navegador não oferece digital.");
+    const st = await status(session);
+    if (!st.registered) throw new Error("Cadastre a digital neste aparelho primeiro (peça o link no PC: scripts/parear.sh --digital).");
+    if (st.unlocked) return true;
+    const a = await post("/passkey/unlock/begin", { session });
+    const o = a.options;
+    o.challenge = b2buf(o.challenge);
+    (o.allowCredentials || []).forEach((c) => { c.id = b2buf(c.id); });
+    const c = await navigator.credentials.get({ publicKey: o });
+    await post("/passkey/unlock/finish", { session, ticket: a.ticket, credential: {
+      id: c.id, rawId: buf2b(c.rawId), type: c.type, clientExtensionResults: c.getClientExtensionResults(),
+      response: { authenticatorData: buf2b(c.response.authenticatorData), clientDataJSON: buf2b(c.response.clientDataJSON),
+                  signature: buf2b(c.response.signature), userHandle: c.response.userHandle ? buf2b(c.response.userHandle) : null } } });
+    return true;
+  }
+
+  return { supported, registerFromHash, unlock, status, lock: (session) => post("/passkey/lock", { session }) };
+})();

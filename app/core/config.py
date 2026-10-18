@@ -55,6 +55,7 @@ class Settings(BaseSettings):
     auth_enforce: bool = False
     auth_rotation_hour: int = 4  # o token de acesso vence todo dia nesta hora (local) e o aparelho renova sozinho
     auth_devices_path: str = "data/auth_devices.json"
+    passkey_path: str = "data/passkeys.json"  # chaves públicas das digitais cadastradas (docs/Plano-Comandos-pelo-Telefone.md)
     auth_key_path: str = "data/auth_key"
     auth_local_token_path: str = "data/local_token"
     public_url: str = "https://pc.tailnet-exemplo.ts.net"  # endereço que os aparelhos usam (tailscale serve); vai no QR do pareamento

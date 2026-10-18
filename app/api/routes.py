@@ -1,12 +1,13 @@
 from contextlib import aclosing
 from urllib.parse import quote
 
-from fastapi import APIRouter, File, HTTPException, Response, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFile, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
 from app.core.config import origin_allowed, settings
 from app.core.dataguard import check_outbound
-from app.core.security import token_valid
+from app.core.passkey import PasskeyError, passkeys, unlock_action, unlocks
+from app.core.security import extract_token, token_valid
 from app.services.delegation import delegations
 from app.core.deviceauth import AuthLocked, device_auth
 from app.services.jobs import jobs
@@ -46,6 +47,7 @@ async def stop():
     screen.disable("botao parar")
     out = agent.stop_all()
     out["janelas_gemini_fechadas"] = launcher.close_gemini()
+    out["sessoes_travadas"] = unlocks.lock_all()  # o Parar também tira a digital de todas as conversas
     return out
 
 
@@ -91,7 +93,82 @@ async def auth_devices():
 async def auth_revoke(device_id: str):
     if not device_auth.revoke(device_id):
         raise HTTPException(404, "Aparelho desconhecido.")
+    passkeys.revoke_device(device_id)
     return {"revoked": device_id}
+
+
+# --- digital (passkey) por conversa: docs/Plano-Comandos-pelo-Telefone.md ---------------------------------------------------
+
+def _device_of(request: Request) -> str:
+    """Aparelho PAREADO que fez a chamada (o segredo local do PC não tem digital, então não destrava nada)."""
+    device = device_auth.verify_token(extract_token(request.headers))
+    if not device:
+        raise HTTPException(403, "Só um aparelho pareado pode usar a digital.")
+    return device
+
+
+class PasskeyCode(BaseModel):
+    code: str = Field(min_length=8, max_length=80)
+
+
+class PasskeyRegisterFinish(PasskeyCode):
+    credential: dict
+
+
+class PasskeySession(BaseModel):
+    session: str = Field(min_length=1, max_length=80)
+
+
+class PasskeyUnlockFinish(PasskeySession):
+    ticket: str = Field(min_length=8, max_length=80)
+    credential: dict
+
+
+@router.post("/passkey/register/begin")
+async def passkey_register_begin(req: PasskeyCode, request: Request):
+    try:
+        return passkeys.begin_registration(req.code, _device_of(request))
+    except PasskeyError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@router.post("/passkey/register/finish")
+async def passkey_register_finish(req: PasskeyRegisterFinish, request: Request):
+    try:
+        return passkeys.finish_registration(req.code, _device_of(request), req.credential)
+    except PasskeyError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@router.get("/passkey/status")
+async def passkey_status(request: Request, session: str = ""):
+    device = _device_of(request)
+    return {"registered": passkeys.has_credential(device), "unlocked": bool(session) and unlocks.is_unlocked(session, device, touch=False)}
+
+
+@router.post("/passkey/unlock/begin")
+async def passkey_unlock_begin(req: PasskeySession, request: Request):
+    try:
+        return passkeys.begin_assertion(_device_of(request), unlock_action(req.session))
+    except PasskeyError as exc:
+        raise HTTPException(400, str(exc))
+
+
+@router.post("/passkey/unlock/finish")
+async def passkey_unlock_finish(req: PasskeyUnlockFinish, request: Request):
+    device = _device_of(request)
+    try:
+        passkeys.verify_assertion(req.ticket, device, unlock_action(req.session), req.credential)
+    except PasskeyError as exc:
+        raise HTTPException(403, str(exc))
+    unlocks.unlock(req.session, device)
+    return {"unlocked": True}
+
+
+@router.post("/passkey/lock")
+async def passkey_lock(req: PasskeySession, request: Request):
+    _device_of(request)
+    return {"locked": unlocks.lock(req.session)}
 
 
 class ScreenOn(BaseModel):

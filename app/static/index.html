@@ -227,6 +227,7 @@
 </form>
 
 <script src="/pwa/auth.js?v=1"></script>
+<script src="/pwa/passkey.js?v=1"></script>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
@@ -633,6 +634,8 @@ refreshControls();
   const paired = await jarvisAuth.pairFromHash();   // abriu o link do PC? troca o código pela credencial deste aparelho
   if (paired === true) add("note", "Aparelho pareado com o Jarvis. A partir de agora ele renova o acesso sozinho (todo dia às 04:00).");
   else if (paired === false) add("err", "Código de pareamento inválido ou vencido. Gere outro no PC.");
+  const key = await jarvisPasskey.registerFromHash((m) => add("err", m));   // abriu o link de cadastro da digital?
+  if (key === true) add("note", "Digital cadastrada neste aparelho. Ela será pedida uma vez por conversa para liberar comandos nos terminais.");
   loadHistory();
   connect();
 })();

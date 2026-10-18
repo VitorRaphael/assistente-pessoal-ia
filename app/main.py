@@ -106,6 +106,12 @@ async def pwa_auth_js() -> FileResponse:
     return FileResponse(STATIC / "pwa" / "auth.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
 
+@app.get("/pwa/passkey.js", include_in_schema=False)
+async def pwa_passkey_js() -> FileResponse:
+    """Digital (WebAuthn) no navegador. Público: é só código; as rotas /passkey/* exigem aparelho pareado."""
+    return FileResponse(STATIC / "pwa" / "passkey.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
 @app.get("/pwa/{name}", include_in_schema=False)
 async def pwa_icon(name: str) -> FileResponse:
     if name not in PWA_ICONS:  # lista fixa: nada de caminho vindo do cliente
