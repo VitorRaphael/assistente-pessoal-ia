@@ -54,7 +54,8 @@ def test_status_mostra_conexao_e_valor(run):
 def test_off_grava_2_e_on_grava_3_e_default_volta_a_0(run):
     assert run("network", "powersave", "off")[0] == 0 and run.db.read_text().strip() == "2"
     assert run("network", "powersave", "on")[0] == 0 and run.db.read_text().strip() == "3"
-    assert run("network", "powersave", "default")[0] == 0 and run.db.read_text().strip() == "0"
+    code, out = run("network", "powersave", "default")
+    assert code == 0 and run.db.read_text().strip() == "0" and "reconectar" in out
 
 
 def test_argumento_invalido_e_recusado(run):

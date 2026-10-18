@@ -1092,7 +1092,7 @@ power_report() {
 }
 
 # Economia de energia do Wi-Fi (causa conhecida de atraso de rede em tráfego espaçado): on|off|default|status. O "off" é
-# permanente para a conexão ativa e usa `reapply` (não derruba o Wi-Fi no meio do comando, que pode vir por ele).
+# permanente para a conexão ativa; só vale no rádio depois de reconectar o Wi-Fi.
 network_powersave() {
   need_args 0 0
   command -v nmcli >/dev/null || die "nmcli ausente"
@@ -1105,8 +1105,9 @@ network_powersave() {
     off|on|default)
       local v=2; [[ "$SUB" == on ]] && v=3; [[ "$SUB" == default ]] && v=0
       nmcli connection modify "$con" 802-11-wireless.powersave "$v" || die "não consegui alterar a conexão $con"
-      nmcli device reapply "$dev" >/dev/null 2>&1 || echo "(aplicado à conexão; vale por completo na próxima reconexão)"
-      echo "wi-fi: powersave=$v na conexão $con; $(iw dev "$dev" get power_save 2>/dev/null || true)" ;;
+      # `reapply` não aceita mudar o powersave: o rádio só adota o valor novo quando o Wi-Fi reconecta
+      # (`nmcli connection up "NOME"` no terminal LOCAL; por SSH o NetworkManager recusa por falta de sessão ativa).
+      echo "wi-fi: powersave=$v gravado na conexão $con; o rádio agora está: $(iw dev "$dev" get power_save 2>/dev/null || echo '?'); vale após reconectar o Wi-Fi" ;;
     *) die "use: network powersave on|off|default|status" ;;
   esac
 }
