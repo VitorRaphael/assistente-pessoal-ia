@@ -170,3 +170,11 @@ def test_websocket_exige_token(api, auth):
     dev = auth.pair(auth.create_pairing_code("celular"))
     with api.websocket_connect("/ws", subprotocols=["jarvis", "tk." + dev["token"]]) as ws:
         assert ws.receive_json()["type"] == "ready"
+
+
+def test_script_de_acesso_e_servido_publicamente(api):
+    r = api.get("/pwa/auth.js")           # com a exigência ligada: as páginas precisam dele ANTES de ter token
+    assert r.status_code == 200 and "javascript" in r.headers["content-type"] and "jarvisAuth" in r.text
+    assert api.get("/pwa/outro.js").status_code == 404   # continua sendo uma lista fixa
+    for page in ("/", "/tablet", "/painel"):
+        assert '/pwa/auth.js' in api.get(page).text

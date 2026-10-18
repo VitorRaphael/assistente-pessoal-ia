@@ -29,4 +29,4 @@ Pedido do usuário (2026-10-18): uma camada a mais de segurança em que os apare
 - Ainda **não** separa o canal da confirmação ("confirmo") do canal do pedido: isso é a aprovação por digital/passkey (Fase 3).
 
 ## Estado (2026-10-18)
-Implementado e testado (17 testes de acesso; WebSocket e navegador simulados contra uma cópia isolada do servidor). Pareamento dos aparelhos reais e `AUTH_ENFORCE=true` dependem do usuário abrir os links (ver [[Pendencias-do-Usuario]]).
+Implementado e testado (18 testes de acesso; WebSocket e navegador simulados contra uma cópia isolada do servidor). Pareamento dos aparelhos reais e `AUTH_ENFORCE=true` dependem do usuário abrir os links (ver [[Pendencias-do-Usuario]]).

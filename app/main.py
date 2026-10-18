@@ -100,6 +100,12 @@ async def service_worker() -> FileResponse:
     return FileResponse(STATIC / "pwa" / "sw.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
 
+@app.get("/pwa/auth.js", include_in_schema=False)
+async def pwa_auth_js() -> FileResponse:
+    """Script de acesso por aparelho (pareamento e renovação do token), carregado por todas as páginas. Público: é só código."""
+    return FileResponse(STATIC / "pwa" / "auth.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+
+
 @app.get("/pwa/{name}", include_in_schema=False)
 async def pwa_icon(name: str) -> FileResponse:
     if name not in PWA_ICONS:  # lista fixa: nada de caminho vindo do cliente
