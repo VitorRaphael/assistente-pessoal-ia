@@ -12,6 +12,10 @@ FAKE_OK = """import json,sys
 open(sys.argv[1],'wb').write(b'\\xff\\xd8fake\\xff\\xd9')
 print(json.dumps({"ok": True}))
 """
+FAKE_VARIA = """import json,os,sys
+open(sys.argv[1],'wb').write(b'\\xff\\xd8' + os.urandom(8) + b'\\xff\\xd9')
+print(json.dumps({"ok": True}))
+"""
 FAKE_FAIL = """import json
 print(json.dumps({"ok": False, "erro": "sem autorização", "precisa_autorizar": True}))
 """
@@ -108,7 +112,7 @@ def test_rotas_e_botao_parar(fake):
 
 
 def test_nao_reenvia_o_mesmo_quadro(fake):
-    fake(FAKE_OK)
+    fake(FAKE_VARIA)
 
     async def run():
         svc = ScreenService()
@@ -258,3 +262,46 @@ def test_ssh_desiste_depois_de_duas_tentativas(monkeypatch):
     with pytest.raises(SkillError, match="inacessível pela rede"):
         asyncio.run(sf.sexta_feira._notebook("screen", "off"))
     assert len(n) == 2
+
+
+def test_quadro_identico_nao_conta_como_novo(fake):
+    """Tela parada: a captura repetida é idêntica -> o seq não anda e o pedido volta sem imagem nova (rota: 204)."""
+    fake(FAKE_OK)
+
+    async def run():
+        svc = ScreenService()
+        svc.enable(5)
+        await svc.fresh()
+        seq = svc.seq
+        frame = await svc.fresh(after=seq, wait=0.3)
+        return seq, svc.seq, frame, svc._src["pc"].same
+
+    before, after, frame, same = asyncio.run(run())
+    assert after == before and frame is not None and same >= 1
+
+
+def test_tela_parada_espaca_as_capturas(fake):
+    fake(FAKE_OK)
+    svc = ScreenService()
+    s = svc._src["pc"]
+    s.state = "ocioso"
+    gaps = []
+    for n in range(6):
+        s.same = n
+        gaps.append(svc._gap(s))
+    assert gaps == sorted(gaps) and gaps[-1] <= 1.0 and gaps[0] == settings.screen_min_interval
+
+
+def test_rota_responde_204_quando_nada_mudou(fake, monkeypatch):
+    import app.services.screen as mod
+    fake(FAKE_OK)
+    monkeypatch.setattr(mod, "LONG_POLL", 0.2)
+    monkeypatch.setattr(mod.ScreenService.fresh, "__defaults__", (None, "pc", 0.2))
+    c = TestClient(app)
+    c.post("/screens/on", json={"minutes": 1})
+    r = c.get("/screens/pc.jpg")
+    assert r.status_code == 200
+    seq = r.headers["X-Frame-Seq"]
+    r2 = c.get(f"/screens/pc.jpg?after={seq}")
+    assert r2.status_code == 204 and r2.content == b"" and r2.headers["X-Frame-Seq"] == seq
+    c.post("/screens/off")

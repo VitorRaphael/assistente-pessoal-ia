@@ -552,14 +552,18 @@ function showLeft() {
   watch.info.textContent = `Desliga sozinho em ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
 }
 setInterval(showLeft, 1000);
-const watch = { dev: (() => { try { return localStorage.getItem("jarvis-watch-dev") === "notebook" ? "notebook" : "pc"; } catch (e) { return "pc"; } })(), seq: null, endsAt: 0, el: $("watch"), img: $("wImg"), msg: $("wMsg"), info: $("wInfo"), timer: null, url: null, on: false };
+const watch = { dev: (() => { try { return localStorage.getItem("jarvis-watch-dev") === "notebook" ? "notebook" : "pc"; } catch (e) { return "pc"; } })(), seq: null, endsAt: 0, el: $("watch"), img: $("wImg"), msg: $("wMsg"), info: $("wInfo"), timer: null, url: null, bgUrl: null, bgAt: 0, ctl: null, on: false };
+const WATCH_BG_EVERY = 3000; // o fundo desfocado (só na tela cheia) é caro no celular: atualiza no máximo a cada 3 s
+function watchMinGap() { const c = navigator.connection; return c && (c.saveData || /(^|-)2g|3g/.test(c.effectiveType || "")) ? 1000 : 0; } // economia de dados: ~1 q/s
+function watchStop() { clearTimeout(watch.timer); if (watch.ctl) { watch.ctl.abort(); watch.ctl = null; } }
 function watchMsg(t) { watch.msg.textContent = t; watch.msg.hidden = !t; }
 async function watchTick() {
-  clearTimeout(watch.timer);
-  if (watch.el.hidden) return;
+  watchStop();
+  if (watch.el.hidden || document.hidden) return; // app em 2º plano: não pede quadro (o PC para de capturar)
   let delay = 5000;
+  const ctl = watch.ctl = new AbortController();
   try {
-    const r = await fetch("/screens/" + watch.dev + ".jpg" + (watch.seq != null ? "?after=" + watch.seq : ""), { headers: authHeaders() });
+    const r = await fetch("/screens/" + watch.dev + ".jpg" + (watch.seq != null ? "?after=" + watch.seq : ""), { headers: authHeaders(), signal: ctl.signal });
     if (r.status === 409) {
       watch.on = false; $("wOn").hidden = false; $("wOff").hidden = true;
       watch.img.hidden = true; $("wBg").hidden = true; watch.seq = null; watchMsg("Supervisão desligada.\nToque em “Ligar” para ver a tela do PC.");
@@ -567,11 +571,21 @@ async function watchTick() {
     } else {
       watch.on = true; $("wOn").hidden = true; $("wOff").hidden = false;
       watch.endsAt = Date.now() + parseInt(r.headers.get("X-Expira-Em") || "0", 10) * 1000; showLeft();
-      if (r.status === 200) {
+      if (r.status === 204) {
+        delay = 0; // tela parada: o servidor já esperou; mantém a imagem e pergunta de novo
+      } else if (r.status === 200) {
         const u = URL.createObjectURL(await r.blob());
-        watch.img.src = u; watch.img.hidden = false; $("wBg").src = u; $("wBg").hidden = false; watchMsg("");
-        if (watch.url) URL.revokeObjectURL(watch.url);
-        watch.url = u; delay = 0; watch.seq = parseInt(r.headers.get("X-Frame-Seq") || "0", 10);
+        watch.img.src = u;
+        try { await watch.img.decode(); } catch (e) {} // só pede o próximo depois de decodificado (celular lento = menos q/s, sem fila)
+        watch.img.hidden = false; watchMsg("");
+        const old = watch.url; watch.url = u;
+        if (watch.el.classList.contains("full") && Date.now() - watch.bgAt > WATCH_BG_EVERY) {
+          const oldBg = watch.bgUrl; watch.bgUrl = u; watch.bgAt = Date.now(); $("wBg").src = u; $("wBg").hidden = false;
+          if (oldBg && oldBg !== old) URL.revokeObjectURL(oldBg);
+        }
+        if (old && old !== watch.bgUrl) URL.revokeObjectURL(old);
+        delay = watchMinGap(); watch.seq = parseInt(r.headers.get("X-Frame-Seq") || "0", 10);
+        await new Promise((res) => requestAnimationFrame(res)); // espera a pintura; não dispara com a aba oculta
       } else {
         const st = (await (await fetch("/screens", { headers: authHeaders() })).json())[watch.dev];
         const nome = watch.dev === "pc" ? "PC" : "NOTEBOOK";
@@ -581,25 +595,32 @@ async function watchTick() {
         delay = 1500;
       }
     }
-  } catch (e) { watchMsg("Sem conexão com o Jarvis."); }
+  } catch (e) { if (e.name === "AbortError") return; watchMsg("Sem conexão com o Jarvis."); }
+  if (ctl !== watch.ctl) return; // outro tick já assumiu (troca de aparelho, fechar, 2º plano)
+  watch.ctl = null;
   watch.timer = setTimeout(watchTick, delay);
+}
+function watchDropUrls() {
+  for (const k of ["url", "bgUrl"]) if (watch[k]) { URL.revokeObjectURL(watch[k]); watch[k] = null; }
+  watch.bgAt = 0;
 }
 function watchSelect(dev) {
   watch.dev = dev; watch.seq = null;
   try { localStorage.setItem("jarvis-watch-dev", dev); } catch (e) {}
   document.querySelectorAll("#wSeg button").forEach((b) => b.classList.toggle("on", b.dataset.dev === dev));
   watch.img.hidden = true; $("wBg").hidden = true; watchMsg("Capturando…");
-  if (watch.url) { URL.revokeObjectURL(watch.url); watch.url = null; }
+  watchStop(); watchDropUrls();
   watchTick();
 }
 document.querySelectorAll("#wSeg button").forEach((b) => b.addEventListener("click", () => watchSelect(b.dataset.dev)));
 function watchOpen() {
   document.querySelectorAll("#wSeg button").forEach((b) => b.classList.toggle("on", b.dataset.dev === watch.dev)); watch.el.hidden = false; watchTick(); }
-function watchClose() { watchFull(false); watch.el.hidden = true; clearTimeout(watch.timer); if (watch.url) { URL.revokeObjectURL(watch.url); watch.url = null; watch.img.hidden = true; } }
+function watchClose() { watchFull(false); watch.el.hidden = true; watchStop(); watch.img.hidden = true; $("wBg").hidden = true; watchDropUrls(); }
 
 function watchFull(on) {
   watch.el.classList.toggle("full", on);
   watch.rotManual = false;
+  if (on && watch.url) { const oldBg = watch.bgUrl; watch.bgUrl = watch.url; watch.bgAt = Date.now(); $("wBg").src = watch.url; $("wBg").hidden = false; if (oldBg && oldBg !== watch.url) URL.revokeObjectURL(oldBg); }
   if (on) { watchAutoRot(); try { watch.el.requestFullscreen?.({ navigationUI: "hide" })?.catch(() => {}); } catch (e) {} }
   else { $("wStage").classList.remove("rot", "fill"); try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} }
 }
@@ -620,7 +641,7 @@ $("watchLink").addEventListener("click", (e) => { e.preventDefault(); watchOpen(
 $("wClose").addEventListener("click", watchClose);
 $("wOn").addEventListener("click", async () => { watch.on = true; await fetch("/screens/on", { method: "POST", headers: { ...authHeaders(), "Content-Type": "application/json" }, body: "{}" }); watchMsg("Capturando…"); watchTick(); });
 $("wOff").addEventListener("click", async () => { await fetch("/screens/off", { method: "POST", headers: authHeaders() }); watchTick(); });
-document.addEventListener("visibilitychange", () => { if (document.hidden) clearTimeout(watch.timer); else watchTick(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) watchStop(); else watchTick(); });
 $("menu").addEventListener("click", () => { drawer.hidden = false; renderConvs(); });
 $("shade").addEventListener("click", () => { drawer.hidden = true; });
 $("newConv").addEventListener("click", () => newConversation());

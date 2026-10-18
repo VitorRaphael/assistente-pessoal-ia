@@ -26,6 +26,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCES = ("pc", "notebook")
 ERROR_BACKOFF = 3.0  # segundos antes de tentar de novo depois de um erro (não martelar o SSH)
 AUTH_HINT_AFTER = 4.0  # captura demorando mais que isso = provavelmente esperando o clique de autorização
+LONG_POLL = 8.0  # s: com a tela parada, o pedido espera até isto por um quadro DIFERENTE e então responde 204 (sem bytes)
+STATIC_GAP_MAX = 1.0  # s: quadros idênticos seguidos espaçam as capturas (0,15 -> 0,3 -> 0,6 -> 1,0): menos CPU no PC/notebook
 
 
 @dataclass
@@ -37,6 +39,7 @@ class Source:
     error: str = ""
     task: asyncio.Task | None = None
     error_ts: float = 0.0
+    same: int = 0  # capturas seguidas idênticas ao quadro atual (tela parada)
 
 
 class ScreenService:
@@ -97,26 +100,36 @@ class ScreenService:
     def seq(self) -> int:
         return self._src["pc"].seq
 
-    async def fresh(self, after: int | None = None, device: str = "pc") -> bytes | None:
+    def _gap(self, s: Source) -> float:
+        if s.state == "erro":
+            return ERROR_BACKOFF
+        base = settings.screen_min_interval
+        return min(max(base, STATIC_GAP_MAX), base * (2 ** min(s.same, 4))) if s.same else base
+
+    async def fresh(self, after: int | None = None, device: str = "pc", wait: float = LONG_POLL) -> bytes | None:
         """Quadro mais novo que o `after` (número do último quadro que o cliente já tem). Se o cliente já está
-        em dia, espera uma captura nova em vez de reenviar a mesma imagem."""
+        em dia, espera uma captura DIFERENTE (até `wait` s; quadro idêntico não conta) em vez de reenviar a mesma
+        imagem; se a tela não mudou, devolve o quadro atual e a rota responde 204 (o seq não mudou)."""
         if not self._active():
             return None
         s = self._src[device]
-        if s.frame is not None and after is not None and after != s.seq:
-            return s.frame  # já existe um quadro mais novo que o do cliente
-        if s.task is None or s.task.done():
-            gap = ERROR_BACKOFF if s.state == "erro" else settings.screen_min_interval
-            last = s.error_ts if s.state == "erro" else s.ts
-            wait = gap - (self._clock() - last)
-            if wait > 0 and (s.frame is not None or s.state == "erro"):
-                await asyncio.sleep(wait)
-            if (s.task is None or s.task.done()) and self._active():
-                s.task = asyncio.create_task(self._capture(device))
-        task = s.task
-        if task is not None and not task.done():
-            await asyncio.wait([task], timeout=160)
-        return s.frame
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + wait
+        while True:
+            if s.frame is not None and after is not None and after != s.seq:
+                return s.frame  # já existe um quadro mais novo que o do cliente
+            if s.task is None or s.task.done():
+                last = s.error_ts if s.state == "erro" else s.ts
+                pause = self._gap(s) - (self._clock() - last)
+                if pause > 0 and (s.frame is not None or s.state == "erro"):
+                    await asyncio.sleep(min(pause, max(0.0, deadline - loop.time())))
+                if (s.task is None or s.task.done()) and self._active():
+                    s.task = asyncio.create_task(self._capture(device))
+            task = s.task
+            if task is not None and not task.done():
+                await asyncio.wait([task], timeout=160)
+            if after is None or s.seq != after or s.state == "erro" or not self._active() or loop.time() >= deadline:
+                return s.frame
 
     def latest(self, device: str = "pc") -> bytes | None:
         """Devolve o último quadro e, se estiver velho, dispara uma captura nova em segundo plano."""
@@ -137,10 +150,14 @@ class ScreenService:
         try:
             grab = self._grab_pc if device == "pc" else self._grab_notebook
             jpeg, error = await grab(s)
-            if jpeg:
+            if jpeg and jpeg == s.frame:  # tela parada: mesmo quadro -> não reenvia, não audita de novo, espaça a próxima
+                s.ts, s.state, s.error = self._clock(), "ocioso", ""
+                s.same += 1
+            elif jpeg:
                 s.frame, s.ts, s.state, s.error = jpeg, self._clock(), "ocioso", ""
                 s.seq += 1
-                audit.record(session="*", tool=f"captura_tela_{device}", tier="read", ok=True, bytes=len(jpeg))
+                s.same = 0
+                # sem auditoria por quadro (eram ~11 mil linhas/hora, 77% do audit.jsonl): ligar/desligar a Supervisão já é auditado
             else:
                 s.state, s.error, s.error_ts = "erro", error or "falha na captura", self._clock()
                 audit.record(session="*", tool=f"captura_tela_{device}", tier="read", ok=False, erro=s.error)
@@ -161,8 +178,9 @@ class ScreenService:
         os.close(fd)
         os.unlink(tmp)
         try:
+            nice = ["nice", "-n", str(settings.screen_nice)] if settings.screen_nice else []  # não disputar CPU com Ollama/Sunshine
             proc = await asyncio.create_subprocess_exec(
-                settings.screen_python, str(ROOT / settings.screen_helper), tmp, self._token_path(), str(settings.screen_width),
+                *nice, settings.screen_python, str(ROOT / settings.screen_helper), tmp, self._token_path(), str(settings.screen_width),
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
             )
             try:

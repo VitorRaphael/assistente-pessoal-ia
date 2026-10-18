@@ -311,7 +311,8 @@ async def screens_off():
 
 @router.get("/screens/{device}.jpg")
 async def screens_frame(device: str, after: int | None = None):
-    """Último quadro da tela (pc ou notebook), sempre um quadro NOVO em relação a `after`. 409 = modo desligado; 202 = ainda sem imagem."""
+    """Último quadro da tela (pc ou notebook), sempre um quadro NOVO em relação a `after`. 409 = modo desligado; 202 = ainda sem imagem;
+    204 = a tela não mudou desde `after` (o servidor já esperou ~8 s; o cliente mantém a imagem e pergunta de novo)."""
     if device not in SCREEN_SOURCES:
         raise HTTPException(status_code=404, detail="Aparelho desconhecido (use pc ou notebook).")
     if not screen.status()["ligado"]:
@@ -321,6 +322,8 @@ async def screens_frame(device: str, after: int | None = None):
                "Access-Control-Expose-Headers": "X-Expira-Em, X-Frame-Seq"}
     if frame is None:
         return Response(status_code=202, headers=headers)
+    if after is not None and screen.seq_of(device) == after:  # nada novo: 204 (tela parada) ou 202 (erro -> o app mostra o motivo)
+        return Response(status_code=202 if screen.status()[device]["estado"] == "erro" else 204, headers=headers)
     return Response(content=frame, media_type="image/jpeg", headers=headers)
 
 

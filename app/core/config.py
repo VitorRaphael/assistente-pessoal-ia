@@ -76,6 +76,7 @@ class Settings(BaseSettings):
     screen_max_minutes: float = 30.0
     screen_min_interval: float = 0.15  # segundos entre capturas reais
     screen_width: int = 1280
+    screen_nice: int = 10  # prioridade baixa do capturador (0 = normal)
     gemini_quota_limit: int = 200  # estimativa (relatos de fórum: CLI com login pessoal, 24 h móveis); MEDIR e ajustar
     gemini_quota_window_hours: float = 24.0
     agy_bin: str = "~/.local/bin/agy"  # Antigravity CLI (Etapa 5); só o binário oficial

@@ -166,9 +166,10 @@ def main() -> int:
         out(ok=False, erro=f"o portal não abriu o fluxo de vídeo: {err_remote}")
         return 6
     tmp = dest + ".part"
+    # I420 antes do jpegenc: sem isso ele recebe BGRx e codifica em 4:4:4 (medido: 297 KB -> 101 KB por quadro, mesmo tempo)
     cmd = ["gst-launch-1.0", "-q", "pipewiresrc", f"fd={fd}", f"path={node}",
            "num-buffers=1", "!", "videoconvert", "!", "videoscale", "!",
-           caps, "!", "jpegenc", "quality=50", "!",
+           caps + ",format=I420", "!", "jpegenc", "quality=50", "!",
            "multifilesink", f"location={tmp}", "max-files=1"]
     try:
         proc = subprocess.run(cmd, pass_fds=(fd,), timeout=FRAME_TIMEOUT,
