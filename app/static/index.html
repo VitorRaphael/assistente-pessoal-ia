@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#050a0f">
+<meta name="theme-color" content="#02060b">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" href="/pwa/icon-192.png">
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
@@ -11,837 +11,152 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="JARVIS">
 <title>JARVIS</title>
-<style>
-  :root {
-    --bg: #050a0f; --panel: #0a141d; --line: #123041; --text: #cfeaf5; --dim: #6b8c9c;
-    --accent: #3fd5ff; --ok: #52f0b0; --warn: #ffb347; --think: #a78bfa; --err: #ff5d6c;
-    --c: var(--accent);
-  }
-  * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; }
-  body {
-    background: radial-gradient(ellipse at 50% -10%, #0b2433 0%, var(--bg) 60%) fixed;
-    color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    display: flex; flex-direction: column; max-width: 760px; margin: 0 auto;
-    padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(16px, env(safe-area-inset-left));
-  }
-  header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 12px 0 2px; gap: 6px; }
-  h1 { margin: 0; font-size: 15px; letter-spacing: .5em; font-weight: 700; color: var(--accent); text-shadow: 0 0 18px #3fd5ff66; padding-left: .5em; }
-  header .conn { justify-self: end; background: #0a141dcc; border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; backdrop-filter: blur(8px); }
-  .conn { font-size: 12px; color: var(--dim); display: flex; align-items: center; gap: 8px; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--err); box-shadow: 0 0 8px currentColor; color: var(--err); }
-  #route { border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; font-size: 10px; letter-spacing: .12em; color: var(--accent); }
-  #route:empty { display: none; }
-  .conn[data-on="true"] .dot { background: var(--ok); color: var(--ok); }
-
-  /* Reator: anel que muda de cor/animação conforme o estado */
-  .core { display: grid; place-items: center; padding: 14px 0 6px; }
-  .ring { width: 104px; height: 104px; border-radius: 50%; position: relative; color: var(--c); transition: color .3s; }
-  .ring::before, .ring::after { content: ""; position: absolute; border-radius: 50%; }
-  .ring::before { inset: 0; border: 2px solid transparent; border-top-color: currentColor; border-bottom-color: currentColor; opacity: .85; animation: spin 6s linear infinite; }
-  .ring::after { inset: 14px; border: 1px solid currentColor; opacity: .55; box-shadow: 0 0 22px currentColor, inset 0 0 22px currentColor; animation: pulse 3.2s ease-in-out infinite; }
-  .ring i { position: absolute; inset: 38px; border-radius: 50%; background: currentColor; opacity: .9; box-shadow: 0 0 26px currentColor; }
-  body[data-state="listening"] { --c: var(--warn); }
-  body[data-state="thinking"]  { --c: var(--think); }
-  body[data-state="speaking"]  { --c: var(--ok); }
-  body[data-state="error"]     { --c: var(--err); }
-  body[data-state="thinking"] .ring::before { animation-duration: 1.2s; }
-  body[data-state="listening"] .ring::after, body[data-state="speaking"] .ring::after { animation-duration: 1s; }
-  .state { text-align: center; font-size: 11px; letter-spacing: .35em; color: var(--c); text-transform: uppercase; min-height: 18px; margin-top: 10px; }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  @keyframes pulse { 0%, 100% { transform: scale(.94); opacity: .4; } 50% { transform: scale(1.04); opacity: .8; } }
-  /* parado (repouso/offline) o anel não precisa animar: o compositor para de acordar a 60 fps */
-  body[data-state="idle"] .ring::before, body[data-state="idle"] .ring::after,
-  body[data-state="offline"] .ring::before, body[data-state="offline"] .ring::after { animation-play-state: paused; }
-  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
-
-  #log { flex: 1; overflow-y: auto; padding: 8px 2px 12px; display: flex; flex-direction: column; gap: 10px; }
-  .msg { content-visibility: auto; contain-intrinsic-size: auto 60px; max-width: 88%; padding: 10px 14px; border: 1px solid var(--line); border-radius: 18px; background: linear-gradient(180deg, #0c1925, #09131c); box-shadow: 0 2px 10px #0006; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .msg.user { align-self: flex-end; border-color: #1d6d8c; background: linear-gradient(135deg, #0f3a50, #0b2b3c); color: #e6f7ff; border-bottom-right-radius: 5px; }
-  .msg.bot { align-self: flex-start; border-left: 2px solid var(--accent); border-bottom-left-radius: 4px; }
-  .msg.bot.live::after { content: "▍"; color: var(--accent); animation: blink 1s steps(2) infinite; }
-  .msg.note { align-self: center; background: none; border: none; color: var(--dim); font-size: 13px; text-align: center; }
-  .msg.err { border-color: var(--err); color: #ffc2c8; }
-  @keyframes blink { 50% { opacity: 0; } }
-
-  .notice { font-size: 12px; color: var(--warn); border: 1px dashed #5b4520; border-radius: 10px; padding: 8px 12px; margin-bottom: 8px; }
-  .notice[hidden] { display: none; }
-
-  form { display: flex; gap: 8px; align-items: flex-end; padding: 2px 0 14px; }
-  textarea {
-    flex: 1; resize: none; max-height: 120px; background: var(--panel); color: var(--text); border: 1px solid var(--line);
-    border-radius: 24px; padding: 12px 18px; font: inherit; outline: none;
-  }
-  textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 2px #3fd5ff22; }
-  button { font: inherit; cursor: pointer; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--accent); width: 48px; height: 48px; display: grid; place-items: center; flex: none; }
-  button:hover:not(:disabled) { border-color: var(--accent); }
-  button:disabled { opacity: .35; cursor: not-allowed; }
-  button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  #mic.rec { background: var(--warn); color: #1a1000; border-color: var(--warn); animation: pulse 1s ease-in-out infinite; }
-  #send { background: linear-gradient(135deg, #5be0ff, #2bb6e0); color: #00222e; border-color: var(--accent); box-shadow: 0 0 16px #3fd5ff55; }
-  .dock { display: flex; gap: 5px; overflow-x: auto; padding: 4px 1px 8px; scrollbar-width: none; }
-  .dock::-webkit-scrollbar { display: none; }
-  .chip { all: unset; box-sizing: border-box; flex: 1 0 auto; justify-content: center; display: inline-flex; align-items: center; gap: 5px; height: 36px; padding: 0 9px 0 8px;
-          border: 1px solid var(--line); border-radius: 999px; background: linear-gradient(180deg, #0e1c28, #0a141d); color: var(--text);
-          font-size: 12px; font-weight: 500; cursor: pointer; transition: border-color .15s, background .15s, transform .1s; }
-  .chip:hover { border-color: var(--accent); }
-  .chip:active { transform: scale(.96); }
-  .chip svg { width: 16px; height: 16px; color: var(--accent); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  .chip:has(input:checked) { border-color: var(--ok); background: #0b2a22; }
-  .chip:has(input:checked) svg { color: var(--ok); }
-  @media (max-width: 420px) { .chip span { display: none; } .chip:has(span) { flex: 0 0 auto; padding: 0 11px; } }
-  .chip input { position: absolute; opacity: 0; pointer-events: none; }  #send[hidden], #stop[hidden] { display: none; }
-  #stop { background: var(--err); color: #1a0004; border-color: var(--err); }
-  #stop svg { fill: currentColor; stroke: none; }
-
-  /* Pedidos de aprovação: aparecem sobre o chat até você decidir */
-  #approvals { display: flex; flex-direction: column; gap: 10px; margin: 6px 0; }
-  #approvals:empty { display: none; }
-  .appr { border: 1px solid var(--warn); border-radius: 14px; background: #1a1405; padding: 12px 14px; }
-  .appr h2 { margin: 0 0 4px; font-size: 15px; color: var(--warn); }
-  .appr p { margin: 4px 0; font-size: 14px; overflow-wrap: anywhere; }
-  .appr .facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
-  .appr .tag { font-size: 11px; border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; color: var(--dim); }
-  .appr .tag.safe { color: var(--ok); border-color: #1d5a46; }
-  .appr .tag.risk { color: var(--err); border-color: #6b2a33; }
-  .appr .btns { display: flex; gap: 10px; margin-top: 10px; }
-  .appr .btns button { width: auto; height: 46px; border-radius: 12px; flex: 1; font-weight: 600; }
-  .appr .yes { background: var(--ok); color: #00241a; border-color: var(--ok); }
-  .appr .no { color: var(--err); border-color: #6b2a33; }
-  .appr .left { font-size: 11px; color: var(--dim); }
-  #menu { width: 40px; height: 40px; justify-self: start; background: #0a141dcc; backdrop-filter: blur(8px); }
-  #drawer { position: fixed; inset: 0; z-index: 20; display: flex; }
-  #drawer[hidden] { display: none; }
-  #drawer .shade { flex: 1; background: #000a; }
-  #drawer .sheet { width: min(88vw, 360px); order: -1; background: var(--bg); border-right: 1px solid var(--line); display: flex; flex-direction: column;
-                   padding: max(14px, env(safe-area-inset-top)) 14px 14px; }
-  #drawer h2 { margin: 0 0 10px; font-size: 12px; letter-spacing: .25em; color: var(--dim); text-transform: uppercase; }
-  #newStudy { width: 100%; height: 40px; border-radius: 12px; background: transparent; color: var(--accent); border: 1px solid var(--accent); font-weight: 600; margin-bottom: 6px; }
-  #studyNote { font-size: 11px; color: var(--dim); margin: 0 2px 10px; }
-  #newConv { width: 100%; height: 44px; border-radius: 12px; background: var(--accent); color: #00222e; border-color: var(--accent); font-weight: 600; margin-bottom: 10px; }
-  #convs { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
-  .conv { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 9px 12px; cursor: pointer; }
-  .conv.cur { border-color: var(--accent); }
-  .conv .t { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
-  .conv .p { font-size: 12px; color: var(--dim); overflow-wrap: anywhere; margin-top: 2px; }
-  .conv .m { display: flex; gap: 10px; align-items: center; font-size: 11px; color: var(--dim); margin-top: 6px; }
-  .conv .m span.mode { border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; }
-  .conv .m button { all: unset; cursor: pointer; text-decoration: underline; margin-left: auto; }
-  .conv .m button + button { margin-left: 0; color: var(--err); }
-  #curTitle { font-size: 11px; color: var(--dim); text-align: center; min-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-  #term { position: fixed; inset: 0; z-index: 31; background: var(--bg); display: flex; flex-direction: column; padding: 10px 12px; gap: 8px; }
-  #term[hidden] { display: none; }
-  #term .bar { display: flex; align-items: center; gap: 8px; }
-  #term h2 { margin: 0; font-size: 12px; letter-spacing: .25em; color: var(--dim); text-transform: uppercase; flex: 1; }
-  #term .bar button { width: auto; height: 38px; border-radius: 10px; padding: 0 14px; font-size: 14px; }
-  #term .bar #tClose { width: 38px; padding: 0; }
-  #term .bar #tSeg { flex: 1 1 auto; }
-  #term .bar #tSeg button { flex: 1; }
-  #tOut { flex: 1; margin: 0; overflow: auto; background: #05080c; color: #cfe3ff; border: 1px solid #1d2a3a; border-radius: 10px; padding: 10px;
-          font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
-  #tForm { display: flex; gap: 8px; }
-  #tCmd { flex: 1; min-width: 0; height: 44px; border-radius: 10px; border: 1px solid #1d2a3a; background: #05080c; color: #cfe3ff; padding: 0 12px;
-          font: 15px ui-monospace, Menlo, Consolas, monospace; }
-  #tForm button { width: auto; height: 44px; border-radius: 10px; padding: 0 16px; font-size: 14px; }
-  #tNote { font-size: 12px; color: var(--dim); }
-  #watch { position: fixed; inset: 0; z-index: 30; background: var(--bg); display: flex; flex-direction: column;
-           padding: max(10px, env(safe-area-inset-top)) 12px max(10px, env(safe-area-inset-bottom)); gap: 10px; }
-  #watch[hidden] { display: none; }
-  #watch .bar { display: flex; align-items: center; gap: 8px; }
-  #watch h2 { margin: 0; font-size: 12px; letter-spacing: .25em; color: var(--dim); text-transform: uppercase; flex: 1; }
-  #watch .bar button { width: auto; height: 38px; border-radius: 10px; padding: 0 14px; font-size: 14px; }
-  #watch .bar button[hidden] { display: none; }
-  #watch .bar #wClose, #watch .bar #wFull { width: 38px; padding: 0; }
-  #watch .bar #wSeg { flex: 1 1 auto; }
-  #watch .bar #wSeg button { flex: 1; }
-  #watch.full .bar { display: none; }
-  .seg { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-  #watch .seg button, #term .seg button { height: 38px; border: 0; border-radius: 0; background: var(--panel); color: var(--dim); padding: 0 12px; }
-  #watch .seg button.on, #term .seg button.on { background: var(--accent); color: #00222e; font-weight: 600; }
-  #wOff { color: var(--err); border-color: #6b2a33; }
-  #wOn { background: var(--accent); color: #00222e; border-color: var(--accent); font-weight: 600; }
-  #wStage { flex: 1; min-height: 0; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 12px; background: #000; overflow: hidden; }
-  #wImg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-  #wMsg { color: var(--dim); font-size: 14px; text-align: center; padding: 20px; white-space: pre-line; }
-  #wStage { position: relative; }
-  #watch.full { padding: 0; gap: 0; }
-  #watch.full .bar, #watch.full #wInfo { display: none; }
-  #watch.full #wStage { border: 0; border-radius: 0; }
-  #wBg { display: none; position: absolute; inset: -8%; width: 116%; height: 116%; object-fit: cover; filter: blur(28px) brightness(.45) saturate(1.2); }
-  #watch.full #wBg:not([hidden]) { display: block; }
-  #wImg { z-index: 1; }
-  #wStage.fill #wImg { object-fit: cover; }
-  #wStage.fill #wBg { display: none !important; }
-  #wFloat { display: none; position: absolute; top: max(10px, env(safe-area-inset-top)); right: 10px; gap: 8px; z-index: 2; }
-  #watch.full #wFloat { display: flex; }
-  #wFloat button { width: 42px; height: 42px; background: #000a; backdrop-filter: blur(6px); }
-  #wStage.rot #wImg { inset: auto; top: 50%; left: 50%; width: 100dvh; height: 100vw; max-width: none; max-height: none;
-                      transform: translate(-50%, -50%) rotate(90deg); object-fit: contain; }
-  #wInfo { font-size: 11px; color: var(--dim); text-align: center; }
-</style>
+<link rel="stylesheet" href="/pwa/app.css?v=3">
 </head>
-<body data-state="idle">
-<div id="drawer" hidden>
+<body data-state="offline">
+
+<div id="app">
+  <header class="topbar">
+    <button type="button" class="hub" id="hub" aria-label="Abrir comandos" aria-expanded="false" aria-controls="deck">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12.5"/><circle cx="16" cy="16" r="7.5" stroke-dasharray="3 3.6"/><circle class="core" cx="16" cy="16" r="2.6"/><path d="M16 3.5v4M16 24.5v4M3.5 16h4M24.5 16h4"/></svg>
+      <span class="badge" id="hubBadge" hidden></span>
+    </button>
+    <div class="brand"><b>J.A.R.V.I.S</b><span id="curTitle"></span></div>
+    <div class="conn" id="conn" data-on="false"><span class="dot"></span><span id="route" title="Por onde você está conectado"></span><span id="connText">conectando</span></div>
+  </header>
+
+  <section class="stage" aria-label="Rede neural do JARVIS">
+    <canvas id="orb" aria-hidden="true"></canvas>
+    <div class="status" id="stateLabel" role="status">offline</div>
+  </section>
+
+  <main class="convo">
+    <div id="approvals" aria-live="assertive"></div>
+    <div id="log" aria-live="polite" aria-busy="false"></div>
+    <div class="notice" id="micNotice" hidden></div>
+  </main>
+
+  <form class="composer" id="form" autocomplete="off">
+    <button type="button" class="rbtn" id="mic" title="Falar" aria-label="Falar" disabled>
+      <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+    </button>
+    <div class="field"><textarea id="text" rows="1" placeholder="Fale com o JARVIS…" enterkeyhint="send" aria-label="Mensagem"></textarea></div>
+    <button type="submit" class="rbtn" id="send" title="Enviar" aria-label="Enviar" disabled>
+      <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </button>
+    <button type="button" class="rbtn" id="stop" title="Parar tudo" aria-label="Parar tudo" hidden>
+      <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+    </button>
+  </form>
+</div>
+
+<!-- Hub: todos os comandos num só lugar -->
+<div id="deck" role="dialog" aria-modal="true" aria-label="Comandos do JARVIS">
   <div class="sheet">
-    <h2>Conversas</h2>
-    <button type="button" id="newConv">+ Nova conversa</button>
-    <button type="button" id="newStudy">+ Conversa de estudo (professor)</button>
-    <div id="studyNote">Estudo: suas perguntas vão ao Gemini (nuvem) com a explicação em forma de aula. Dados pessoais e segredos são barrados e nada é executado no PC.</div>
+    <div class="deck-title"><span>COMANDOS</span>
+      <button type="button" class="deck-x" id="deckClose" aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+
+    <div class="deck-h">Conversa</div>
+    <button type="button" class="item" id="newConv" style="--i:0">
+      <span class="ic"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>
+      <span><b>Nova conversa</b><small>Começar do zero, sem apagar as anteriores</small></span><span></span>
+    </button>
+    <button type="button" class="item study" id="newStudy" style="--i:1">
+      <span class="ic"><svg viewBox="0 0 24 24"><path d="M3 9l9-5 9 5-9 5-9-5z"/><path d="M7 11.5V16c0 1.2 2.2 2.5 5 2.5s5-1.3 5-2.5v-4.5M21 9v6"/></svg></span>
+      <span><b>Conversa de estudo</b><small>Professor com o Gemini. Nada é executado no PC</small></span><span></span>
+    </button>
+
+    <div class="deck-h">Módulos</div>
+    <button type="button" class="item" id="termLink" style="--i:2">
+      <span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></svg></span>
+      <span><b>Terminal</b><small>Comandos no PC e no notebook, ou perguntas ao Gemini</small></span><span></span>
+    </button>
+    <button type="button" class="item" id="watchLink" style="--i:3">
+      <span class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span>
+      <span><b>Supervisão</b><small>Ver a tela do PC ou do notebook ao vivo</small></span><span></span>
+    </button>
+    <button type="button" class="item" id="dlgLink" style="--i:4">
+      <span class="ic"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="12" cy="18" r="2"/><path d="M7.5 7.5l3.5 8M16.5 7.5l-3.5 8M8 6h8"/></svg></span>
+      <span><b>Delegações</b><small>Quem executou cada tarefa, e quanto custou</small></span><span></span>
+    </button>
+
+    <div class="deck-h">Preferências</div>
+    <button type="button" class="item" id="pushLink" style="--i:5">
+      <span class="ic"><svg viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4l2-2zM10 21h4"/></svg></span>
+      <span><b>Avisos</b><small>Notificar quando uma resposta ficar pronta</small></span><span class="pill" id="pushText">DESLIGADO</span>
+    </button>
+    <button type="button" class="item" id="speakBtn" aria-pressed="false" style="--i:6">
+      <span class="ic"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10H4zM16 9a4 4 0 0 1 0 6"/></svg></span>
+      <span><b>Voz</b><small>Ler as respostas em voz alta</small></span><span class="pill" id="speakText">DESLIGADA</span>
+    </button>
+
+    <div class="deck-h">Conversas anteriores</div>
+    <div id="studyNote">No modo estudo, suas perguntas vão ao Gemini (nuvem). Dados pessoais e segredos são barrados.</div>
     <div id="convs"></div>
   </div>
   <div class="shade" id="shade"></div>
 </div>
-<div id="term" hidden>
-  <div class="bar">
+
+<!-- Terminal -->
+<section class="module" id="term" hidden aria-label="Terminal">
+  <div class="mhead">
+    <button type="button" class="back" data-back aria-label="Voltar ao JARVIS"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>Voltar</button>
     <h2>Terminal</h2>
-    <button type="button" id="tClose" aria-label="Fechar" title="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
-  <div class="bar">
+  <div class="mbar">
     <div class="seg" id="tSeg"><button type="button" data-dev="pc" class="on">PC</button><button type="button" data-dev="notebook">Notebook</button><button type="button" data-dev="gemini">Gemini</button></div>
-    <button type="button" id="tStop">Parar</button>
+    <button type="button" class="btn stop" id="tStop">Parar</button>
   </div>
-  <pre id="tOut" aria-live="polite">Digite um comando. A digital é pedida uma vez por conversa; comandos de risco (sudo, rm -r, etc.) pedem de novo.</pre>
-  <div id="tNote">A saída só aparece aqui: não vai ao Jarvis (LLM) nem à nuvem.</div>
-  <form id="tForm" autocomplete="off"><input id="tCmd" placeholder="comando…" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send"><button type="submit" id="tRun">Rodar</button></form>
-</div>
-<div id="watch" hidden>
-  <div class="bar">
+  <pre id="tOut" aria-live="polite">Digite um comando. A digital é pedida uma vez por conversa; comandos de risco (sudo, rm -r…) pedem de novo.</pre>
+  <div class="mfoot" id="tNote">A saída só aparece aqui: não vai ao JARVIS nem à nuvem.</div>
+  <form id="tForm" autocomplete="off"><input id="tCmd" placeholder="comando…" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" aria-label="Comando"><button type="submit" class="btn go" id="tRun">Rodar</button></form>
+</section>
+
+<!-- Supervisão -->
+<section class="module" id="watch" hidden aria-label="Supervisão">
+  <div class="mhead">
+    <button type="button" class="back" data-back aria-label="Voltar ao JARVIS"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>Voltar</button>
     <h2 id="wTitle">Supervisão</h2>
-    <button type="button" id="wClose" aria-label="Fechar" title="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
-  <div class="bar">
+  <div class="mbar">
     <div class="seg" id="wSeg"><button type="button" data-dev="pc" class="on">PC</button><button type="button" data-dev="notebook">Notebook</button></div>
-    <button type="button" id="wOn">Ligar 10 min</button>
-    <button type="button" id="wOff">Desligar</button>
-    <button type="button" id="wFull" aria-label="Tela cheia" title="Tela cheia"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    <button type="button" class="btn go" id="wOn">Ligar 10 min</button>
+    <button type="button" class="btn stop" id="wOff" hidden>Desligar</button>
+    <button type="button" class="btn sq" id="wFull" aria-label="Tela cheia" title="Tela cheia"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
   </div>
   <div id="wStage"><img id="wBg" alt="" aria-hidden="true" hidden><img id="wImg" alt="Tela remota" hidden><div id="wMsg">Supervisão desligada.</div>
     <div id="wFloat">
-      <button type="button" id="wFill" title="Ajustar / preencher" aria-label="Ajustar ou preencher"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
-      <button type="button" id="wRot" title="Girar" aria-label="Girar"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/></svg></button>
-      <button type="button" id="wExit" title="Sair da tela cheia" aria-label="Sair da tela cheia"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <button type="button" class="btn sq" id="wFill" title="Ajustar ou preencher" aria-label="Ajustar ou preencher"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      <button type="button" class="btn sq" id="wRot" title="Girar" aria-label="Girar"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/></svg></button>
+      <button type="button" class="btn sq" id="wExit" title="Sair da tela cheia" aria-label="Sair da tela cheia"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
   </div>
   <div id="wInfo"></div>
-</div>
-<header>
-  <button type="button" id="menu" aria-label="Conversas" title="Conversas"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>
-  <h1>JARVIS</h1>
-  <div class="conn" id="conn" data-on="false"><span class="dot"></span><span id="route" title="Por onde você está conectado"></span><span id="connText">conectando…</span></div>
-</header>
+</section>
 
-<div class="core"><div class="ring"><i></i></div></div>
-<div class="state" id="stateLabel">offline</div>
-<div id="curTitle"></div>
-
-<div id="approvals" aria-live="assertive"></div>
-<main id="log" aria-live="polite"></main>
-
-<div class="notice" id="micNotice" hidden></div>
-<nav class="dock" aria-label="Atalhos">
-  <button type="button" class="chip" id="clear"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nova</button>
-  <a href="#" class="chip" id="pushLink"><svg viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4l2-2zM10 21h4"/></svg><span id="pushText">Avisos</span></a>
-  <a href="#" class="chip" id="termLink"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></svg>Terminal</a>
-  <a href="#" class="chip" id="watchLink"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Supervisão</a>
-  <a href="/painel" class="chip"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="12" cy="18" r="2"/><path d="M7.5 7.5l3.5 8M16.5 7.5l-3.5 8"/></svg>Delegações</a>
-  <label class="chip" title="Falar a resposta (voz do servidor)"><input type="checkbox" id="speak"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10H4zM16 9a4 4 0 0 1 0 6"/></svg><span>Voz</span></label>
-</nav>
-<form id="form" autocomplete="off">
-  <button type="button" id="mic" title="Falar" aria-label="Falar" disabled>
-    <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-  </button>
-  <textarea id="text" rows="1" placeholder="Escreva para o JARVIS…" enterkeyhint="send"></textarea>
-  <button type="submit" id="send" title="Enviar" aria-label="Enviar" disabled>
-    <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-  </button>
-  <button type="button" id="stop" title="Parar tudo" aria-label="Parar tudo" hidden>
-    <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
-  </button>
-</form>
+<!-- Delegações -->
+<section class="module" id="dlg" hidden aria-label="Delegações">
+  <div class="mhead">
+    <button type="button" class="back" data-back aria-label="Voltar ao JARVIS"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>Voltar</button>
+    <h2>Delegações</h2>
+  </div>
+  <div class="dgrid">
+    <div class="sec"><h3>Agora</h3><div class="lanes" id="lanes"></div></div>
+    <div class="sec"><h3>Últimas 24 horas</h3><div class="tiles" id="tiles"></div></div>
+    <div class="sec"><h3>O que o histórico sugere</h3><div class="tips" id="insights"></div></div>
+    <div class="sec"><h3>Histórico</h3>
+      <div class="fchips" id="flt">
+        <button type="button" data-f="" class="on">Todos</button><button type="button" data-f="jarvis-roteador">Roteador</button><button type="button" data-f="jarvis-llm">Modelo local</button><button type="button" data-f="gemini">Gemini</button><button type="button" data-f="claude">Claude</button>
+      </div>
+      <div class="hist" id="hist"></div>
+    </div>
+  </div>
+</section>
 
 <script src="/pwa/auth.js?v=1"></script>
 <script src="/pwa/passkey.js?v=1"></script>
-<script>
-"use strict";
-const $ = (id) => document.getElementById(id);
-const log = $("log"), text = $("text"), mic = $("mic"), send = $("send"), notice = $("micNotice");
-const LABELS = { idle: "em espera", listening: "ouvindo", thinking: "pensando", speaking: "falando", error: "erro", offline: "offline" };
-
-// Sessão por dispositivo (memória separada do resto da casa); "Nova conversa" gera outra.
-const sid = () => { try { return localStorage.getItem("jarvis.sid") || newSid(); } catch { return "web-temp"; } };
-const newSid = () => {
-  const id = "web-" + Math.random().toString(36).slice(2, 10);
-  try { localStorage.setItem("jarvis.sid", id); } catch {}
-  return id;
-};
-let session = sid();
-
-// Por qual rota o painel foi aberto. A página usa sempre o endereço pelo qual foi carregada (location.host), então
-// funciona igual na LAN e na Tailscale: basta abrir o endereço certo (o nome MagicDNS funciona em qualquer lugar).
-(function showRoute() {
-  const h = location.hostname;
-  const n = h.split(".").map(Number);
-  const tailnetIp = n.length === 4 && n[0] === 100 && n[1] >= 64 && n[1] <= 127;
-  const lanIp = n.length === 4 && (n[0] === 10 || (n[0] === 192 && n[1] === 168) || (n[0] === 172 && n[1] >= 16 && n[1] <= 31));
-  const label = h === "localhost" || h === "127.0.0.1" ? "LOCAL" : tailnetIp || h.endsWith(".ts.net") ? "TAILSCALE" : lanIp || h.endsWith(".local") ? "LAN" : "";
-  $("route").textContent = label;
-})();
-
-let ws = null, ready = false, busy = false, bot = null, retry = 0, reconnectTimer = null, recorder = null, hiddenAt = 0;
-// Pedido em andamento: guardado para sobreviver a sair do app (o navegador suspende a página e a conexão cai; o servidor
-// continua a resposta em segundo plano e o app a recebe de volta ao reconectar com ?resume=1).
-const pendingStore = {
-  get() { try { const p = JSON.parse(localStorage.getItem("jarvis.pending") || "null"); return p && p.sid === session && Date.now() - p.t < 20 * 60 * 1000 ? p : null; } catch (e) { return null; } },
-  set(q) { try { localStorage.setItem("jarvis.pending", JSON.stringify({ sid: session, q: q.slice(0, 200), t: Date.now() })); } catch (e) {} },
-  clear() { try { localStorage.removeItem("jarvis.pending"); } catch (e) {} },
-};
-if (pendingStore.get()) busy = true;
-
-function setState(s) { document.body.dataset.state = s; $("stateLabel").textContent = LABELS[s] || s; }
-function setConn(on, label) { $("conn").dataset.on = String(on); $("connText").textContent = label; }
-function refreshControls() {
-  send.hidden = busy; $("stop").hidden = !busy;
-  send.disabled = !ready || busy;
-  mic.disabled = !ready || (busy && !recorder) || !micSupported;
-}
-const LOG_MAX = 400;   // mensagens no DOM: acima disso as mais antigas saem da tela (continuam no histórico do servidor)
-const nearBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < 120;
-function mkMsg(cls, content) {
-  const el = document.createElement("div");
-  el.className = "msg " + cls;
-  el.textContent = content;               // textContent: nunca interpreta HTML vindo do modelo
-  return el;
-}
-function add(cls, content) {
-  const stick = nearBottom() || cls === "user";   // quem rolou para cima para ler não é puxado de volta ao fim
-  const el = mkMsg(cls, content);
-  log.appendChild(el);
-  while (log.childElementCount > LOG_MAX) log.firstElementChild.remove();
-  if (stick) log.scrollTop = log.scrollHeight;
-  return el;
-}
-// Tokens chegam em rajadas: um único repaint por quadro (antes: reescrever o texto inteiro + forçar layout a CADA token).
-let paintId = 0;
-function paintAnswer() {
-  paintId = 0;
-  if (!bot) return;
-  const stick = nearBottom();
-  bot.textContent = answer;
-  if (stick) log.scrollTop = log.scrollHeight;
-}
-
-// Token da API (só se o servidor exigir): guardado neste navegador; pedido uma vez quando o servidor recusa com 4401.
-const tokenStore = { get() { try { return localStorage.getItem("jarvis-token") || ""; } catch (e) { return ""; } },
-                     set(v) { try { localStorage.setItem("jarvis-token", v); } catch (e) {} } };
-const authHeaders = () => (tokenStore.get() ? { "X-Jarvis-Token": tokenStore.get() } : {});
-
-let connecting = false;
-async function connect() {
-  if (connecting) return;
-  connecting = true;
-  clearTimeout(reconnectTimer);
-  setConn(false, retry ? `reconectando (${retry})…` : "conectando…");
-  setState("offline");
-  try { await jarvisAuth.ensure(); } catch (e) {}   // token vencido (04:00)? renova antes de abrir
-  connecting = false;
-  const proto = location.protocol === "https:" ? "wss" : "ws";
-  // o token vai no subprotocolo (fora da URL, que aparece nos logs); o servidor responde "jarvis"
-  const protocols = tokenStore.get() ? ["jarvis", "tk." + tokenStore.get()] : [];
-  const resume = pendingStore.get() ? "&resume=1" : "";
-  ws = new WebSocket(`${proto}://${location.host}/ws?session_id=${encodeURIComponent(session)}${resume}`, protocols);
-  ws.binaryType = "arraybuffer";
-  ws.onmessage = (ev) => handle(JSON.parse(ev.data));
-  ws.onclose = (ev) => {
-    if (ev.code === 4401 && !ready) {
-      // aparelho pareado: renova sozinho e o recuo abaixo reconecta; sem pareamento, só o token fixo antigo pode ser digitado
-      if (jarvisAuth.paired()) jarvisAuth.refresh();
-      else if (!window.__askedToken) { window.__askedToken = true; const t = window.prompt("Este Jarvis exige acesso. COLE aqui o link de pareamento gerado no PC (scripts/parear.sh celular) ou o token fixo:"); if (t) jarvisAuth.pairFromText(t).then((ok) => { if (ok === null) tokenStore.set(t.trim()); location.reload(); }); }
-    }
-    // Caiu no meio de um pedido: NÃO é erro. A resposta continua no servidor; ao reconectar ela volta inteira ("resume").
-    ready = false; ws = null;
-    setConn(false, busy ? "reconectando (a resposta continua)…" : "offline"); setState("offline"); refreshControls();
-    retry++;
-    reconnectTimer = setTimeout(connect, Math.min(500 * 2 ** (retry - 1), 8000));   // recuo exponencial até 8 s
-  };
-  ws.onerror = () => ws && ws.close();
-}
-
-let userBubble = null, answer = "";
-function handle(m) {
-  switch (m.type) {
-    case "ready": ready = true; retry = 0; setConn(true, "online"); setState(busy ? "thinking" : "idle"); refreshControls(); break;
-    case "resume":
-      if (!m.found) { add("note", "Perdi a resposta desse pedido (o Jarvis pode ter reiniciado). Pode repetir?"); finishTurn("idle"); break; }
-      if (!userBubble) userBubble = add("user", m.question || "");
-      if (bot) { bot.remove(); bot = null; }   // a resposta é reenviada desde o começo
-      answer = ""; busy = true; setState("thinking"); refreshControls(); break;
-    case "transcript": if (userBubble) userBubble.textContent = m.message; setState("thinking"); break;
-    case "token":
-      if (!bot) { bot = add("bot live", ""); }
-      answer += m.message; if (!paintId) paintId = requestAnimationFrame(paintAnswer); setState("speaking"); break;
-    case "done":
-      if (paintId) { cancelAnimationFrame(paintId); paintId = 0; }
-      if (!bot) bot = add("bot", "");
-      bot.textContent = m.message; bot.classList.remove("live");
-      if ($("speak").checked && m.message) speak(m.message);
-      finishTurn("idle"); break;
-    case "stopped":
-      if (paintId) { cancelAnimationFrame(paintId); paintId = 0; }
-      if (bot) { bot.classList.remove("live"); bot.textContent += "  [interrompido]"; }
-      else add("note", "Interrompido.");
-      finishTurn("idle"); break;
-    case "error":
-      if (bot) { bot.classList.remove("live"); bot = null; }
-      add("err", m.code === "no_speech" ? "Não ouvi nenhuma fala." : (m.message || "Erro do servidor."));
-      finishTurn(m.code === "no_speech" ? "idle" : "error"); break;
-  }
-}
-function finishTurn(state) { if (paintId) { cancelAnimationFrame(paintId); paintId = 0; } pendingStore.clear(); if (!$("curTitle").textContent) setTimeout(refreshTitle, 300); busy = false; bot = null; userBubble = null; answer = ""; setState(state); refreshControls(); }
-function beginTurn(userText) {
-  pendingStore.set(userText);
-  busy = true; answer = ""; bot = null;
-  userBubble = add("user", userText);
-  setState("thinking"); refreshControls();
-}
-
-function sendText(value) {
-  const v = value.trim();
-  if (!v || !ready || busy) return;
-  beginTurn(v);
-  ws.send(v);
-}
-$("form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const v = text.value;
-  text.value = ""; autosize();
-  if (/passkey=/.test(v)) {   // link de cadastro da digital colado aqui (app instalado): nunca vai ao chat nem ao LLM
-    const ok = await jarvisPasskey.registerFromText(v, (m) => add("err", m));
-    if (ok === true) add("note", "Digital cadastrada neste aparelho. Ela será pedida uma vez por conversa para liberar comandos nos terminais.");
-    return;
-  }
-  sendText(v);
-});
-text.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); } });
-const autosize = () => { text.style.height = "auto"; text.style.height = Math.min(text.scrollHeight, 120) + "px"; };
-text.addEventListener("input", autosize);
-
-// ---- Microfone: MediaRecorder envia o áudio como está (webm/ogg/mp4); o servidor decodifica com o PyAV. ----
-// getUserMedia só existe em contexto seguro (HTTPS ou localhost). Em http://IP-da-rede o botão fica desativado.
-const micSupported = !!(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
-if (!micSupported) {
-  notice.hidden = false;
-  notice.textContent = window.isSecureContext
-    ? "Este navegador não suporta gravação de áudio. O chat por texto funciona normalmente."
-    : "Microfone indisponível: o navegador só libera o microfone em HTTPS ou localhost. O chat por texto funciona normalmente (veja docs/contexto.md para ativar o microfone na rede).";
-}
-async function toggleMic() {
-  if (recorder) { recorder.stop(); return; }
-  if (!ready || busy) return;
-  let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }); }
-  catch (e) { add("err", e.name === "NotAllowedError" ? "Permissão do microfone negada." : `Não foi possível abrir o microfone (${e.name}).`); return; }
-  const chunks = [];
-  const rec = new MediaRecorder(stream);
-  recorder = rec;
-  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-  rec.onstop = async () => {
-    stream.getTracks().forEach((t) => t.stop());
-    recorder = null; mic.classList.remove("rec");
-    const blob = new Blob(chunks, { type: rec.mimeType });
-    if (!ready || blob.size < 1000) { setState(ready ? "idle" : "offline"); add("note", "Nada gravado."); refreshControls(); return; }
-    beginTurn("🎤 …");
-    ws.send(await blob.arrayBuffer());
-  };
-  rec.start();
-  mic.classList.add("rec"); setState("listening"); refreshControls();
-}
-mic.addEventListener("click", toggleMic);
-
-// ---- Voz opcional: pede o WAV a /voice/speak (Piper no servidor) ----
-let player = null;
-async function speak(msg) {
-  try {
-    const r = await fetch("/voice/speak", { method: "POST", headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify({ text: msg }) });
-    if (!r.ok) throw new Error(r.status);
-    if (player) { player.pause(); URL.revokeObjectURL(player.src); }   // sem isto cada fala deixava um WAV inteiro na memória
-    const u = URL.createObjectURL(await r.blob());
-    player = new Audio(u);
-    player.onended = () => URL.revokeObjectURL(u);
-    await player.play();
-  } catch (e) { add("note", "Não consegui tocar a voz (o navegador pode exigir um toque antes)."); }
-}
-
-// ---- Janelas de conversa: lista, abrir, criar, renomear, apagar (o servidor guarda tudo; o celular só escolhe a sessão) ----
-const drawer = $("drawer");
-const when = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); };
-async function apiJson(path, method = "GET", body) {
-  const r = await fetch(path, { method, headers: { ...authHeaders(), ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
-  return { ok: r.ok, status: r.status, body: await r.json().catch(() => ({})) };
-}
-function showHistory(messages) {
-  log.textContent = "";
-  if (!messages.length) { add("note", "Escreva ou use o microfone."); return; }
-  const frag = document.createDocumentFragment();
-  for (const m of messages.slice(-LOG_MAX)) frag.appendChild(mkMsg(m.role === "user" ? "user" : "bot", m.content));
-  log.appendChild(frag);
-  log.scrollTop = log.scrollHeight;
-}
-async function loadHistory() {
-  try {
-    const r = await apiJson(`/chat/${encodeURIComponent(session)}/history`);
-    if (r.ok) showHistory(r.body.messages || []);
-  } catch (e) {}
-  refreshTitle();
-}
-async function refreshTitle() {
-  try {
-    const r = await apiJson("/conversations");
-    const cur = (r.body.conversations || []).find((c) => c.id === session);
-    $("curTitle").textContent = cur ? cur.title : "";
-  } catch (e) {}
-}
-function switchTo(id) {
-  if (busy) { add("note", "Aguarde a resposta terminar ou toque em parar antes de trocar de conversa."); return; }
-  session = id; try { localStorage.setItem("jarvis.sid", id); } catch (e) {}
-  drawer.hidden = true; log.textContent = "";
-  loadHistory();
-  if (ws) ws.close(); else connect();   // reconecta já com a sessão escolhida
-}
-async function renderConvs() {
-  const box = $("convs"); box.textContent = "";
-  const r = await apiJson("/conversations");
-  const list = r.body.conversations || [];
-  if (!list.length) { const e = document.createElement("div"); e.className = "msg note"; e.textContent = "Nenhuma conversa ainda."; box.appendChild(e); }
-  for (const c of list) {
-    const row = document.createElement("div"); row.className = "conv" + (c.id === session ? " cur" : "");
-    const t = document.createElement("div"); t.className = "t"; t.textContent = c.title; row.appendChild(t);
-    if (c.preview) { const p = document.createElement("div"); p.className = "p"; p.textContent = c.preview; row.appendChild(p); }
-    const m = document.createElement("div"); m.className = "m";
-    const mode = document.createElement("span"); mode.className = "mode"; mode.textContent = c.mode; m.appendChild(mode);
-    const when_ = document.createElement("span"); when_.textContent = `${when(c.updated_at)} · ${c.messages} msg`; m.appendChild(when_);
-    const ren = document.createElement("button"); ren.textContent = "renomear";
-    const del = document.createElement("button"); del.textContent = "apagar";
-    ren.addEventListener("click", async (e) => {
-      e.stopPropagation();
-      const name = window.prompt("Novo nome da conversa:", c.title);
-      if (name && name.trim()) { await apiJson(`/conversations/${encodeURIComponent(c.id)}/rename`, "POST", { title: name.trim() }); renderConvs(); refreshTitle(); }
-    });
-    del.addEventListener("click", async (e) => {
-      e.stopPropagation();
-      if (!window.confirm(`Apagar a conversa "${c.title}" e todas as mensagens dela?`)) return;
-      await apiJson(`/conversations/${encodeURIComponent(c.id)}`, "DELETE");
-      if (c.id === session) { await newConversation(); drawer.hidden = true; } else renderConvs();
-    });
-    m.append(ren, del); row.appendChild(m);
-    row.addEventListener("click", () => switchTo(c.id));
-    box.appendChild(row);
-  }
-}
-async function newConversation(mode) {
-  if (busy) { add("note", "Aguarde a resposta terminar ou toque em parar antes de abrir outra conversa."); return; }
-  let id;
-  try { const r = await apiJson("/conversations", "POST", mode === "estudo" ? { mode, title: "Estudo" } : {}); id = r.ok && r.body.id; } catch (e) {}
-  switchTo(id || newSid());
-}
-
-// --- Supervisão: imagem da tela do PC (só enquanto o modo estiver ligado; desliga sozinho) ---
-function showLeft() {
-  if (!watch.on) return;
-  const left = Math.max(0, Math.round((watch.endsAt - Date.now()) / 1000));
-  watch.info.textContent = `Desliga sozinho em ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
-}
-setInterval(showLeft, 1000);
-const watch = { dev: (() => { try { return localStorage.getItem("jarvis-watch-dev") === "notebook" ? "notebook" : "pc"; } catch (e) { return "pc"; } })(), seq: null, endsAt: 0, el: $("watch"), img: $("wImg"), msg: $("wMsg"), info: $("wInfo"), timer: null, url: null, bgUrl: null, bgAt: 0, ctl: null, on: false };
-const WATCH_BG_EVERY = 3000; // o fundo desfocado (só na tela cheia) é caro no celular: atualiza no máximo a cada 3 s
-function watchMinGap() { const c = navigator.connection; return c && (c.saveData || /(^|-)2g|3g/.test(c.effectiveType || "")) ? 1000 : 0; } // economia de dados: ~1 q/s
-function watchStop() { clearTimeout(watch.timer); if (watch.ctl) { watch.ctl.abort(); watch.ctl = null; } }
-function watchMsg(t) { watch.msg.textContent = t; watch.msg.hidden = !t; }
-async function watchTick() {
-  watchStop();
-  if (watch.el.hidden || document.hidden) return; // app em 2º plano: não pede quadro (o PC para de capturar)
-  let delay = 5000;
-  const ctl = watch.ctl = new AbortController();
-  try {
-    const r = await fetch("/screens/" + watch.dev + ".jpg" + (watch.seq != null ? "?after=" + watch.seq : ""), { headers: authHeaders(), signal: ctl.signal });
-    if (r.status === 409) {
-      watch.on = false; $("wOn").hidden = false; $("wOff").hidden = true;
-      watch.img.hidden = true; $("wBg").hidden = true; watch.seq = null; watchMsg("Supervisão desligada.\nToque em “Ligar” para ver a tela do PC.");
-      watch.info.textContent = "";
-    } else {
-      watch.on = true; $("wOn").hidden = true; $("wOff").hidden = false;
-      watch.endsAt = Date.now() + parseInt(r.headers.get("X-Expira-Em") || "0", 10) * 1000; showLeft();
-      if (r.status === 204) {
-        delay = 0; // tela parada: o servidor já esperou; mantém a imagem e pergunta de novo
-      } else if (r.status === 200) {
-        const u = URL.createObjectURL(await r.blob());
-        watch.img.src = u;
-        try { await watch.img.decode(); } catch (e) {} // só pede o próximo depois de decodificado (celular lento = menos q/s, sem fila)
-        watch.img.hidden = false; watchMsg("");
-        const old = watch.url; watch.url = u;
-        if (watch.el.classList.contains("full") && Date.now() - watch.bgAt > WATCH_BG_EVERY) {
-          const oldBg = watch.bgUrl; watch.bgUrl = u; watch.bgAt = Date.now(); $("wBg").src = u; $("wBg").hidden = false;
-          if (oldBg && oldBg !== old) URL.revokeObjectURL(oldBg);
-        }
-        if (old && old !== watch.bgUrl) URL.revokeObjectURL(old);
-        delay = watchMinGap(); watch.seq = parseInt(r.headers.get("X-Frame-Seq") || "0", 10);
-        await new Promise((res) => requestAnimationFrame(res)); // espera a pintura; não dispara com a aba oculta
-      } else {
-        const st = (await (await fetch("/screens", { headers: authHeaders() })).json())[watch.dev];
-        const nome = watch.dev === "pc" ? "PC" : "NOTEBOOK";
-        watchMsg(st.estado === "erro" ? "Não consegui capturar o " + nome.toLowerCase() + ": " + st.erro
-          : st.estado === "autorizando" ? `Aguardando autorização na TELA DO ${nome}.\nClique em “Compartilhar” no aviso do GNOME (só na primeira vez).`
-          : "Capturando…");
-        delay = 1500;
-      }
-    }
-  } catch (e) { if (e.name === "AbortError") return; watchMsg("Sem conexão com o Jarvis."); }
-  if (ctl !== watch.ctl) return; // outro tick já assumiu (troca de aparelho, fechar, 2º plano)
-  watch.ctl = null;
-  watch.timer = setTimeout(watchTick, delay);
-}
-function watchDropUrls() {
-  for (const k of ["url", "bgUrl"]) if (watch[k]) { URL.revokeObjectURL(watch[k]); watch[k] = null; }
-  watch.bgAt = 0;
-}
-function watchSelect(dev) {
-  watch.dev = dev; watch.seq = null;
-  try { localStorage.setItem("jarvis-watch-dev", dev); } catch (e) {}
-  document.querySelectorAll("#wSeg button").forEach((b) => b.classList.toggle("on", b.dataset.dev === dev));
-  watch.img.hidden = true; $("wBg").hidden = true; watchMsg("Capturando…");
-  watchStop(); watchDropUrls();
-  watchTick();
-}
-document.querySelectorAll("#wSeg button").forEach((b) => b.addEventListener("click", () => watchSelect(b.dataset.dev)));
-function watchOpen() {
-  document.querySelectorAll("#wSeg button").forEach((b) => b.classList.toggle("on", b.dataset.dev === watch.dev)); watch.el.hidden = false; watchTick(); }
-function watchClose() { watchFull(false); watch.el.hidden = true; watchStop(); watch.img.hidden = true; $("wBg").hidden = true; watchDropUrls(); }
-
-function watchFull(on) {
-  watch.el.classList.toggle("full", on);
-  watch.rotManual = false;
-  if (on && watch.url) { const oldBg = watch.bgUrl; watch.bgUrl = watch.url; watch.bgAt = Date.now(); $("wBg").src = watch.url; $("wBg").hidden = false; if (oldBg && oldBg !== watch.url) URL.revokeObjectURL(oldBg); }
-  if (on) { watchAutoRot(); try { watch.el.requestFullscreen?.({ navigationUI: "hide" })?.catch(() => {}); } catch (e) {} }
-  else { $("wStage").classList.remove("rot", "fill"); try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} }
-}
-$("wFull").addEventListener("click", () => watchFull(true));
-$("wExit").addEventListener("click", () => watchFull(false));
-// Gira sozinho quando o formato da imagem e o da tela do aparelho não combinam (a menos que você mexa no botão).
-function watchAutoRot() {
-  if (watch.rotManual || !watch.el.classList.contains("full") || !watch.img.naturalWidth) return;
-  $("wStage").classList.toggle("rot", (watch.img.naturalWidth > watch.img.naturalHeight) !== (innerWidth > innerHeight));
-}
-watch.img.addEventListener("load", watchAutoRot);
-window.addEventListener("resize", watchAutoRot);
-$("wFill").addEventListener("click", () => $("wStage").classList.toggle("fill"));
-$("wRot").addEventListener("click", () => { watch.rotManual = true; $("wStage").classList.toggle("rot"); });
-watch.img.addEventListener("dblclick", () => watchFull(!watch.el.classList.contains("full")));
-document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && watch.el.classList.contains("full")) watchFull(false); });
-$("watchLink").addEventListener("click", (e) => { e.preventDefault(); watchOpen(); });
-$("wClose").addEventListener("click", watchClose);
-$("wOn").addEventListener("click", async () => { watch.on = true; await fetch("/screens/on", { method: "POST", headers: { ...authHeaders(), "Content-Type": "application/json" }, body: "{}" }); watchMsg("Capturando…"); watchTick(); });
-$("wOff").addEventListener("click", async () => { await fetch("/screens/off", { method: "POST", headers: authHeaders() }); watchTick(); });
-document.addEventListener("visibilitychange", () => { if (document.hidden) watchStop(); else watchTick(); });
-$("menu").addEventListener("click", () => { drawer.hidden = false; renderConvs(); });
-$("shade").addEventListener("click", () => { drawer.hidden = true; });
-$("newConv").addEventListener("click", () => newConversation());
-$("newStudy").addEventListener("click", () => newConversation("estudo"));
-$("clear").addEventListener("click", () => newConversation());
-
-// ---- Avisos (push): liga/desliga neste aparelho; o texto do aviso é genérico (nunca o conteúdo) ----
-const b64buf = (s) => { s = s.replace(/-/g, "+").replace(/_/g, "/"); s += "=".repeat((4 - (s.length % 4)) % 4); return Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); };
-async function pushState() {
-  try {
-    const reg = await navigator.serviceWorker.getRegistration();
-    const sub = reg && await reg.pushManager.getSubscription();
-    $("pushText").textContent = sub && Notification.permission === "granted" ? "Avisos ✓" : "Avisos";
-    return !!sub;
-  } catch (e) { return false; }
-}
-$("pushLink").addEventListener("click", async (e) => {
-  e.preventDefault();
-  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !window.isSecureContext) { add("err", "Este navegador não oferece avisos (precisa do app instalado/HTTPS)."); return; }
-  try {
-    const reg = await navigator.serviceWorker.ready;
-    const existing = await reg.pushManager.getSubscription();
-    if (existing) {   // já ligado: desliga
-      await fetch("/push/unsubscribe", { method: "POST" }); await existing.unsubscribe(); await pushState();
-      add("note", "Avisos desligados neste aparelho."); return;
-    }
-    if ((await Notification.requestPermission()) !== "granted") { add("err", "Permissão de notificação negada. Libere nas configurações do app."); return; }
-    const k = await (await fetch("/push/key")).json();
-    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64buf(k.key) });
-    const r = await fetch("/push/subscribe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(sub.toJSON()) });
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || ("erro " + r.status));
-    await fetch("/push/test", { method: "POST" });
-    await pushState();
-    add("note", "Avisos ligados. Mandei um aviso de teste: ele aparece mesmo com o app fechado.");
-  } catch (err) { add("err", "Não consegui ligar os avisos: " + (err.message || err)); }
-});
-pushState();
-
-// ---- Terminal: comandos do usuário no PC/notebook; digital uma vez por conversa (docs/Plano-Comandos-pelo-Telefone.md) ----
-const term = { dev: "pc", ctrl: null };
-const tOut = $("tOut");
-let tBuf = "", tRaf = 0;
-function tFlush() {
-  tRaf = 0;
-  const stick = tOut.scrollHeight - tOut.scrollTop - tOut.clientHeight < 80;
-  tOut.appendChild(document.createTextNode(tBuf)); tBuf = "";
-  while (tOut.childNodes.length > 600) tOut.removeChild(tOut.firstChild);   // poda por nós: barato (antes: reler/reescrever 200 KB)
-  if (stick) tOut.scrollTop = tOut.scrollHeight;
-}
-const tAdd = (t) => { tBuf += t; if (!tRaf) tRaf = requestAnimationFrame(tFlush); };
-async function termRun(cmd, extra = {}, depth = 0) {
-  const r = await fetch("/terminal/run", { method: "POST", headers: { "Content-Type": "application/json" }, signal: term.ctrl.signal,
-    body: JSON.stringify({ session: sid(), target: term.dev, command: cmd, ...extra }) });
-  if (r.status === 403 && depth < 2) {
-    const j = await r.json().catch(() => ({}));
-    if (j.needs === "unlock") { tAdd("🔒 Libere esta conversa com a digital…\n"); await jarvisPasskey.unlock(sid()); return termRun(cmd, {}, depth + 1); }
-    throw new Error(j.detail || "negado");
-  }
-  if (r.status === 409 && depth < 2) {
-    const j = await r.json();
-    tAdd("⚠️ Comando de risco (" + j.reason + "). Confirme com a digital…\n");
-    const credential = await jarvisPasskey.sign(j.options);
-    return termRun(cmd, { ticket: j.ticket, credential }, depth + 1);
-  }
-  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.detail || ("erro " + r.status)); }
-  const reader = r.body.getReader(), dec = new TextDecoder();
-  for (;;) { const { value, done } = await reader.read(); if (done) break; tAdd(dec.decode(value, { stream: true })); }
-  tAdd(dec.decode());   // descarrega o último caractere UTF-8 que ficou partido
-}
-$("tForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const cmd = $("tCmd").value.trim();
-  if (!cmd || term.ctrl) return;
-  $("tCmd").value = ""; term.ctrl = new AbortController(); $("tRun").disabled = true;
-  try { if (term.dev === "gemini") { tAdd("✦ " + cmd + "\n…aguardando o Gemini\n"); await termGemini(cmd); } else await termRun(cmd); } catch (err) { if (err.name !== "AbortError") tAdd("✖ " + (err.message || err) + "\n"); }
-  term.ctrl = null; $("tRun").disabled = false; $("tCmd").focus();
-});
-$("tSeg").addEventListener("click", (e) => { const b = e.target.closest("button[data-dev]"); if (!b) return; term.dev = b.dataset.dev;
-  [...$("tSeg").children].forEach((x) => x.classList.toggle("on", x === b)); tDest(); tAdd("— destino: " + ({ pc: "PC", notebook: "notebook", gemini: "Gemini" })[term.dev] + " —\n"); });
-function tDest() {
-  const g = term.dev === "gemini";
-  $("tCmd").placeholder = g ? "pergunta ao Gemini (vai à nuvem)…" : "comando no " + (term.dev === "pc" ? "PC" : "NOTEBOOK") + "…";
-  $("tRun").textContent = g ? "Enviar ao Gemini" : "Rodar no " + (term.dev === "pc" ? "PC" : "notebook");
-  $("tNote").textContent = g ? "Gemini: o texto sai do PC (nuvem), sem dados pessoais/segredos, modo plan + sandbox. A resposta só aparece aqui."
-                             : "A saída só aparece aqui: não vai ao Jarvis (LLM) nem à nuvem.";
-}
-async function termGemini(prompt, depth = 0) {
-  const r = await fetch("/terminal/gemini", { method: "POST", headers: { "Content-Type": "application/json" }, signal: term.ctrl.signal,
-    body: JSON.stringify({ session: sid(), prompt }) });
-  if (r.status === 403 && depth < 2) {
-    const j = await r.json().catch(() => ({}));
-    if (j.needs === "unlock") { tAdd("🔒 Libere esta conversa com a digital…\n"); await jarvisPasskey.unlock(sid()); return termGemini(prompt, depth + 1); }
-    throw new Error(j.detail || "negado");
-  }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.detail || ("erro " + r.status));
-  tAdd(j.resposta + "\n");
-}
-tDest();
-// Parar só interrompe ESTE comando (o servidor mata o processo quando a conexão cai); não derruba chat, Supervisão nem a digital das conversas.
-$("tStop").addEventListener("click", () => { if (term.ctrl) { term.ctrl.abort(); tAdd("\n[parado]\n"); } });
-$("termLink").addEventListener("click", (e) => { e.preventDefault(); $("term").hidden = false; $("tCmd").focus(); });
-$("tClose").addEventListener("click", () => { $("term").hidden = true; });
-
-// ---- Parar tudo: o servidor interrompe o LLM e a ferramenta em curso e descarta confirmações pendentes ----
-$("stop").addEventListener("click", async () => {
-  $("stop").disabled = true;
-  try {
-    const r = await fetch("/stop", { method: "POST", headers: authHeaders() });
-    if (!r.ok) throw new Error(r.status);
-  } catch (e) { add("err", "Não consegui enviar o pedido de parar."); }
-  finally { $("stop").disabled = false; }
-});
-
-// ---- Aprovações: ações sensíveis esperando o seu OK, explicadas pelo servidor (nunca pelo modelo) ----
-const apprBox = $("approvals");
-let apprSeen = new Set(), apprTimer = null;
-async function api(path, method = "GET") {
-  const r = await fetch(path, { method, headers: authHeaders() });
-  return { ok: r.ok, status: r.status, body: await r.json().catch(() => ({})) };
-}
-function tag(cls, t) { const s = document.createElement("span"); s.className = "tag " + cls; s.textContent = t; return s; }
-let apprSig = "";
-function renderApprovals(list) {
-  const sig = JSON.stringify(list.map((a) => [a.session, a.tool, a.arguments]));
-  if (sig === apprSig) {   // nada mudou: só atualiza a contagem regressiva (sem recriar botões nem reanunciar o aria-live)
-    const lefts = apprBox.querySelectorAll(".left");
-    list.forEach((a, i) => { if (lefts[i]) lefts[i].textContent = `expira em ${a.seconds_left}s`; });
-    return;
-  }
-  apprSig = sig;
-  apprBox.textContent = "";
-  for (const a of list) {
-    const i = a.info || {};
-    const card = document.createElement("div"); card.className = "appr";
-    const h = document.createElement("h2"); h.textContent = "Autorizar: " + (i.titulo || a.tool); card.appendChild(h);
-    const p = document.createElement("p"); p.textContent = i.efeito || ""; card.appendChild(p);
-    const facts = document.createElement("div"); facts.className = "facts";
-    facts.appendChild(tag("", "onde: " + (i.onde || "?")));
-    facts.appendChild(tag(i.sai_do_pc ? "risk" : "safe", i.sai_do_pc ? "dados saem do PC" : "nada sai do PC"));
-    facts.appendChild(tag(i.reversivel ? "safe" : "risk", i.reversivel ? "dá para desfazer" : "não dá para desfazer"));
-    facts.appendChild(tag("", "pedido de: " + (i.origem || a.session)));
-    card.appendChild(facts);
-    const left = document.createElement("div"); left.className = "left"; left.textContent = `expira em ${a.seconds_left}s`; card.appendChild(left);
-    const btns = document.createElement("div"); btns.className = "btns";
-    const no = document.createElement("button"); no.className = "no"; no.textContent = "Negar";
-    const yes = document.createElement("button"); yes.className = "yes"; yes.textContent = "Aprovar";
-    const decide = async (what) => {
-      yes.disabled = no.disabled = true;
-      let r = await api(`/approvals/${encodeURIComponent(a.session)}/${what}`, "POST");
-      if (what === "approve" && r.status === 403 && r.body.needs === "unlock") {   // ação que exige a digital: pede e repete uma vez
-        try { await jarvisPasskey.unlock(a.session); r = await api(`/approvals/${encodeURIComponent(a.session)}/${what}`, "POST"); }
-        catch (e) { add("err", "Digital não confirmada: " + (e.message || e)); yes.disabled = no.disabled = false; return; }
-      }
-      if (what === "approve") add("note", r.ok ? (r.body.ok ? `Feito: ${i.titulo || a.tool}.` : `Não consegui: ${(r.body.result && r.body.result.error) || "erro"}`) : "O pedido já expirou ou foi decidido.");
-      else add("note", r.ok ? "Negado. Nada foi feito." : "O pedido já tinha sido decidido.");
-      pollApprovals();
-    };
-    no.addEventListener("click", () => decide("deny")); yes.addEventListener("click", () => decide("approve"));
-    btns.append(no, yes); card.appendChild(btns);
-    apprBox.appendChild(card);
-  }
-}
-async function pollApprovals() {
-  if (document.hidden) return;
-  try {
-    const r = await api("/approvals");
-    if (!r.ok) return;
-    const list = r.body.approvals || [];
-    const keys = new Set(list.map((a) => a.session + a.tool + JSON.stringify(a.arguments)));
-    if ([...keys].some((k) => !apprSeen.has(k)) && navigator.vibrate) navigator.vibrate([120, 60, 120]);
-    apprSeen = keys;
-    renderApprovals(list);
-  } catch (e) {}
-}
-apprTimer = setInterval(pollApprovals, 2000);
-document.addEventListener("visibilitychange", pollApprovals);
-// Voltou ao app: se estava esperando uma resposta, refaz a conexão agora (uma conexão "aberta" de antes de suspender pode estar morta).
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) { hiddenAt = Date.now(); return; }
-  const away = hiddenAt ? Date.now() - hiddenAt : 0; hiddenAt = 0;
-  if (ws && ws.readyState <= 1) { if (busy && away > 3000) ws.close(); return; }   // aberta: se estava ocupada, reabre com resume
-  if (!ws) { retry = 0; connect(); }
-});
-
-refreshControls();
-(async () => {
-  const paired = await jarvisAuth.pairFromHash();   // abriu o link do PC? troca o código pela credencial deste aparelho
-  if (paired === true) add("note", "Aparelho pareado com o Jarvis. A partir de agora ele renova o acesso sozinho (todo dia às 04:00).");
-  else if (paired === false) add("err", "Código de pareamento inválido ou vencido. Gere outro no PC.");
-  const key = await jarvisPasskey.registerFromHash((m) => add("err", m));   // abriu o link de cadastro da digital?
-  if (key === true) add("note", "Digital cadastrada neste aparelho. Ela será pedida uma vez por conversa para liberar comandos nos terminais.");
-  await loadHistory();   // antes de conectar: o histórico não pode apagar os tokens da resposta retomada
-  connect();
-})();
-</script>
-<script>
-  if ("serviceWorker" in navigator && window.isSecureContext) {
-    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
-  }
-</script>
+<script src="/pwa/orb.js?v=2"></script>
+<script src="/pwa/app.js?v=3"></script>
 </body>
 </html>

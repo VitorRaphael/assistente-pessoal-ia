@@ -85,27 +85,31 @@ STATIC_FILES = {
     "/tablet.webmanifest": ("pwa/tablet.webmanifest", "application/manifest+json"),
     "/sw.js": ("pwa/sw.js", "text/javascript"),   # na raiz: o escopo do service worker cobre o app inteiro
     "/pwa/auth.js": ("pwa/auth.js", "text/javascript"), "/pwa/passkey.js": ("pwa/passkey.js", "text/javascript"),
+    "/pwa/orb.js": ("pwa/orb.js", "text/javascript"), "/pwa/app.js": ("pwa/app.js", "text/javascript"), "/pwa/app.css": ("pwa/app.css", "text/css; charset=utf-8"),
 }
+# O app principal não tem script nem evento embutido: dá para uma política de conteúdo forte (só código do próprio servidor).
+APP_CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; "
+           "connect-src 'self' ws: wss:; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 
 
-def _serve(rel: str, media_type: str, request: Request, cache: str = "no-cache"):
+def _serve(rel: str, media_type: str, request: Request, cache: str = "no-cache", csp: str | None = None):
     path = STATIC / rel
     st = path.stat()
     etag = f'"{st.st_mtime_ns:x}-{st.st_size:x}"'
-    headers = {"Cache-Control": cache, "ETag": etag}
+    headers = {"Cache-Control": cache, "ETag": etag, **({"Content-Security-Policy": csp} if csp else {})}
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=headers)
     return FileResponse(path, media_type=media_type, headers=headers, stat_result=st)
 
 
-def _static_route(rel: str, media_type: str):
+def _static_route(rel: str, media_type: str, csp: str | None = None):
     async def handler(request: Request):
-        return _serve(rel, media_type, request)
+        return _serve(rel, media_type, request, csp=csp)
     return handler
 
 
 for _url, (_rel, _mime) in STATIC_FILES.items():
-    app.add_api_route(_url, _static_route(_rel, _mime), methods=["GET"], include_in_schema=False)
+    app.add_api_route(_url, _static_route(_rel, _mime, APP_CSP if _rel == "index.html" else None), methods=["GET"], include_in_schema=False)
 
 
 @app.get("/pwa/{name}", include_in_schema=False)

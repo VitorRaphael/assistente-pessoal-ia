@@ -817,8 +817,13 @@ def test_ui_servida_na_raiz_e_em_ui():
     for path in ("/", "/ui"):
         r = client.get(path)
         assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
-        assert "<title>JARVIS</title>" in r.text and "/ws?session_id=" in r.text
+        assert "<title>JARVIS</title>" in r.text and "/pwa/app.js" in r.text and "/pwa/orb.js" in r.text and "/pwa/app.css" in r.text
+        assert "<script>" not in r.text and "onclick=" not in r.text   # sem script embutido: permite a política de conteúdo forte
+        assert "script-src 'self'" in r.headers["content-security-policy"] and "frame-ancestors 'none'" in r.headers["content-security-policy"]
     assert client.get("/ui").headers["cache-control"] == "no-cache"
+    app_js = client.get("/pwa/app.js")
+    assert app_js.status_code == 200 and "/ws?session_id=" in app_js.text and "javascript" in app_js.headers["content-type"]
+    assert client.get("/pwa/orb.js").status_code == 200 and client.get("/pwa/app.css").headers["content-type"].startswith("text/css")
 
 
 def test_pwa_manifesto_service_worker_e_icones():
