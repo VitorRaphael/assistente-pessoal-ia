@@ -135,6 +135,15 @@
   #wStage { flex: 1; min-height: 0; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 12px; background: #000; overflow: hidden; }
   #wImg { max-width: 100%; max-height: 100%; object-fit: contain; }
   #wMsg { color: var(--dim); font-size: 14px; text-align: center; padding: 20px; white-space: pre-line; }
+  #wStage { position: relative; }
+  #watch.full { padding: 0; gap: 0; }
+  #watch.full .bar, #watch.full #wInfo { display: none; }
+  #watch.full #wStage { border: 0; border-radius: 0; }
+  #wFloat { display: none; position: absolute; top: max(10px, env(safe-area-inset-top)); right: 10px; gap: 8px; z-index: 2; }
+  #watch.full #wFloat { display: flex; }
+  #wFloat button { width: 42px; height: 42px; background: #000a; backdrop-filter: blur(6px); }
+  #wStage.rot #wImg { position: absolute; top: 50%; left: 50%; width: 100dvh; height: 100vw; max-width: none; max-height: none;
+                      transform: translate(-50%, -50%) rotate(90deg); object-fit: contain; }
   #wInfo { font-size: 11px; color: var(--dim); text-align: center; }
 </style>
 </head>
@@ -152,9 +161,15 @@
     <h2>Supervisão · tela do PC</h2>
     <button type="button" id="wOn">Ligar 10 min</button>
     <button type="button" id="wOff">Desligar</button>
+    <button type="button" id="wFull">Tela cheia</button>
     <button type="button" id="wClose">Fechar</button>
   </div>
-  <div id="wStage"><img id="wImg" alt="Tela do PC" hidden><div id="wMsg">Supervisão desligada.</div></div>
+  <div id="wStage"><img id="wImg" alt="Tela do PC" hidden><div id="wMsg">Supervisão desligada.</div>
+    <div id="wFloat">
+      <button type="button" id="wRot" title="Girar" aria-label="Girar"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/></svg></button>
+      <button type="button" id="wExit" title="Sair da tela cheia" aria-label="Sair da tela cheia"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+  </div>
   <div id="wInfo"></div>
 </div>
 <header>
@@ -458,7 +473,26 @@ async function watchTick() {
   watch.timer = setTimeout(watchTick, delay);
 }
 function watchOpen() { watch.el.hidden = false; watchTick(); }
-function watchClose() { watch.el.hidden = true; clearTimeout(watch.timer); if (watch.url) { URL.revokeObjectURL(watch.url); watch.url = null; watch.img.hidden = true; } }
+function watchClose() { watchFull(false); watch.el.hidden = true; clearTimeout(watch.timer); if (watch.url) { URL.revokeObjectURL(watch.url); watch.url = null; watch.img.hidden = true; } }
+
+function watchFull(on) {
+  watch.el.classList.toggle("full", on);
+  watch.rotManual = false;
+  if (on) { watchAutoRot(); try { watch.el.requestFullscreen?.({ navigationUI: "hide" })?.catch(() => {}); } catch (e) {} }
+  else { $("wStage").classList.remove("rot"); try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {} }
+}
+$("wFull").addEventListener("click", () => watchFull(true));
+$("wExit").addEventListener("click", () => watchFull(false));
+// Gira sozinho quando o formato da imagem e o da tela do aparelho não combinam (a menos que você mexa no botão).
+function watchAutoRot() {
+  if (watch.rotManual || !watch.el.classList.contains("full") || !watch.img.naturalWidth) return;
+  $("wStage").classList.toggle("rot", (watch.img.naturalWidth > watch.img.naturalHeight) !== (innerWidth > innerHeight));
+}
+watch.img.addEventListener("load", watchAutoRot);
+window.addEventListener("resize", watchAutoRot);
+$("wRot").addEventListener("click", () => { watch.rotManual = true; $("wStage").classList.toggle("rot"); });
+watch.img.addEventListener("dblclick", () => watchFull(!watch.el.classList.contains("full")));
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && watch.el.classList.contains("full")) watchFull(false); });
 $("watchLink").addEventListener("click", (e) => { e.preventDefault(); watchOpen(); });
 $("wClose").addEventListener("click", watchClose);
 $("wOn").addEventListener("click", async () => { watch.on = true; await fetch("/screens/on", { method: "POST", headers: { ...authHeaders(), "Content-Type": "application/json" }, body: "{}" }); watchMsg("Capturando…"); watchTick(); });
