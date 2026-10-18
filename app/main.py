@@ -17,6 +17,17 @@ logging.getLogger("app").setLevel(logging.INFO)  # uso de tokens e cortes de con
 if not logging.getLogger().handlers:
     logging.basicConfig(format="%(levelname)s:%(name)s:%(message)s")
 
+async def _warm_voice() -> None:
+    """Carrega o reconhecimento e a voz em segundo plano ao subir: a primeira conversa ao vivo não paga o carregamento (~1-3 s)."""
+    from app.services.stt import stt
+    from app.services.tts import tts
+    for name, warm in (("reconhecimento de voz", stt.warm), ("voz", tts.warm)):
+        try:
+            await asyncio.to_thread(warm)
+        except Exception as exc:  # sem o modelo/voz o app segue só com texto; o erro aparece quando a voz for usada
+            logging.getLogger(__name__).warning("pré-carga de %s falhou: %s", name, exc)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     """Tarefas de fundo do Jarvis: o modo sono confere o relógio a cada 30 s (entra/sai do modo noite, encerra às 05:00);
@@ -24,6 +35,8 @@ async def lifespan(_: FastAPI):
     from app.services.skills.sleep import sleep
     from app.services.skills.presence import tablet_watch
     tasks = [asyncio.create_task(sleep.run_forever()), asyncio.create_task(tablet_watch.run_forever())]
+    if settings.voice_preload:
+        tasks.append(asyncio.create_task(_warm_voice()))
     try:
         yield
     finally:
@@ -85,7 +98,7 @@ STATIC_FILES = {
     "/tablet.webmanifest": ("pwa/tablet.webmanifest", "application/manifest+json"),
     "/sw.js": ("pwa/sw.js", "text/javascript"),   # na raiz: o escopo do service worker cobre o app inteiro
     "/pwa/auth.js": ("pwa/auth.js", "text/javascript"), "/pwa/passkey.js": ("pwa/passkey.js", "text/javascript"),
-    "/pwa/orb.js": ("pwa/orb.js", "text/javascript"), "/pwa/app.js": ("pwa/app.js", "text/javascript"), "/pwa/app.css": ("pwa/app.css", "text/css; charset=utf-8"),
+    "/pwa/orb.js": ("pwa/orb.js", "text/javascript"), "/pwa/live.js": ("pwa/live.js", "text/javascript"), "/pwa/live-worklet.js": ("pwa/live-worklet.js", "text/javascript"), "/pwa/app.js": ("pwa/app.js", "text/javascript"), "/pwa/app.css": ("pwa/app.css", "text/css; charset=utf-8"),
 }
 # O app principal não tem script nem evento embutido: dá para uma política de conteúdo forte (só código do próprio servidor).
 APP_CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; "

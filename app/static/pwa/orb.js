@@ -74,6 +74,7 @@ const JarvisOrb = (() => {
     }
 
     setState(s) { if (!PRESET[s] || s === this.state) return; this.state = s; this.pre = PRESET[s]; this.wake(); if (s !== "offline") this.burst(s === "error" ? 18 : 8); }
+    setLevel(v) { this.level = Math.max(this.level, Math.min(1, v)); }   // volume da sua voz no microfone
     token() { this.level = Math.min(1, this.level + 0.35); this.burst(2); }
     burst(n = 8) { for (let i = 0; i < n; i++) this.spawn(1.4 + Math.random()); this.wake(); }
     flash(name, ms = 900) { this.flashColor = COLORS[name] || null; this.flashUntil = performance.now() + ms; this.burst(14); }

@@ -19,6 +19,7 @@ class Job:
         self.question = question
         self.events: list[dict] = []
         self.finished_at: float | None = None
+        self.task: asyncio.Task | None = None   # a tarefa que gera a resposta (para a interrupção por voz)
         self.watchers = 0  # conexões acompanhando este pedido agora (0 = ninguém vai ver a resposta chegar)
         self._cond = asyncio.Condition()
 
@@ -67,7 +68,7 @@ class JobBoard:
             return None
         job = Job(question)
         self._jobs[session_id] = job
-        task = asyncio.create_task(self._run(job, work))
+        task = job.task = asyncio.create_task(self._run(job, work))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
         return job
@@ -88,6 +89,14 @@ class JobBoard:
                 await job.publish({"type": "error", "message": "A resposta terminou sem resultado."})
             if job.events and job.events[-1]["type"] == "done":
                 push.answer_ready(lambda: job.watchers)  # texto genérico; só avisa se o app não estiver aberto
+
+    def cancel(self, session_id: str) -> bool:
+        """Interrompe o pedido em andamento DESTA conversa (barge-in): o job publica `stopped` e o modelo local para de gerar."""
+        job = self._jobs.get(session_id)
+        if job is not None and job.running and job.task is not None:
+            job.task.cancel()
+            return True
+        return False
 
     def _prune(self) -> None:
         now = time.monotonic()

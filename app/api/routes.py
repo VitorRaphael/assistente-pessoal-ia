@@ -12,6 +12,7 @@ from app.core.security import extract_token, token_valid
 from app.services.delegation import delegations
 from app.core.deviceauth import AuthLocked, device_auth
 from app.services.jobs import jobs
+from app.services.live import LiveSpeaker
 from app.services.push import push
 from app.services.skills.files import files
 from app.services.skills.handoff import handoff
@@ -570,14 +571,21 @@ async def _answer_job(job, text: str, session_id: str) -> None:
         await job.publish({"type": "error", "message": str(exc)})
 
 
-async def _ws_answer(ws: WebSocket, text: str, session_id: str) -> None:
-    """Inicia a resposta em segundo plano e a repassa a esta conexão. Se a conexão cair, a resposta continua."""
+async def _ws_answer(ws: WebSocket, text: str, session_id: str, speaker: LiveSpeaker | None = None) -> None:
+    """Inicia a resposta em segundo plano e a repassa a esta conexão. Se a conexão cair, a resposta continua.
+    Com `speaker` (conversa ao vivo), cada frase pronta também vira áudio, enviado como quadro binário."""
     job = jobs.start(session_id, text, lambda j: _answer_job(j, text, session_id))
     if job is None:
+        if speaker:
+            speaker.cancel()
         await ws.send_json({"type": "error", "message": "Ainda estou respondendo ao pedido anterior desta conversa."})
         return
     async for ev in job.follow():
         await ws.send_json(ev)
+        if speaker:
+            speaker.feed(ev)
+    if speaker:
+        await speaker.wait()   # o pedido só termina quando a última frase foi falada (ou interrompida)
 
 
 async def _ws_resume(ws: WebSocket, session_id: str) -> None:
@@ -610,26 +618,57 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = DEFAULT_SESSION, r
         await ws.close(code=4401)
         return
     await ws.send_json({"type": "ready", "message": f"{settings.app_name} online"})
+    live = {"on": False, "speaker": None}   # conversa ao vivo: a resposta também vem em áudio, frase por frase
+    turn: asyncio.Task | None = None
+
+    async def run_turn(audio: bytes | None, typed: str) -> None:
+        try:
+            text = typed
+            if audio is not None:
+                try:
+                    async with lighting.activity(State.LISTENING):
+                        text = await stt.transcribe(audio)
+                except STTError as exc:
+                    await ws.send_json({"type": "error", "code": "stt", "message": str(exc)})
+                    return
+                if not text:
+                    await ws.send_json({"type": "error", "code": "no_speech", "message": "Nenhuma fala detectada no áudio"})
+                    return
+                await ws.send_json({"type": "transcript", "message": text})
+            live["speaker"] = LiveSpeaker(ws, tts.synthesize) if live["on"] else None
+            await _ws_answer(ws, text, session_id, live["speaker"])
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+        finally:
+            live["speaker"] = None
+
     try:
         if resume:
             await _ws_resume(ws, session_id)
         while True:
-            frame = await ws.receive()
+            frame = await ws.receive()   # o laço nunca fica preso numa resposta: a interrupção por voz chega a qualquer momento
             if frame["type"] == "websocket.disconnect":
                 break
-            if frame.get("bytes") is not None:
-                try:
-                    async with lighting.activity(State.LISTENING):
-                        text = await stt.transcribe(frame["bytes"])
-                except STTError as exc:
-                    await ws.send_json({"type": "error", "code": "stt", "message": str(exc)})
-                    continue
-                if not text:
-                    await ws.send_json({"type": "error", "code": "no_speech", "message": "Nenhuma fala detectada no áudio"})
-                    continue
-                await ws.send_json({"type": "transcript", "message": text})
-            else:
-                text = frame.get("text") or ""
-            await _ws_answer(ws, text, session_id)
+            text = frame.get("text")
+            if text is not None and text.startswith("\x01"):   # quadro de controle (o app não digita \x01)
+                cmd = text[1:].strip()
+                if cmd in ("live:on", "live:off"):
+                    live["on"] = cmd == "live:on"
+                elif cmd == "barge":   # o usuário falou por cima: cala a voz e interrompe SÓ a resposta desta conversa
+                    if live["speaker"]:
+                        live["speaker"].cancel()
+                    jobs.cancel(session_id)
+                continue
+            if turn is not None and not turn.done():
+                await asyncio.wait({turn}, timeout=1.0)   # a interrupção acabou de encerrar o pedido anterior? dá um instante
+            if turn is not None and not turn.done():
+                await ws.send_json({"type": "error", "message": "Ainda estou respondendo ao pedido anterior desta conversa."})
+                continue
+            turn = asyncio.create_task(run_turn(frame.get("bytes"), text or ""))
     except (WebSocketDisconnect, RuntimeError):  # cliente saiu (a resposta em andamento continua em segundo plano)
         pass
+    finally:
+        if turn is not None and not turn.done():
+            turn.cancel()
+        if live["speaker"]:
+            live["speaker"].cancel()

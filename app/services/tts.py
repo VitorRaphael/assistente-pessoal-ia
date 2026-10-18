@@ -61,11 +61,17 @@ class TextToSpeech:
             voice = self._load()
             try:
                 buf = io.BytesIO()
+                from piper import SynthesisConfig
+
                 with wave.open(buf, "wb") as wav:
-                    voice.synthesize_wav(text, wav)
+                    voice.synthesize_wav(text, wav, syn_config=SynthesisConfig(length_scale=settings.tts_length_scale))
                 return buf.getvalue()
             except Exception as exc:
                 raise TTSError(f"Falha ao sintetizar a voz: {exc}") from exc
+
+    def warm(self) -> None:
+        """Carrega a voz e sintetiza uma frase curta (a 1ª síntese é mais lenta)."""
+        self._synthesize("Pronto.")
 
     async def synthesize(self, text: str) -> bytes:
         return await asyncio.to_thread(self._synthesize, text)

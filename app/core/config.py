@@ -98,9 +98,13 @@ class Settings(BaseSettings):
     sleep_window_start: str = "20:00"
     sleep_window_end: str = "05:00"
     sleep_state_path: str = "data/sleep_mode.json"
+    stt_beam: int = 2  # beam 2 + vocabulário: 28% -> 12% de erro de palavras no mesmo tempo (scripts/bench_voz.py)
+    stt_prompt: str = "Jarvis, Sexta Feira, notebook, PC, Tailscale, Spotify, YouTube, Gmail, WhatsApp, terminal, Gemini, Claude, RAM."
+    voice_preload: bool = True  # carrega o reconhecimento e a voz ao subir (a 1ª fala não paga o carregamento)
+    tts_length_scale: float = 0.92  # <1 fala um pouco mais rápido que o padrão do Piper
     stt_model: str = "small"  # Faster-Whisper (tiny/base/small/medium); small ~500 MB em int8
     stt_language: str = "pt"
-    stt_cpu_threads: int = 4  # deixa núcleos livres para o Ollama
+    stt_cpu_threads: int = 8  # o modelo de linguagem agora roda na iGPU: a CPU fica livre para o reconhecimento
     tts_voice: str = "pt_BR-faber-medium"  # voz Piper em português do Brasil (a inglesa en_GB-alan lia português com sotaque)
     tts_voices_dir: str = "data/voices"  # a voz é baixada aqui automaticamente se faltar
     history_db_path: str = "data/history.db"

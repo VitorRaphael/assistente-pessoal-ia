@@ -33,9 +33,10 @@ const pendingStore = {
 };
 if (pendingStore.get()) busy = true;
 
+let live = null, liveOn = false, pendingWav = null;   // conversa ao vivo (live.js)
 function setState(s) {
   document.body.dataset.state = s;
-  $("stateLabel").textContent = LABELS[s] || s;
+  $("stateLabel").textContent = liveOn && s === "idle" ? "ao vivo · fale quando quiser" : LABELS[s] || s;
   $("log").setAttribute("aria-busy", String(s === "thinking" || s === "speaking"));
   orb.setState(s);
 }
@@ -44,7 +45,7 @@ const micSupported = !!(window.isSecureContext && navigator.mediaDevices && navi
 function refreshControls() {
   send.hidden = busy; $("stop").hidden = !busy;
   send.disabled = !ready || busy;
-  mic.disabled = !ready || (busy && !recorder) || !micSupported;
+  mic.disabled = !micSupported || !ready || (busy && !recorder && !liveOn);
 }
 
 // ---------------------------------------------------------------- conversa
@@ -95,7 +96,7 @@ async function connect() {
   const resume = pendingStore.get() ? "&resume=1" : "";
   ws = new WebSocket(`${proto}://${location.host}/ws?session_id=${encodeURIComponent(session)}${resume}`, protocols);
   ws.binaryType = "arraybuffer";
-  ws.onmessage = (ev) => handle(JSON.parse(ev.data));
+  ws.onmessage = (ev) => { if (typeof ev.data === "string") handle(JSON.parse(ev.data)); else if (live) live.enqueue(ev.data); };   // binário = uma frase falada
   ws.onclose = (ev) => {
     if (ev.code === 4401 && !ready) {
       // aparelho pareado: renova sozinho e o recuo abaixo reconecta; sem pareamento, só o token fixo antigo pode ser digitado
@@ -114,7 +115,8 @@ async function connect() {
 let userBubble = null, answer = "";
 function handle(m) {
   switch (m.type) {
-    case "ready": ready = true; retry = 0; setConn(true, "online"); setState(busy ? "thinking" : "idle"); refreshControls(); break;
+    case "ready": ready = true; retry = 0; setConn(true, "online"); setState(busy ? "thinking" : "idle"); refreshControls(); if (liveOn) ws.send("\x01live:on"); break;
+    case "speech_end": break;
     case "resume":
       if (!m.found) { add("note", "Perdi a resposta desse pedido (o JARVIS pode ter reiniciado). Pode repetir?"); finishTurn("idle"); break; }
       if (!userBubble) userBubble = add("user", m.question || "");
@@ -128,7 +130,7 @@ function handle(m) {
       cancelPaint();
       if (!bot) bot = add("bot", "");
       bot.textContent = m.message; bot.classList.remove("live");
-      if (speakOn && m.message) speak(m.message);
+      if (speakOn && !liveOn && m.message) speak(m.message);   // ao vivo, a voz já vem do servidor frase por frase
       finishTurn("idle"); orb.burst(6); break;
     case "stopped":
       cancelPaint();
@@ -141,7 +143,11 @@ function handle(m) {
       finishTurn(m.code === "no_speech" ? "idle" : "error"); if (m.code !== "no_speech") orb.flash("error"); break;
   }
 }
-function finishTurn(state) { cancelPaint(); pendingStore.clear(); if (!$("curTitle").textContent) setTimeout(refreshTitle, 300); busy = false; bot = null; userBubble = null; answer = ""; setState(state); refreshControls(); }
+function finishTurn(state) {
+  cancelPaint(); pendingStore.clear(); if (!$("curTitle").textContent) setTimeout(refreshTitle, 300); busy = false; bot = null; userBubble = null; answer = "";
+  setState(liveOn && live && live.playing && state === "idle" ? "speaking" : state); refreshControls();   // ao vivo, o texto termina antes da voz
+  if (pendingWav) { const w = pendingWav; pendingWav = null; setTimeout(() => sendUtterance(w), 0); }   // você falou enquanto ele ainda respondia
+}
 function beginTurn(userText) {
   pendingStore.set(userText);
   busy = true; answer = ""; bot = null;
@@ -199,7 +205,41 @@ async function toggleMic() {
   rec.start();
   mic.classList.add("rec"); setState("listening"); refreshControls();
 }
-mic.addEventListener("click", toggleMic);
+function sendUtterance(wav) {
+  if (!ready || !ws) return;
+  if (busy) { pendingWav = wav; return; }   // a resposta anterior ainda está sendo interrompida: envia assim que terminar
+  beginTurn("🎤 …");
+  ws.send(wav);
+}
+async function startLive() {
+  if (liveOn || !ready) return;
+  const l = new JarvisLive.Live({
+    onSpeechStart: () => { if (busy && ws && ws.readyState === 1) ws.send("\x01barge"); if (!busy || !l.playing) setState("listening"); },
+    onUtterance: (wav) => sendUtterance(wav),
+    onDiscard: () => { if (!busy) setState("idle"); },
+    onBarge: () => { if (ws && ws.readyState === 1) ws.send("\x01barge"); },
+    onLevel: (v) => orb.setLevel(v),
+    onPlayState: (p) => { if (p) setState("speaking"); else if (!busy) setState("idle"); },
+  });
+  try { await l.start(); }
+  catch (e) { add("err", e.name === "NotAllowedError" ? "Permissão do microfone negada." : `Não foi possível abrir o microfone (${e.name || e}).`); return; }
+  live = l; liveOn = true; paintLive();
+  if (ws && ws.readyState === 1) ws.send("\x01live:on");
+  setState("idle"); add("note", "Conversa ao vivo ligada. Fale quando quiser; se falar por cima, eu paro. Toque no microfone para encerrar.");
+}
+function stopLive() {
+  if (!liveOn) return;
+  liveOn = false; if (live) live.stop(); live = null; pendingWav = null; paintLive();
+  if (ws && ws.readyState === 1) ws.send("\x01live:off");
+  if (!busy) setState(ready ? "idle" : "offline");
+}
+function paintLive() {
+  mic.classList.toggle("rec", liveOn); mic.setAttribute("aria-pressed", String(liveOn));
+  $("liveBtn").setAttribute("aria-pressed", String(liveOn)); $("liveText").textContent = liveOn ? "LIGADA" : "DESLIGADA";
+}
+function toggleLive() { if (liveOn) stopLive(); else startLive(); }
+mic.addEventListener("click", () => (JarvisLive.supported() ? toggleLive() : toggleMic()));   // sem AudioWorklet cai no gravador antigo (apertar e falar)
+$("liveBtn").addEventListener("click", () => { closeDeck(); toggleLive(); });
 
 // ---- Voz opcional: pede o WAV a /voice/speak (Piper no servidor) ----
 let speakOn = false;

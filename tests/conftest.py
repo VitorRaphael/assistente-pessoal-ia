@@ -72,3 +72,9 @@ def _sem_esperas_reais(monkeypatch):
 def _sem_avisos_reais_na_tela(monkeypatch):
     """Nenhum teste dispara notify-send de verdade no PC nem no notebook (a rota /screens/on avisa as máquinas)."""
     monkeypatch.setattr(settings, "screen_notify", False)
+
+
+@pytest.fixture(autouse=True)
+def _sem_precarga_de_voz(monkeypatch):
+    """Os testes não carregam Whisper/Piper ao subir o app."""
+    monkeypatch.setattr(settings, "voice_preload", False)
