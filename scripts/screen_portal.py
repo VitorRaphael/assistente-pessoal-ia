@@ -148,12 +148,15 @@ def main() -> int:
 
     # 4) Remote PipeWire + 1 quadro
     fd = None
-    for attempt in (1, 2):  # o portal às vezes demora a abrir o fluxo; uma 2ª tentativa resolve
+    err_remote = "sem resposta"
+    # Normalmente responde em <0,2 s; às vezes o portal "engole" a 1ª chamada. Esperar pouco e tentar de novo é bem mais
+    # rápido que esperar 10 s (medido: 1ª tentativa sem resposta ~1 em 3 capturas; a seguinte responde na hora).
+    for wait_ms in (2000, 2000, 4000, 10000):
         try:
             res, fds = bus.call_with_unix_fd_list_sync(
                 PORTAL, PATH, SC, "OpenPipeWireRemote",
                 GLib.Variant("(oa{sv})", (handle, {})), None,
-                Gio.DBusCallFlags.NONE, 10000, None, None)
+                Gio.DBusCallFlags.NONE, wait_ms, None, None)
             fd = fds.get(res.unpack()[0])
             break
         except GLib.Error as e:

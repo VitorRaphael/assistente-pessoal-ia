@@ -26,6 +26,8 @@
 #   screen off                             apaga o monitor agora
 #   screen on                              acende o monitor (desfaz o "screen off")
 #   screen policy on|off|status            política permanente: na tomada o notebook nunca suspende (na bateria não muda)
+#   power report                           relatório SÓ DE LEITURA: tampa, tomada, política do logind, histórico de tampa/suspensão (48 h)
+#   network powersave on|off|default|status  economia de energia do Wi-Fi da conexão ativa (off = menos atraso)
 #   screen shot [largura]                  uma imagem da tela desta máquina como linha "JPEG <base64>" (Supervisão do app)
 #   keyboard led on|off                    liga/desliga o LED do teclado GK41 (auxiliar de root /usr/local/bin/gk41-led, regra
 #                                          sudoers /etc/sudoers.d/jarvis-gk41; "saindo de casa"/"voltei para casa")
@@ -120,7 +122,7 @@ fi
 AREA="${ARGS[0]:-}"; ACTION="${ARGS[1]:-}"; SUB=""
 # Só estas combinações têm sub-ação (3ª palavra); nas demais, os argumentos começam na 3ª posição.
 case "$AREA $ACTION" in
-  "audio send"|"audio recv"|"input server"|"input client"|"screen awake"|"screen night"|"screen policy"|"keyboard led") SUB="${ARGS[2]:-}"; REST=("${ARGS[@]:3}") ;;
+  "audio send"|"audio recv"|"input server"|"input client"|"screen awake"|"screen night"|"screen policy"|"network powersave"|"keyboard led") SUB="${ARGS[2]:-}"; REST=("${ARGS[@]:3}") ;;
   *) REST=("${ARGS[@]:2}") ;;
 esac
 KEY="$AREA $ACTION${SUB:+ $SUB}"
@@ -992,12 +994,15 @@ def main() -> int:
 
     # 4) Remote PipeWire + 1 quadro
     fd = None
-    for attempt in (1, 2):  # o portal às vezes demora a abrir o fluxo; uma 2ª tentativa resolve
+    err_remote = "sem resposta"
+    # Normalmente responde em <0,2 s; às vezes o portal "engole" a 1ª chamada. Esperar pouco e tentar de novo é bem mais
+    # rápido que esperar 10 s (medido: 1ª tentativa sem resposta ~1 em 3 capturas; a seguinte responde na hora).
+    for wait_ms in (2000, 2000, 4000, 10000):
         try:
             res, fds = bus.call_with_unix_fd_list_sync(
                 PORTAL, PATH, SC, "OpenPipeWireRemote",
                 GLib.Variant("(oa{sv})", (handle, {})), None,
-                Gio.DBusCallFlags.NONE, 10000, None, None)
+                Gio.DBusCallFlags.NONE, wait_ms, None, None)
             fd = fds.get(res.unpack()[0])
             break
         except GLib.Error as e:
@@ -1070,6 +1075,42 @@ audio_diag() {
   { command -v pw-top >/dev/null && timeout 4 pw-top -b -n 2 2>/dev/null | tail -12; } || true
 }
 
+# Relatório de energia (SÓ LEITURA): tampa, tomada, política do logind e o histórico de tampa/suspensão. Serve para saber POR QUE
+# a máquina sumiu da rede (tampa fechada? suspensão por inatividade? bateria?) em vez de adivinhar.
+power_report() {
+  need_args 0 0
+  local lid ac
+  lid="$(cat /proc/acpi/button/lid/*/state 2>/dev/null | head -1 | awk '{print $2}' || true)"  # desktop não tem tampa: não pode abortar (set -e)
+  ac="$(cat /sys/class/power_supply/A*/online 2>/dev/null | head -1 || true)"
+  echo "--- agora: tampa=${lid:-desconhecida} tomada=${ac:-?} (1=ligada)"
+  echo "--- política do logind para a tampa (vazio = padrão do sistema: a tampa suspende)"
+  { systemd-analyze cat-config systemd/logind.conf 2>/dev/null | grep -E '^(HandleLidSwitch|HandleLidSwitchExternalPower|HandleLidSwitchDocked|IdleAction)' || true; } | head -6
+  echo "--- tampa e suspensões nas últimas 48 h (logind)"
+  { journalctl --since "-48h" -o short-iso --no-pager -q -u systemd-logind 2>/dev/null | grep -E 'Lid (opened|closed)|Suspending|Putting system to sleep|System resumed|Power key|Lid' | tail -30; } || true
+  echo "--- retomadas do kernel (PM: suspend exit)"
+  { journalctl --since "-48h" -o short-iso --no-pager -q -k 2>/dev/null | grep -E 'PM: suspend (entry|exit)' | tail -10; } || true
+}
+
+# Economia de energia do Wi-Fi (causa conhecida de atraso de rede em tráfego espaçado): on|off|default|status. O "off" é
+# permanente para a conexão ativa e usa `reapply` (não derruba o Wi-Fi no meio do comando, que pode vir por ele).
+network_powersave() {
+  need_args 0 0
+  command -v nmcli >/dev/null || die "nmcli ausente"
+  local con dev
+  con="$(nmcli -t -f NAME,TYPE connection show --active 2>/dev/null | awk -F: '$2=="802-11-wireless"{print $1; exit}')"
+  [[ -n "$con" ]] || die "nenhuma conexão Wi-Fi ativa"
+  dev="$(nmcli -t -f DEVICE,TYPE dev 2>/dev/null | awk -F: '$2=="wifi"{print $1; exit}')"
+  case "$SUB" in
+    status) echo "wi-fi: conexão=$con interface=$dev powersave(nm)=$(nmcli -g 802-11-wireless.powersave connection show "$con") (0=padrão 2=desligado 3=ligado); $(iw dev "$dev" get power_save 2>/dev/null || true)" ;;
+    off|on|default)
+      local v=2; [[ "$SUB" == on ]] && v=3; [[ "$SUB" == default ]] && v=0
+      nmcli connection modify "$con" 802-11-wireless.powersave "$v" || die "não consegui alterar a conexão $con"
+      nmcli device reapply "$dev" >/dev/null 2>&1 || echo "(aplicado à conexão; vale por completo na próxima reconexão)"
+      echo "wi-fi: powersave=$v na conexão $con; $(iw dev "$dev" get power_save 2>/dev/null || true)" ;;
+    *) die "use: network powersave on|off|default|status" ;;
+  esac
+}
+
 case "$KEY" in
   "audio send on") audio_send_on ;;
   "audio send off") audio_send_off ;;
@@ -1092,6 +1133,8 @@ case "$KEY" in
   "screen off") screen_off ;;
   "screen on") screen_on ;;
   "screen shot") screen_shot ;;
+  "power report") power_report ;;
+  "network powersave on"|"network powersave off"|"network powersave default"|"network powersave status") network_powersave ;;
   "screen policy on"|"screen policy off"|"screen policy status") screen_policy ;;
   "keyboard led on") keyboard_led on ;;
   "keyboard led off") keyboard_led off ;;

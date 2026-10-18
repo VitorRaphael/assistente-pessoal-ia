@@ -1,10 +1,25 @@
 ---
 tags: [jarvis, plano, app, tri-ia]
-atualizado: 2026-10-17
+atualizado: 2026-10-18
 ---
 # Plano — App melhor e união Jarvis + Claude + Gemini
 
 Checklist vivo. Marcar `[x]` ao concluir (com commit) e registrar no [[Diario-de-Sessoes]]. Debate e justificativas em [[Estrategia-IA-Tripla]]; pesquisa Gemini em [[Prompts-Pesquisa-Gemini]]. Hierarquia de aparelhos em [[Roadmap-Upgrade]].
+
+## >>> ONDE ESTAMOS (leia isto primeiro) <<<
+**Nome do mini projeto:** *Plano — App melhor e união Jarvis + Claude + Gemini* (este arquivo). O debate de fundo está em [[Estrategia-IA-Tripla]]: como Jarvis (local, 1º, guarda os dados sensíveis), Claude (2º, poder central, não recebe senhas) e Gemini (3º, trabalho braçal para poupar tokens do Claude) trabalham juntos, com um painel para ver quem recebeu cada tarefa.
+
+| Etapa | O quê | Situação |
+|---|---|---|
+| 1 | Permissão explicada + botão de parar | **Feita** |
+| 2 | Registro de delegações + painel `/painel` + filtro de saída | **Feita** (falta só medir a cota real do Gemini) |
+| 3 | Janelas de conversa | **Feita** |
+| 4 | Ver PC e notebook no celular/tablet (Supervisão) | **Feita** (PC e notebook funcionando; falta só você abrir a aba Notebook no S24+) |
+| 0 | Medir o Jarvis local (por que o LLM é lento) | Não começada |
+| 5 | Handoffs automáticos Jarvis → Gemini / Claude | **PRÓXIMA** (é onde as 3 IAs passam a trabalhar juntas de verdade) |
+| 6 | Modo estudo (professor + NotebookLM) | Depois da 5 |
+
+**Fora do plano, resolvido no caminho (2026-10-18):** PC travando = hubs raiz USB do A520 em laço (corrigido, regra udev gravada); "saindo/voltei da oficina" falhando = notebook fora da rede (suspenso/tampa), agora com mensagem clara; áudio picotando = Wi-Fi do notebook com economia de energia (no cabo está ótimo). Detalhes no [[Diario-de-Sessoes]] e em [[Pendencias-do-Usuario]].
 
 ## Decisões firmes (2026-10-17)
 - [x] Hierarquia de confiança/dados: **Jarvis (1) > Claude (2) > Gemini (3, trabalho braçal)**. O usuário delega; o Jarvis recebe primeiro, guarda os dados sensíveis, autoriza ou escala a aprovação ao usuário.
@@ -43,7 +58,7 @@ Achados (2026-10-17): o PC roda GNOME 50 em Wayland; a captura direta do GNOME (
 - [x] PC: serviço `app/services/screen.py` + capturador `scripts/screen_portal.py` (portal ScreenCast, 1 quadro por vez, permissão lembrada em `data/screen_token.json`); rotas `/screens`, `/screens/on|off`, `/screens/pc.jpg`; botão Parar também desliga; tela "Supervisão" no app (telefone e tablet). 6 testes (capturador falso).
 - [x] PC: autorizado e validado no S24+ (tela cheia, proporção, fluidez ~3 quadros/s)
 - [x] Notebook (código): ação `screen shot [largura]` no script restrito (capturador embutido, cópia idêntica a `scripts/screen_portal.py`, conferida por teste); serviço com fonte por aparelho; rota `/screens/notebook.jpg`; abas PC | Notebook no app; SSH reaproveitado (ControlMaster) para não refazer o handshake a cada quadro.
-- [ ] Notebook (usuário): copiar `scripts/sexta-feira` para `~/.local/bin/sexta-feira` no notebook; instalar `gstreamer1.0-tools gstreamer1.0-pipewire python3-gi` se faltar; clicar em "Compartilhar" na tela do notebook na 1ª vez; validar
+- [x] (feito em 2026-10-18; script atualizado, pacotes ok, captura validada por SSH e pelo Jarvis: 1280x800, ~0,5 s/quadro) Notebook (usuário): copiar `scripts/sexta-feira` para `~/.local/bin/sexta-feira` no notebook; instalar `gstreamer1.0-tools gstreamer1.0-pipewire python3-gi` se faltar; clicar em "Compartilhar" na tela do notebook na 1ª vez; validar
 - [ ] (se o print não bastar) transmissão ao vivo
 
 ## Etapa 5 — Handoffs automáticos
