@@ -22,6 +22,7 @@ from app.services.skills.tablet_repair import repair as _repair_tablet
 from app.services.skills.system import APPS, system
 
 from app.core.passkey import gate_active, unlocks
+from app.services.push import push
 
 log = logging.getLogger(__name__)
 
@@ -97,6 +98,7 @@ class ToolRegistry:
             args = arguments or {}
             if tool.tier is Tier.SENSITIVE and not confirmed:
                 confirmations.request(session, name, args, tool.explain(args, session))
+                push.approval_pending()
                 what = f"{name}({redact(args)})"  # o usuário confirma sabendo EXATAMENTE o que vai rodar
                 result = {"ok": False, "needs_confirmation": True, "pending": what,
                           "error": f"Ação sensível pendente: {what}. Diga ao usuário exatamente isso e peça 'confirmo' ou 'cancela'. Nada foi executado."}

@@ -1,6 +1,6 @@
 // Service worker mínimo: deixa o app instalável e abre a casca do painel mesmo sem rede.
 // Só a página inicial e os ícones são guardados; API, voz e WebSocket nunca passam pelo cache.
-const CACHE = "jarvis-shell-v3";
+const CACHE = "jarvis-shell-v4";
 const SHELL = ["/", "/tablet", "/pwa/icon-192.png"];
 
 self.addEventListener("install", (e) => {
@@ -22,4 +22,19 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(fetch(req).then((r) => { caches.open(CACHE).then((c) => c.put(url.pathname === "/tablet" ? "/tablet" : "/", r.clone())); return r; })
       .catch(() => caches.match(url.pathname === "/tablet" ? "/tablet" : "/")));
   }
+});
+
+// Avisos (Web Push): o texto é sempre genérico (o servidor nunca manda o conteúdo da resposta).
+self.addEventListener("push", (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) {}
+  e.waitUntil(self.registration.showNotification(d.title || "Jarvis", {
+    body: d.body || "Há novidade no Jarvis.", icon: "/pwa/icon-192.png", badge: "/pwa/icon-192.png", tag: d.kind || "jarvis", renotify: true }));
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+    const open = list.find((c) => new URL(c.url).origin === location.origin);
+    return open ? open.focus() : self.clients.openWindow("/");
+  }));
 });

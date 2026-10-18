@@ -55,6 +55,9 @@ class Settings(BaseSettings):
     auth_enforce: bool = False
     auth_rotation_hour: int = 4  # o token de acesso vence todo dia nesta hora (local) e o aparelho renova sozinho
     auth_devices_path: str = "data/auth_devices.json"
+    push_enabled: bool = True  # avisos (Web Push) com o app fechado; o texto é sempre genérico, nunca o conteúdo da resposta
+    push_subs_path: str = "data/push_subs.json"
+    push_vapid_path: str = "data/vapid_private.pem"
     passkey_required: bool = True  # ações com needs_unlock só rodam em conversa destravada pela digital (se houver digital cadastrada)
     passkey_path: str = "data/passkeys.json"  # chaves públicas das digitais cadastradas (docs/Plano-Comandos-pelo-Telefone.md)
     auth_key_path: str = "data/auth_key"

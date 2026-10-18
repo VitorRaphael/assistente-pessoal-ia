@@ -11,6 +11,7 @@ from app.core.security import extract_token, token_valid
 from app.services.delegation import delegations
 from app.core.deviceauth import AuthLocked, device_auth
 from app.services.jobs import jobs
+from app.services.push import push
 from app.services.skills.handoff import handoff
 from app.services.skills.launcher import launcher
 from app.services.skills.shell import classify, clean_command, shell
@@ -176,6 +177,39 @@ async def passkey_lock(req: PasskeySession, request: Request):
     return {"locked": unlocks.lock(req.session)}
 
 
+class PushSub(BaseModel):
+    endpoint: str = Field(max_length=1000)
+    keys: dict
+
+
+@router.get("/push/key")
+async def push_key(request: Request):
+    _device_of(request)
+    return {"key": push.public_key(), "enabled": settings.push_enabled}
+
+
+@router.post("/push/subscribe")
+async def push_subscribe(req: PushSub, request: Request):
+    device = _device_of(request)
+    try:
+        push.subscribe(device, req.model_dump())
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    return {"subscribed": True}
+
+
+@router.post("/push/unsubscribe")
+async def push_unsubscribe(request: Request):
+    return {"unsubscribed": push.unsubscribe(_device_of(request))}
+
+
+@router.post("/push/test")
+async def push_test(request: Request):
+    device = _device_of(request)
+    n = await push.send("test", "Jarvis", "Aviso de teste: funcionou.", only=device)
+    return {"sent": n}
+
+
 class TerminalRun(PasskeySession):
     target: str = Field(pattern="^(pc|notebook)$")
     command: str = Field(min_length=1, max_length=2100)
@@ -275,6 +309,7 @@ async def screens_frame(device: str, after: int | None = None):
 
 @router.get("/approvals")
 async def approvals():
+    push.touch()  # o app aberto consulta isto a cada 2 s: é como o servidor sabe que ele está aberto (sem aviso de push)
     return {"approvals": agent.approvals()}
 
 

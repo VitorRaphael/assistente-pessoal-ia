@@ -8,6 +8,8 @@ O botão de parar continua valendo (`/stop`). Jobs terminados ficam guardados po
 import asyncio
 import time
 
+from app.services.push import push
+
 KEEP_SECONDS = 900.0
 TERMINAL = {"done", "error", "stopped"}
 
@@ -17,6 +19,7 @@ class Job:
         self.question = question
         self.events: list[dict] = []
         self.finished_at: float | None = None
+        self.watchers = 0  # conexões acompanhando este pedido agora (0 = ninguém vai ver a resposta chegar)
         self._cond = asyncio.Condition()
 
     @property
@@ -33,15 +36,19 @@ class Job:
     async def follow(self, start: int = 0):
         """Entrega os eventos a partir de `start` e termina depois do evento final."""
         i = start
-        while True:
-            async with self._cond:
-                await self._cond.wait_for(lambda: i < len(self.events))
-                batch = self.events[i:]
-            for ev in batch:
-                i += 1
-                yield ev
-                if ev["type"] in TERMINAL:
-                    return
+        self.watchers += 1
+        try:
+            while True:
+                async with self._cond:
+                    await self._cond.wait_for(lambda: i < len(self.events))
+                    batch = self.events[i:]
+                for ev in batch:
+                    i += 1
+                    yield ev
+                    if ev["type"] in TERMINAL:
+                        return
+        finally:
+            self.watchers -= 1
 
 
 class JobBoard:
@@ -79,6 +86,8 @@ class JobBoard:
         finally:
             if job.running:
                 await job.publish({"type": "error", "message": "A resposta terminou sem resultado."})
+            if job.events and job.events[-1]["type"] == "done":
+                push.answer_ready(lambda: job.watchers)  # texto genérico; só avisa se o app não estiver aberto
 
     def _prune(self) -> None:
         now = time.monotonic()
