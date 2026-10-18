@@ -178,7 +178,7 @@ class HistoryStore:
                 "(SELECT COUNT(*) FROM messages m WHERE m.session_id = c.session_id AND m.meta IS NULL), "
                 "(SELECT content FROM messages m WHERE m.session_id = c.session_id AND m.meta IS NULL AND m.role = 'assistant' "
                 " ORDER BY m.id DESC LIMIT 1) "
-                "FROM conversations c ORDER BY c.updated_at DESC, c.rowid DESC"
+                "FROM conversations c ORDER BY c.updated_at DESC, (SELECT MAX(id) FROM messages WHERE session_id = c.session_id) DESC, c.rowid DESC"
             ).fetchall()
         finally:
             conn.close()

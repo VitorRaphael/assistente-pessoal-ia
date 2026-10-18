@@ -8,6 +8,7 @@ from app.core.config import origin_allowed, settings
 from app.core.dataguard import check_outbound
 from app.core.security import token_valid
 from app.services.delegation import delegations
+from app.services.screen import screen
 from app.services.agent import AgentError, AgentStopped, AgentUnavailableError, agent
 from app.services.skills.presence import presence
 from app.services.assistant import DEFAULT_SESSION
@@ -39,7 +40,38 @@ async def presence_state():
 @router.post("/stop")
 async def stop():
     """Botão "parar": interrompe tudo o que o Jarvis está fazendo agora e descarta pedidos de confirmação pendentes."""
+    screen.disable("botao parar")
     return agent.stop_all()
+
+
+class ScreenOn(BaseModel):
+    minutes: float | None = Field(default=None, ge=0.5, le=120)
+
+
+@router.get("/screens")
+async def screens_status():
+    return screen.status()
+
+
+@router.post("/screens/on")
+async def screens_on(body: ScreenOn | None = None):
+    return screen.enable(body.minutes if body else None)
+
+
+@router.post("/screens/off")
+async def screens_off():
+    return screen.disable()
+
+
+@router.get("/screens/pc.jpg")
+async def screens_pc():
+    """Último quadro da tela do PC (dispara a próxima captura). 409 = modo desligado; 202 = ainda sem imagem."""
+    if not screen.status()["ligado"]:
+        raise HTTPException(status_code=409, detail="A supervisão está desligada.")
+    frame = screen.latest()
+    if frame is None:
+        return Response(status_code=202, headers={"Cache-Control": "no-store"})
+    return Response(content=frame, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
 @router.get("/approvals")

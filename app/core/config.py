@@ -55,6 +55,14 @@ class Settings(BaseSettings):
     audit_max_bytes: int = 5_000_000
     delegation_path: str = "data/delegations.jsonl"  # registro de quem recebeu cada tarefa (Jarvis/Gemini/Claude)
     delegation_max_bytes: int = 5_000_000
+    # Supervisão: imagem da tela do PC (portal ScreenCast). Só em memória, só enquanto o modo estiver ligado.
+    screen_python: str = "/usr/bin/python3"  # precisa do `gi`, que o venv não tem
+    screen_helper: str = "scripts/screen_portal.py"
+    screen_token_path: str = "data/screen_token.json"  # permissão lembrada pelo portal (0600)
+    screen_default_minutes: float = 10.0
+    screen_max_minutes: float = 30.0
+    screen_min_interval: float = 2.0  # segundos entre capturas reais
+    screen_width: int = 1280
     gemini_quota_limit: int = 200  # estimativa (relatos de fórum: CLI com login pessoal, 24 h móveis); MEDIR e ajustar
     gemini_quota_window_hours: float = 24.0
     confirm_ttl_seconds: float = 120.0  # validade de um pedido de confirmação ("confirmo")

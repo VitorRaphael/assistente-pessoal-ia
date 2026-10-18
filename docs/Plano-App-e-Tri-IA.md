@@ -40,7 +40,9 @@ Checklist vivo. Marcar `[x]` ao concluir (com commit) e registrar no [[Diario-de
 
 ## Etapa 4 — Ver o PC e o notebook no tablet
 Achados (2026-10-17): o PC roda GNOME 50 em Wayland; a captura direta do GNOME (`org.gnome.Shell.Screenshot`) é **negada** a programas comuns. Caminho viável: portal ScreenCast/PipeWire (há `pipewiresrc`, `jpegenc` e `python3-gi` no sistema), que pede **uma autorização única na tela do PC**. O monitor do PC é o virtual `DP-1` 3072x1920 (o mesmo que o tablet mostra pelo Moonlight). O notebook precisa de uma ação nova `screenshot` no script restrito (o usuário copia o script) e de saber se lá é Wayland ou X11. Regras: modo "Supervisão" ligado só por pedido do usuário, desliga sozinho, imagem só na memória, nunca vai ao LLM nem à nuvem, auditado.
-- [ ] Print periódico do PC e do notebook
+- [x] PC: serviço `app/services/screen.py` + capturador `scripts/screen_portal.py` (portal ScreenCast, 1 quadro por vez, permissão lembrada em `data/screen_token.json`); rotas `/screens`, `/screens/on|off`, `/screens/pc.jpg`; botão Parar também desliga; tela "Supervisão" no app (telefone e tablet). 6 testes (capturador falso).
+- [ ] PC: autorizar uma vez na tela do PC e validar a imagem de verdade (depende do usuário)
+- [ ] Notebook: ação `screenshot` no script restrito + nova imagem na mesma tela
 - [ ] (se o print não bastar) transmissão ao vivo
 
 ## Etapa 5 — Handoffs automáticos
