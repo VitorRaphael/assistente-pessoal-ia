@@ -126,6 +126,22 @@
   .conv .m button { all: unset; cursor: pointer; text-decoration: underline; margin-left: auto; }
   .conv .m button + button { margin-left: 0; color: var(--err); }
   #curTitle { font-size: 11px; color: var(--dim); text-align: center; min-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  #term { position: fixed; inset: 0; z-index: 31; background: var(--bg); display: flex; flex-direction: column; padding: 10px 12px; gap: 8px; }
+  #term[hidden] { display: none; }
+  #term .bar { display: flex; align-items: center; gap: 8px; }
+  #term h2 { margin: 0; font-size: 12px; letter-spacing: .25em; color: var(--dim); text-transform: uppercase; flex: 1; }
+  #term .bar button { width: auto; height: 38px; border-radius: 10px; padding: 0 14px; font-size: 14px; }
+  #term .bar #tClose { width: 38px; padding: 0; }
+  #term .bar #tSeg { flex: 1 1 auto; }
+  #term .bar #tSeg button { flex: 1; }
+  #tOut { flex: 1; margin: 0; overflow: auto; background: #05080c; color: #cfe3ff; border: 1px solid #1d2a3a; border-radius: 10px; padding: 10px;
+          font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
+  #tForm { display: flex; gap: 8px; }
+  #tCmd { flex: 1; min-width: 0; height: 44px; border-radius: 10px; border: 1px solid #1d2a3a; background: #05080c; color: #cfe3ff; padding: 0 12px;
+          font: 15px ui-monospace, Menlo, Consolas, monospace; }
+  #tForm button { width: auto; height: 44px; border-radius: 10px; padding: 0 16px; font-size: 14px; }
+  #tNote { font-size: 12px; color: var(--dim); }
   #watch { position: fixed; inset: 0; z-index: 30; background: var(--bg); display: flex; flex-direction: column;
            padding: max(10px, env(safe-area-inset-top)) 12px max(10px, env(safe-area-inset-bottom)); gap: 10px; }
   #watch[hidden] { display: none; }
@@ -173,6 +189,19 @@
   </div>
   <div class="shade" id="shade"></div>
 </div>
+<div id="term" hidden>
+  <div class="bar">
+    <h2>Terminal</h2>
+    <button type="button" id="tClose" aria-label="Fechar" title="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="bar">
+    <div class="seg" id="tSeg"><button type="button" data-dev="pc" class="on">PC</button><button type="button" data-dev="notebook">Notebook</button></div>
+    <button type="button" id="tStop">Parar</button>
+  </div>
+  <pre id="tOut" aria-live="polite">Digite um comando. A digital é pedida uma vez por conversa; comandos de risco (sudo, rm -r, etc.) pedem de novo.</pre>
+  <div id="tNote">A saída só aparece aqui: não vai ao Jarvis (LLM) nem à nuvem.</div>
+  <form id="tForm" autocomplete="off"><input id="tCmd" placeholder="comando…" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send"><button type="submit" id="tRun">Rodar</button></form>
+</div>
 <div id="watch" hidden>
   <div class="bar">
     <h2 id="wTitle">Supervisão</h2>
@@ -209,6 +238,7 @@
 <div class="notice" id="micNotice" hidden></div>
 <nav class="dock" aria-label="Atalhos">
   <button type="button" class="chip" id="clear"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nova</button>
+  <a href="#" class="chip" id="termLink"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></svg>Terminal</a>
   <a href="#" class="chip" id="watchLink"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Supervisão</a>
   <a href="/painel" class="chip"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="12" cy="18" r="2"/><path d="M7.5 7.5l3.5 8M16.5 7.5l-3.5 8"/></svg>Delegações</a>
   <label class="chip" title="Falar a resposta (voz do servidor)"><input type="checkbox" id="speak"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10H4zM16 9a4 4 0 0 1 0 6"/></svg><span>Voz</span></label>
@@ -569,6 +599,42 @@ $("shade").addEventListener("click", () => { drawer.hidden = true; });
 $("newConv").addEventListener("click", () => newConversation());
 $("newStudy").addEventListener("click", () => newConversation("estudo"));
 $("clear").addEventListener("click", () => newConversation());
+
+// ---- Terminal: comandos do usuário no PC/notebook; digital uma vez por conversa (docs/Plano-Comandos-pelo-Telefone.md) ----
+const term = { dev: "pc", ctrl: null };
+const tOut = $("tOut");
+const tAdd = (t) => { tOut.textContent += t; if (tOut.textContent.length > 200000) tOut.textContent = tOut.textContent.slice(-150000); tOut.scrollTop = tOut.scrollHeight; };
+async function termRun(cmd, extra = {}, depth = 0) {
+  const r = await fetch("/terminal/run", { method: "POST", headers: { "Content-Type": "application/json" }, signal: term.ctrl.signal,
+    body: JSON.stringify({ session: sid(), target: term.dev, command: cmd, ...extra }) });
+  if (r.status === 403 && depth < 2) {
+    const j = await r.json().catch(() => ({}));
+    if (j.needs === "unlock") { tAdd("🔒 Libere esta conversa com a digital…\n"); await jarvisPasskey.unlock(sid()); return termRun(cmd, {}, depth + 1); }
+    throw new Error(j.detail || "negado");
+  }
+  if (r.status === 409 && depth < 2) {
+    const j = await r.json();
+    tAdd("⚠️ Comando de risco (" + j.reason + "). Confirme com a digital…\n");
+    const credential = await jarvisPasskey.sign(j.options);
+    return termRun(cmd, { ticket: j.ticket, credential }, depth + 1);
+  }
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.detail || ("erro " + r.status)); }
+  const reader = r.body.getReader(), dec = new TextDecoder();
+  for (;;) { const { value, done } = await reader.read(); if (done) break; tAdd(dec.decode(value, { stream: true })); }
+}
+$("tForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const cmd = $("tCmd").value.trim();
+  if (!cmd || term.ctrl) return;
+  $("tCmd").value = ""; term.ctrl = new AbortController(); $("tRun").disabled = true;
+  try { await termRun(cmd); } catch (err) { if (err.name !== "AbortError") tAdd("✖ " + (err.message || err) + "\n"); }
+  term.ctrl = null; $("tRun").disabled = false; $("tCmd").focus();
+});
+$("tSeg").addEventListener("click", (e) => { const b = e.target.closest("button[data-dev]"); if (!b) return; term.dev = b.dataset.dev;
+  [...$("tSeg").children].forEach((x) => x.classList.toggle("on", x === b)); tAdd("— destino: " + (term.dev === "pc" ? "PC" : "notebook") + " —\n"); });
+$("tStop").addEventListener("click", async () => { if (term.ctrl) term.ctrl.abort(); await fetch("/stop", { method: "POST" }).catch(() => {}); tAdd("\n[parado; a conversa foi travada]\n"); });
+$("termLink").addEventListener("click", (e) => { e.preventDefault(); $("term").hidden = false; $("tCmd").focus(); });
+$("tClose").addEventListener("click", () => { $("term").hidden = true; });
 
 // ---- Parar tudo: o servidor interrompe o LLM e a ferramenta em curso e descarta confirmações pendentes ----
 $("stop").addEventListener("click", async () => {

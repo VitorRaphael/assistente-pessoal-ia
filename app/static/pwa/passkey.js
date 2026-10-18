@@ -44,6 +44,16 @@ const jarvisPasskey = (() => {
 
   const status = async (session) => (await fetch("/passkey/status?session=" + encodeURIComponent(session))).json();
 
+  // Pede a digital do aparelho para as opções (desafio) do servidor e devolve a assinatura pronta para enviar de volta.
+  async function sign(options) {
+    const o = { ...options, challenge: b2buf(options.challenge) };
+    o.allowCredentials = (options.allowCredentials || []).map((c) => ({ ...c, id: b2buf(c.id) }));
+    const c = await navigator.credentials.get({ publicKey: o });
+    return { id: c.id, rawId: buf2b(c.rawId), type: c.type, clientExtensionResults: c.getClientExtensionResults(),
+      response: { authenticatorData: buf2b(c.response.authenticatorData), clientDataJSON: buf2b(c.response.clientDataJSON),
+                  signature: buf2b(c.response.signature), userHandle: c.response.userHandle ? buf2b(c.response.userHandle) : null } };
+  }
+
   // Pede a digital se a conversa ainda não está destravada. Devolve true (liberada) ou lança erro com o motivo.
   async function unlock(session) {
     if (!supported()) throw new Error("Este navegador não oferece digital.");
@@ -51,16 +61,10 @@ const jarvisPasskey = (() => {
     if (!st.registered) throw new Error("Cadastre a digital neste aparelho primeiro (peça o link no PC: scripts/parear.sh --digital).");
     if (st.unlocked) return true;
     const a = await post("/passkey/unlock/begin", { session });
-    const o = a.options;
-    o.challenge = b2buf(o.challenge);
-    (o.allowCredentials || []).forEach((c) => { c.id = b2buf(c.id); });
-    const c = await navigator.credentials.get({ publicKey: o });
-    await post("/passkey/unlock/finish", { session, ticket: a.ticket, credential: {
-      id: c.id, rawId: buf2b(c.rawId), type: c.type, clientExtensionResults: c.getClientExtensionResults(),
-      response: { authenticatorData: buf2b(c.response.authenticatorData), clientDataJSON: buf2b(c.response.clientDataJSON),
-                  signature: buf2b(c.response.signature), userHandle: c.response.userHandle ? buf2b(c.response.userHandle) : null } } });
+    const credential = await sign(a.options);
+    await post("/passkey/unlock/finish", { session, ticket: a.ticket, credential });
     return true;
   }
 
-  return { supported, registerFromHash, registerFromText, unlock, status, lock: (session) => post("/passkey/lock", { session }) };
+  return { supported, sign, registerFromHash, registerFromText, unlock, status, lock: (session) => post("/passkey/lock", { session }) };
 })();
