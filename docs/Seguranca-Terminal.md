@@ -21,7 +21,7 @@ Pedido do usuário (2026-10-18): o Jarvis deve poder **abrir o terminal** e **ab
 | 2 | O LLM inventa um comando ou opção | Não há parâmetro de comando. O prompt vai como **um único argumento** (nunca por shell): `;`, `$()`, crases e aspas não têm efeito |
 | 3 | Prompt que vira opção do programa (`--dangerously-skip-permissions`) | O prompt **sempre** recebe um prefixo fixo ("Pedido do usuário: …"), então nunca começa com `-`. Teste garante que nenhuma opção perigosa aparece em nenhum caso |
 | 4 | Segredos/dados pessoais vão ao Gemini no prompt | `dataguard.check_outbound` bloqueia (e-mail, CPF, senha, token, pasta pessoal…). Nada é aberto se barrar |
-| 5 | O Gemini (agente) mexe nos seus arquivos | Pasta de trabalho **vazia e dedicada**; `--mode plan` (sem editar), `--sandbox`; nenhuma pasta extra (`--add-dir`); o `agy` ainda pede permissão **na própria janela**, vista por você |
+| 5 | O Gemini (agente) mexe nos seus arquivos | Pasta de trabalho **vazia e dedicada**; `--sandbox` (os comandos que o agente rodar ficam num contêiner do sistema operacional, segundo a documentação do Antigravity); nenhuma pasta extra (`--add-dir`); o `agy` ainda pede permissão **na própria janela**, vista por você. **Atenção:** `--mode plan` é só uma instrução acrescentada ao prompt (pede ao modelo para planejar), **não é uma trava técnica**; não conte com ele como defesa |
 | 6 | Abuso/loop (muitas janelas, gasto de cota) | Limite de lançamentos por hora, no máximo 1 janela do Gemini aberta por vez, cota do Gemini conferida e registrada (1 por prompt) |
 | 7 | Mostrar uma confirmação diferente do que roda | A tela de aprovação é montada em código e mostra o **prompt inteiro**, o programa e a pasta (nada de resumo do LLM) |
 | 8 | Perder o controle | O botão **Parar** fecha as janelas do Gemini abertas pelo Jarvis (processos próprios). Chave geral `JARVIS_TERMINAL_ENABLED=false` desliga as duas ferramentas |
@@ -41,3 +41,8 @@ Tudo está em `launcher.py` (perfis, limites) e nas `settings` (`terminal_enable
 - Validado ao vivo: "abre o gemini no terminal e pergunta o que é um loop" → confirmação com o prompt e "sai do PC" → janela do `agy` (modo plan, sandbox, pasta vazia) → Parar fechou a janela.
 - Limite conhecido: o Jarvis só consegue fechar pelo Parar as janelas abertas **desde o último restart do serviço** (ele guarda os processos em memória). Janelas abertas antes de um restart seguem abertas até você fechar.
 - Limite conhecido: o `agy` é um agente. Mesmo em modo plan/sandbox ele pode pedir permissão para coisas na janela; quem responde é **você**, olhando a tela. Nunca responda "sim para tudo" a um agente que recebeu texto de terceiros.
+
+## Lacunas conhecidas na base (2026-10-18, a tratar antes de ampliar para o notebook)
+1. **API sem token** (`JARVIS_API_TOKEN` vazio): a proteção hoje é só a rede. O Jarvis escuta apenas em `127.0.0.1` e é exposto pela tailnet (`tailscale serve`, **sem Funnel**), então quem alcança é: PC, notebook, S24+ e tablet, mais qualquer programa rodando no PC. Qualquer um deles pode pedir **e** confirmar.
+2. **Confirmação no mesmo canal do pedido**: "confirmo" é uma mensagem como outra qualquer (ou `POST /approvals/.../approve`). Só aprovação com digital/passkey (Fase 3) separa os canais.
+3. **Regras permanentes do `agy`**: o Antigravity tem arquivo próprio de permissões (`allow`/`deny`/`ask`). Falta (a) conferir se há regras `allow` antigas, (b) criar `deny` para `sudo`, `rm -rf`, `curl`/`wget`, escrita em `~/.ssh` e `.env`, como segunda camada **técnica** fora do prompt.
