@@ -401,6 +401,7 @@ class Agent:
         except SkillError as exc:
             rec.update(cota=0, executor="jarvis-roteador", motivo=f"modo estudo: não enviado ({str(exc)[:80]})")
             return f"{exc} Reescreva sem esses dados ou use a conversa principal."
+        rec.update(tokens=out.get("tokens") or 0)   # entra na conta de tokens da janela do Gemini
         history.add(session_id, ("user", message), ("assistant", out["resposta"]))
         assistant.schedule_summary(session_id)
         return out["resposta"]

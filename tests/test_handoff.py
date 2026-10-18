@@ -234,3 +234,59 @@ def test_resumo_aceita_maiusculas_diferentes_na_mesma_pasta(tmp_path, monkeypatc
         return {"response": "ok", "usage": {}}
     out = asyncio.run(HandoffService(runner=fake).summarize_file("readme.md"))
     assert out["arquivo"] == "README.md"
+
+
+def test_limite_do_gemini_bloqueia_ate_a_hora_informada_e_ninguem_envia(tmp_path, monkeypatch):
+    import time as t
+
+    from app.services import delegation as dg
+    from app.services.skills.handoff import limit_reset
+    lg = dg.DelegationLog(str(tmp_path / "d.jsonl"))
+    monkeypatch.setattr(handoff_mod, "delegations", lg)
+    base = t.mktime((2026, 10, 18, 19, 0, 0, 0, 0, -1))
+    assert limit_reset("quota exceeded, resets at 19:54", base) == t.mktime((2026, 10, 18, 19, 54, 0, 0, 0, -1))
+    assert limit_reset("try again at 08:00", base) > base + 3600            # horário que já passou = amanhã
+    assert limit_reset("retry in 2 hours", base) == base + 7200
+    assert limit_reset("erro qualquer", base) == base + 1800                # sem pista: testa de novo em 30 min
+    lg.block(t.time() + 600, "teste")
+    assert lg.why_not("gemini") and "volta às" in lg.why_not("gemini") and lg.quota_ok("gemini") is False
+    seen = []
+
+    async def fake(prompt):
+        seen.append(prompt)
+        return {"response": "x", "usage": {"total_tokens": 5}}
+    with pytest.raises(SkillError, match="volta às"):
+        asyncio.run(HandoffService(runner=fake).ask("oi", "s"))
+    assert seen == []                                                       # bloqueado: nada foi ao Gemini
+    lg.unblock()
+    assert lg.quota_ok("gemini") is True
+
+
+def test_orcamento_de_tokens_do_jarvis_por_janela_deixa_folga_para_o_usuario(tmp_path, monkeypatch):
+    from app.services import delegation as dg
+    monkeypatch.setattr(settings, "gemini_budget_session_tokens", 50_000)
+    lg = dg.DelegationLog(str(tmp_path / "d.jsonl"))
+    assert lg.why_not("gemini") is None
+    for _ in range(3):
+        lg.record_cloud("gemini", "t", "m", "ok", tokens=12_000)
+    assert lg.quota()["tokens_sessao"] == 36_000 and lg.why_not("gemini") is None   # 36 mil + 12 mil ainda cabe em 50 mil
+    lg.record_cloud("gemini", "t", "m", "ok", tokens=12_000)
+    assert "orçamento" in lg.why_not("gemini") and lg.quota_ok("gemini") is False
+
+
+def test_mesmo_resumo_nao_gasta_cota_de_novo(tmp_path, monkeypatch):
+    from app.services import delegation as dg
+    monkeypatch.setattr(dataguard, "PROJECT_ROOT", tmp_path)
+    (tmp_path / "A.md").write_text("# Titulo\nTexto simples do projeto.")
+    lg = dg.DelegationLog(str(tmp_path / "d.jsonl"))
+    monkeypatch.setattr(handoff_mod, "delegations", lg)
+    calls = []
+
+    async def fake(prompt):
+        calls.append(1)
+        return {"response": "resumo", "usage": {"total_tokens": 11_800}}
+    svc = HandoffService(runner=fake)
+    a = asyncio.run(svc.summarize_file("A.md"))
+    b = asyncio.run(svc.summarize_file("A.md"))
+    assert len(calls) == 1 and b["cache"] is True and b["resumo"] == a["resumo"]
+    assert lg.quota()["tokens_sessao"] == 11_800                                # só a 1ª chamada contou

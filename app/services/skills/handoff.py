@@ -7,6 +7,7 @@ Regras (decididas com o usuário, 2026-10-17/18):
 - A resposta é TEXTO: nunca é executada nem vira ordem. Tudo é registrado no painel (`delegations`).
 """
 import asyncio
+import hashlib
 import json
 import re
 import shutil
@@ -17,6 +18,7 @@ from pathlib import Path
 
 from app.core import dataguard
 from app.core.config import settings
+from app.core.jsonfile import read_json, write_json
 from app.services.delegation import delegations
 from app.services.skills.base import SkillError
 
@@ -41,9 +43,44 @@ PROMPT = (
 )
 
 
+_LIMIT = re.compile(r"quota|rate.?limit|resource.?exhausted|exhaust|limit (?:reached|exceeded)|too many requests|\b429\b|out of (?:credits|usage)|usage limit", re.I)
+_CLOCK = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)\b")
+_HOURS = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:h|hours?|horas?)\b", re.I)
+
+
+def limit_reset(raw: str, now: float | None = None) -> float:
+    """Quando o Gemini volta, a partir do texto do erro do agy: um horário (HH:MM), "N horas", ou, sem nada, daqui a 30 min (testa de novo)."""
+    now = time.time() if now is None else now
+    if m := _CLOCK.search(raw):
+        t = time.localtime(now)
+        ts = time.mktime((t.tm_year, t.tm_mon, t.tm_mday, int(m.group(1)), int(m.group(2)), 0, 0, 0, -1))
+        return ts if ts > now else ts + 86400
+    if m := _HOURS.search(raw):
+        return now + float(m.group(1).replace(",", ".")) * 3600
+    return now + 1800
+
+
 class HandoffService:
     def __init__(self, runner=None) -> None:
         self._runner = runner or self._run_agy  # injetável nos testes
+
+    # ---- cache: o mesmo pedido (ex.: resumo do mesmo arquivo, 4 vezes em 25 min) não gasta cota de novo ----
+    @staticmethod
+    def _key(prompt: str) -> str:
+        return hashlib.sha256((settings.agy_model + "\0" + prompt).encode()).hexdigest()[:32]
+
+    @staticmethod
+    def _cache_get(key: str) -> str | None:
+        hit = read_json(settings.gemini_cache_path, {}).get(key)
+        return hit["response"] if hit and time.time() - hit["ts"] < settings.gemini_cache_ttl_hours * 3600 else None
+
+    @staticmethod
+    def _cache_put(key: str, response: str) -> None:
+        data = {k: v for k, v in read_json(settings.gemini_cache_path, {}).items() if time.time() - v["ts"] < settings.gemini_cache_ttl_hours * 3600}
+        data[key] = {"ts": time.time(), "response": response}
+        for old in sorted(data, key=lambda k: data[k]["ts"])[:-200]:
+            del data[old]
+        write_json(settings.gemini_cache_path, data)
 
     async def _run_agy(self, prompt: str, extra: tuple[str, ...] = ()) -> dict:
         binary = shutil.which(settings.agy_bin) or str(Path(settings.agy_bin).expanduser())
@@ -62,11 +99,18 @@ class HandoffService:
             except asyncio.CancelledError:  # botão de parar
                 proc.kill()
                 raise
+        text = out.decode(errors="replace")
         try:
-            data = json.loads(out.decode(errors="replace"))
+            data = json.loads(text)
         except ValueError:
-            raise SkillError("Resposta inesperada do Antigravity CLI.") from None
-        if data.get("status") != "SUCCESS" or not str(data.get("response", "")).strip():
+            data = None
+        if data is None or data.get("status") != "SUCCESS" or not str(data.get("response", "")).strip():
+            if _LIMIT.search(text) or (data and _LIMIT.search(json.dumps(data))):   # limite de cota: bloqueia até voltar, em vez de insistir e gastar
+                until = limit_reset(text)
+                delegations.block(until, "detectado na resposta do agy")
+                raise SkillError(f"O Gemini atingiu o limite; volta às {time.strftime('%H:%M', time.localtime(until))}.")
+            if data is None:
+                raise SkillError("Resposta inesperada do Antigravity CLI.")
             raise SkillError(f"O Gemini não concluiu a tarefa (status {data.get('status')}).")
         return data
 
@@ -97,20 +141,25 @@ class HandoffService:
         decision = dataguard.check_outbound(text, p, dataguard.PROJECT_ROOT)
         if not decision.allowed:
             raise blocked("Não enviei: " + "; ".join(decision.reasons) + ".")
+        prompt = PROMPT.format(d=DELIM, text=text.replace(DELIM, ""))
+        rel = str(p.resolve().relative_to(dataguard.PROJECT_ROOT.resolve()))
+        if (cached := self._cache_get(self._key(prompt))) is not None:   # mesmo arquivo, mesmo conteúdo: sem gastar cota
+            delegations.record_cloud("gemini", task, motivo + " (do cache)", "ok", cota=0, ms=0, session=session, saiu_do_pc=False)
+            return {"arquivo": rel, "resumo": cached, "executor": "gemini", "tokens": 0, "ms": 0, "cache": True}
         if not delegations.quota_ok("gemini"):
-            raise blocked("Não enviei: cota estimada do Gemini quase no fim (reserva para seu uso manual).")
+            raise blocked("Não enviei: " + (delegations.why_not("gemini") or "a cota estimada do Gemini quase acabou (reserva para o seu uso manual)") + ".")
         started = time.monotonic()
         try:
-            data = await self._runner(PROMPT.format(d=DELIM, text=text.replace(DELIM, "")))
+            data = await self._runner(prompt)
         except SkillError as exc:
             delegations.record_cloud("gemini", task, motivo, "erro", cota=1, ms=round((time.monotonic() - started) * 1000),
                                      erro=str(exc), session=session)
             raise
         ms = round((time.monotonic() - started) * 1000)
-        delegations.record_cloud("gemini", task, motivo, "ok", cota=1, ms=ms, session=session)
         usage = data.get("usage") or {}
-        return {"arquivo": str(p.resolve().relative_to(dataguard.PROJECT_ROOT.resolve())),
-                "resumo": str(data["response"]).strip(), "executor": "gemini", "tokens": usage.get("total_tokens"), "ms": ms}
+        delegations.record_cloud("gemini", task, motivo, "ok", cota=1, ms=ms, session=session, tokens=usage.get("total_tokens") or 0)
+        self._cache_put(self._key(prompt), str(data["response"]).strip())
+        return {"arquivo": rel, "resumo": str(data["response"]).strip(), "executor": "gemini", "tokens": usage.get("total_tokens"), "ms": ms}
 
     async def ask(self, prompt: str, session: str = "*") -> dict:
         """Prompt livre do USUÁRIO (tela Terminal do app, conversa destravada pela digital) ao Gemini: modo plan + sandbox, pasta vazia
@@ -124,7 +173,7 @@ class HandoffService:
                                      erro="; ".join(decision.reasons), session=session)
             raise SkillError("Não enviei ao Gemini: " + "; ".join(decision.reasons) + ".")
         if not delegations.quota_ok("gemini"):
-            raise SkillError("Não enviei ao Gemini: cota estimada quase no fim (reserva para seu uso manual).")
+            raise SkillError("Não enviei ao Gemini: " + (delegations.why_not("gemini") or "cota estimada quase no fim (reserva para seu uso manual)") + ".")
         t0 = time.monotonic()
         try:
             run = partial(self._run_agy, extra=("--mode", "plan", "--sandbox")) if self._runner == self._run_agy else self._runner
@@ -134,7 +183,7 @@ class HandoffService:
                                      ms=int((time.monotonic() - t0) * 1000), erro=str(exc), session=session)
             raise
         delegations.record_cloud("gemini", f"terminal gemini: {p}", "prompt do usuário no Terminal", "ok", cota=1,
-                                 ms=int((time.monotonic() - t0) * 1000), session=session)
+                                 ms=int((time.monotonic() - t0) * 1000), session=session, tokens=(data.get("usage") or {}).get("total_tokens") or 0)
         return {"resposta": str(data["response"]).strip(), "tokens": (data.get("usage") or {}).get("total_tokens")}
 
     async def teach(self, question: str, turns: list[dict]) -> dict:
@@ -148,7 +197,7 @@ class HandoffService:
         if not decision.allowed:
             raise SkillError("Não enviei ao Gemini: " + "; ".join(decision.reasons) + ".")
         if not delegations.quota_ok("gemini"):
-            raise SkillError("Não enviei ao Gemini: cota estimada quase no fim (reserva para seu uso manual).")
+            raise SkillError("Não enviei ao Gemini: " + (delegations.why_not("gemini") or "cota estimada quase no fim (reserva para seu uso manual)") + ".")
         data = await self._runner(STUDY_PROMPT.format(d=DELIM, convo=convo))
         return {"resposta": str(data["response"]).strip(), "tokens": (data.get("usage") or {}).get("total_tokens")}
 

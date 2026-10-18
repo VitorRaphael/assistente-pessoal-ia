@@ -78,3 +78,10 @@ def _sem_avisos_reais_na_tela(monkeypatch):
 def _sem_precarga_de_voz(monkeypatch):
     """Os testes não carregam Whisper/Piper ao subir o app."""
     monkeypatch.setattr(settings, "voice_preload", False)
+
+
+@pytest.fixture(autouse=True)
+def _gemini_sem_estado_real(tmp_path, monkeypatch):
+    """Bloqueio e cache do Gemini vão para tmp_path (um teste nunca bloqueia nem alimenta o Gemini de verdade)."""
+    monkeypatch.setattr(settings, "gemini_state_path", str(tmp_path / "gemini_state.json"))
+    monkeypatch.setattr(settings, "gemini_cache_path", str(tmp_path / "gemini_cache.json"))

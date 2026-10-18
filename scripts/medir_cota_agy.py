@@ -17,9 +17,13 @@ LIMIT_WORDS = ("quota", "rate limit", "rate-limit", "exhaust", "resource_exhaust
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--max", type=int, default=100)
+    ap.add_argument("--max", type=int, default=5)
+    ap.add_argument("--confirmo-gastar", action="store_true", help="obrigatório: cada chamada gasta ~11,8 mil tokens da SUA cota do Gemini")
     ap.add_argument("--model", default="gemini-3.8-flash-low")
     a = ap.parse_args()
+    if not a.confirmo_gastar:
+        raise SystemExit(f"Cada chamada gasta ~11,8 mil tokens da sua cota (o prompt fixo do agy); {a.max} chamadas = ~{a.max * 11.8:.0f} mil. "
+                         "Em 2026-10-18 uma medição de 144 chamadas (1,7 milhão de tokens) consumiu a janela de 5 h. Use --confirmo-gastar se for mesmo preciso.")
     binary = shutil.which("agy") or str(Path("~/.local/bin/agy").expanduser())
     log = Path(__file__).resolve().parent.parent / "data" / "cota_agy.jsonl"
     log.parent.mkdir(exist_ok=True)

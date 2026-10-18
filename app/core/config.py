@@ -82,6 +82,12 @@ class Settings(BaseSettings):
     screen_stream_helper: str = "scripts/screen_stream.py"
     screen_stream_fps: int = 5  # limite pedido ao mutter (max-framerate); o celular raramente aproveita mais que isso
     screen_stream_idle: float = 20.0  # s sem pedidos -> fecha a sessão (o indicador de compartilhamento some)
+    gemini_session_hours: float = 5.0   # a cota do Antigravity renova em janelas (~5 h) e também tem teto semanal; o Jarvis conta os DELE
+    gemini_budget_session_tokens: int = 300_000  # teto do Jarvis por janela de 5 h (≈25 chamadas mínimas): o resto fica para o seu uso. 0 = sem teto
+    gemini_budget_week_tokens: int = 1_500_000   # teto do Jarvis por semana
+    gemini_state_path: str = "data/gemini_state.json"  # bloqueio até a cota voltar (informado pelo usuário ou detectado no erro do agy)
+    gemini_cache_path: str = "data/gemini_cache.json"
+    gemini_cache_ttl_hours: float = 6.0  # o mesmo pedido (ex.: resumo do mesmo arquivo) não gasta cota de novo
     gemini_quota_limit: int = 200  # estimativa (relatos de fórum: CLI com login pessoal, 24 h móveis); MEDIR e ajustar
     gemini_quota_window_hours: float = 24.0
     agy_bin: str = "~/.local/bin/agy"  # Antigravity CLI (Etapa 5); só o binário oficial

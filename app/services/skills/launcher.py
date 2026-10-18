@@ -104,7 +104,7 @@ class LauncherService:
                                      erro="; ".join(decision.reasons), session=session)
             raise SkillError("Não abri: o prompt " + "; ".join(decision.reasons) + ".")
         if not delegations.quota_ok("gemini"):
-            raise SkillError("Não abri: cota estimada do Gemini quase no fim (reserva para seu uso manual).")
+            raise SkillError("Não abri: " + (delegations.why_not("gemini") or "cota estimada do Gemini quase no fim (reserva para seu uso manual)") + ".")
         cwd = workdir("gemini-workspace")
         argv = [TERMINAL, "-s", "-d", str(cwd), "--", *gemini_argv(p)]
         proc = await asyncio.to_thread(self._spawn, argv, str(cwd))

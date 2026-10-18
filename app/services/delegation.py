@@ -10,10 +10,14 @@ import time
 from pathlib import Path
 
 from app.core.config import settings
+from app.core.jsonfile import read_json, write_json
 from app.core.security import redact
 
 CLOUD = {"gemini", "claude"}
 _TASK_MAX = 160
+
+
+SESSION_COST = 12_000  # tokens de uma chamada mínima do agy (o prompt fixo dele já tem ~11,8 mil)
 
 
 class DelegationLog:
@@ -54,10 +58,10 @@ class DelegationLog:
         return rec
 
     def record_cloud(self, executor: str, task: str, motivo: str, status: str, cota: int = 1, ms: int = 0, erro: str | None = None,
-                     session: str = "*", saiu_do_pc: bool = True) -> dict:
+                     session: str = "*", saiu_do_pc: bool = True, tokens: int = 0) -> dict:
         """Chamada já concluída a uma IA da nuvem (usada pelos handoffs das próximas etapas)."""
         rec = {"id": next(self._ids), "ts": self._clock(), "session": session, "origem": "jarvis", "tarefa": str(redact(task[:_TASK_MAX])),
-               "executor": executor, "motivo": motivo, "status": status, "ms": ms, "cota": cota, "saiu_do_pc": saiu_do_pc, "erro": erro}
+               "executor": executor, "motivo": motivo, "status": status, "ms": ms, "cota": cota, "saiu_do_pc": saiu_do_pc, "erro": erro, "tokens": int(tokens or 0)}
         with self._lock:
             self._append(rec)
         return rec
@@ -176,11 +180,49 @@ class DelegationLog:
         since = self._clock() - window * 3600
         used = sum(r.get("cota", 0) for r in self.tail(100_000, executor) if r.get("ts", 0) >= since and r.get("status") != "bloqueado")
         limit = settings.gemini_quota_limit
+        until = self.blocked_until()
         return {"executor": executor, "usado": used, "limite": limit, "restante": max(0, limit - used),
-                "janela_horas": window, "estimativa": True}
+                "janela_horas": window, "estimativa": True,
+                "tokens_sessao": self.tokens_window(settings.gemini_session_hours), "orcamento_sessao": settings.gemini_budget_session_tokens,
+                "tokens_semana": self.tokens_window(24 * 7), "orcamento_semana": settings.gemini_budget_week_tokens,
+                "sessao_horas": settings.gemini_session_hours, "bloqueado_ate": until, "bloqueio_nota": self._state().get("note", "") if until else ""}
+
+    # ---- limites reais do Gemini: tokens por janela, bloqueio até a cota voltar ----
+    def tokens_window(self, hours: float) -> int:
+        since = self._clock() - hours * 3600
+        return sum(int(r.get("tokens", 0) or 0) for r in self.tail(100_000, "gemini") if r.get("ts", 0) >= since)
+
+    def _state(self) -> dict:
+        return read_json(settings.gemini_state_path, {})
+
+    def blocked_until(self) -> float | None:
+        until = self._state().get("blocked_until")
+        return until if until and until > self._clock() else None
+
+    def block(self, until_ts: float, note: str = "") -> None:
+        """Nada vai ao Gemini até `until_ts` (limite atingido: informado pelo usuário ou detectado na resposta do agy)."""
+        write_json(settings.gemini_state_path, {"blocked_until": until_ts, "note": note, "since": self._clock()})
+
+    def unblock(self) -> None:
+        write_json(settings.gemini_state_path, {})
+
+    def why_not(self, executor: str = "gemini") -> str | None:
+        """Motivo (em português, para o usuário) de NÃO enviar ao Gemini agora; None = pode enviar."""
+        if executor != "gemini":
+            return None
+        until = self.blocked_until()
+        if until:
+            return f"o limite do Gemini foi atingido; volta às {time.strftime('%H:%M', time.localtime(until))}" + (f" ({self._state().get('note')})" if self._state().get("note") else "")
+        q = self.quota(executor)
+        for used, budget, label in ((q["tokens_sessao"], q["orcamento_sessao"], f"a janela de {settings.gemini_session_hours:g} h"), (q["tokens_semana"], q["orcamento_semana"], "a semana")):
+            if budget and used + SESSION_COST > budget:
+                return f"o orçamento do Jarvis para {label} acabou ({used:,}/{budget:,} tokens); o resto fica para o seu uso".replace(",", ".")
+        return None
 
     def quota_ok(self, executor: str = "gemini", needed: int = 1, reserve: int = 20) -> bool:
-        """Deixa uma reserva (para o uso manual do usuário) antes de o roteador mandar mais tarefas."""
+        """Deixa uma reserva (para o uso manual do usuário) antes de o roteador mandar mais tarefas; respeita bloqueio e orçamento de tokens."""
+        if self.why_not(executor):
+            return False
         q = self.quota(executor)
         return q["limite"] is None or q["restante"] - needed >= reserve
 

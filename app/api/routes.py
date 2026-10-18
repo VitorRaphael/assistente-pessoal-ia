@@ -372,6 +372,24 @@ def delegations_insights(hours: float = 24.0 * 7):
     return delegations.insights(max(1.0, min(hours, 24 * 90)))
 
 
+class GeminiBlock(BaseModel):
+    until: str | None = Field(default=None, pattern=r"^([01]?\d|2[0-3]):[0-5]\d$")   # "19:54": o Jarvis não envia nada ao Gemini até esta hora
+    clear: bool = False
+    note: str = Field(default="informado pelo usuário", max_length=80)
+
+
+@router.post("/delegations/gemini/block")
+def gemini_block(req: GeminiBlock):
+    """O usuário avisa que o limite do Gemini acabou (e quando volta), ou libera de novo. O Jarvis também se bloqueia sozinho ao ver o limite no agy."""
+    if req.clear or not req.until:
+        delegations.unblock()
+        return {"bloqueado_ate": None}
+    from app.services.skills.handoff import limit_reset
+    until = limit_reset(req.until)
+    delegations.block(until, req.note)
+    return {"bloqueado_ate": until}
+
+
 class OutboundCheck(BaseModel):
     text: str = ""
     path: str | None = None

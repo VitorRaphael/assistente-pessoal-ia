@@ -499,8 +499,17 @@ function dlgLanes() {
     lane.append(st);
     if (ex === "gemini" && dlg.stats && dlg.stats.quota) {
       const q = dlg.stats.quota.gemini, pct = Math.min(100, Math.round((100 * q.usado) / q.limite));
-      lane.append(el("div", "stat", `cota estimada: ${q.usado}/${q.limite} em ${q.janela_horas} h`));
-      const bar = el("div", "quota"); const i = el("i"); i.style.width = pct + "%"; bar.append(i); lane.append(bar);
+      const k = (n) => (n >= 1000 ? Math.round(n / 1000) + " mil" : String(n));
+      lane.append(el("div", "stat", `janela de ${q.sessao_horas} h: ${k(q.tokens_sessao)} de ${k(q.orcamento_sessao)} tokens (teto do JARVIS)`));
+      const bar = el("div", "quota"); const i = el("i"); i.style.width = Math.min(100, Math.round((100 * q.tokens_sessao) / Math.max(1, q.orcamento_sessao))) + "%"; bar.append(i); lane.append(bar);
+      lane.append(el("div", "stat", `semana: ${k(q.tokens_semana)} de ${k(q.orcamento_semana)} tokens · ${q.usado} chamadas em ${q.janela_horas} h`));
+      if (q.bloqueado_ate) {
+        const hh = new Date(q.bloqueado_ate * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+        lane.append(el("div", "job", `Gemini em pausa até ${hh}${q.bloqueio_nota ? " (" + q.bloqueio_nota + ")" : ""}`));
+        const free = el("button", "btn", "Liberar agora"); free.type = "button";
+        free.addEventListener("click", async () => { await apiJson("/delegations/gemini/block", "POST", { clear: true }); dlgRefresh(true); });
+        lane.append(free);
+      }
     }
     for (const j of dlg.live.filter((x) => x.executor === ex)) { const d = el("div", "job", j.tarefa); d.title = j.motivo || ""; lane.append(d); }
     box.append(lane);
