@@ -1,6 +1,5 @@
 """Endereço do servidor nos clientes (--url/--host/env) e falhas de rede/timeout do VoiceClient."""
 import asyncio
-import json
 
 import pytest
 from websockets.exceptions import InvalidStatus
@@ -8,8 +7,8 @@ from websockets.exceptions import InvalidStatus
 from client.config import (
     ServerAddressError, normalize_base_url, pick_server, resolve_server_url, resolve_server_urls, resolve_timeout, to_ws_url,
 )
-from client.voice_stream import VoiceClient, VoiceConnectionError
-from tests.test_voice_stream import READY, FakeWS, Recorder, connector, good_script, make_client, msgs
+from client.voice_stream import VoiceConnectionError
+from tests.test_voice_stream import FakeWS, Recorder, make_client, msgs
 
 
 @pytest.mark.parametrize("raw,expected", [

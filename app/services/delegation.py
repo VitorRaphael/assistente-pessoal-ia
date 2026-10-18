@@ -12,7 +12,6 @@ from pathlib import Path
 from app.core.config import settings
 from app.core.security import redact
 
-EXECUTORS = ("jarvis-roteador", "jarvis-llm", "gemini", "claude")
 CLOUD = {"gemini", "claude"}
 _TASK_MAX = 160
 

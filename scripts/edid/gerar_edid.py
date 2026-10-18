@@ -32,7 +32,7 @@ def text(tag, s):
 def build():
     e = bytearray(128)
     e[0:8] = bytes([0, 255, 255, 255, 255, 255, 255, 0])
-    m = ("J".encode()[0] - 64, "R".encode()[0] - 64, "V".encode()[0] - 64)
+    m = (b"J"[0] - 64, b"R"[0] - 64, b"V"[0] - 64)
     word = (m[0] << 10) | (m[1] << 5) | m[2]
     e[8], e[9] = word >> 8, word & 0xFF
     e[10], e[11] = 0x01, 0x00

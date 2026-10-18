@@ -55,7 +55,7 @@ class HandoffService:
                 cwd=cwd, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
             try:
                 out, _ = await asyncio.wait_for(proc.communicate(), settings.agy_timeout)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 proc.kill()
                 await proc.wait()
                 raise SkillError(f"O Gemini não respondeu em {int(settings.agy_timeout)} s.")

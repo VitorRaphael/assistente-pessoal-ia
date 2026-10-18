@@ -1,3 +1,4 @@
+import os
 import asyncio
 import base64
 import subprocess
@@ -63,8 +64,10 @@ def test_binario_e_argumento_malformado(home):
 
 
 def test_busca_nao_executa_o_termo(home):
-    r = run("search", b64url("~"), b64url("$(touch /tmp/pwn_jarvis)"), home=home)
-    assert not Path("/tmp/pwn_jarvis").exists() and "nada encontrado" in r.stdout
+    marca = Path(f"/tmp/pwn_jarvis_{os.getpid()}")   # nome único: um arquivo antigo não causa falso negativo (o termo tem limite de tamanho)
+    marca.unlink(missing_ok=True)
+    r = run("search", b64url("~"), b64url(f"$(touch {marca})"), home=home)
+    assert not marca.exists() and "nada encontrado" in r.stdout
 
 
 def test_servico_valida_entradas():

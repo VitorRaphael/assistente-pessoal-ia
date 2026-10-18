@@ -1,10 +1,11 @@
+import os
 import re
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="JARVIS_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_prefix="JARVIS_", env_file=os.environ.get("JARVIS_ENV_FILE", ".env") or None, extra="ignore")
 
     app_name: str = "JARVIS"
     version: str = "0.1.0"

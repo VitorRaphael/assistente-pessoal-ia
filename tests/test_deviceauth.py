@@ -124,7 +124,6 @@ def test_arquivos_sao_privados(auth, tmp_path):
 def api(auth, monkeypatch):
     monkeypatch.setattr(da, "device_auth", auth)
     import app.api.routes as routes
-    import app.core.security as sec
     monkeypatch.setattr(routes, "device_auth", auth)
     monkeypatch.setattr(settings, "auth_enforce", True)
     monkeypatch.setattr(settings, "api_token", "")

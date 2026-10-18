@@ -210,7 +210,7 @@ def test_wake_and_open_locked_without_configured_pin(monkeypatch):
     assert out["ok"] is False and "PIN" in out["error"]
 
 
-def test_wifi_debug_stale_offline_session_is_not_accepted(monkeypatch):
+def test_wifi_debug_stale_offline_session_is_not_accepted(monkeypatch, tmp_path):
     """`adb connect` diz "already connected" mas o aparelho está offline: não vale como alvo."""
     calls = []
 
@@ -225,8 +225,9 @@ def test_wifi_debug_stale_offline_session_is_not_accepted(monkeypatch):
     monkeypatch.setattr(presence_mod, "_adb", fake_adb)
     monkeypatch.setattr(presence_mod, "_find_wifi_debug_port", lambda host: None)
     monkeypatch.setattr(presence_mod.settings, "sexta_tablet_lan_host", "1.2.3.4")
-    monkeypatch.setattr(presence_mod.settings, "tablet_adb_state_path", "/tmp/_tablet_adb_test.json")
-    Path("/tmp/_tablet_adb_test.json").write_text('{"port": 5}')
+    state = tmp_path / "tablet_adb.json"
+    monkeypatch.setattr(presence_mod.settings, "tablet_adb_state_path", str(state))
+    state.write_text('{"port": 5}')
     assert presence_mod._wifi_debug_target() is None
     assert ("disconnect", "1.2.3.4:5") in calls
 

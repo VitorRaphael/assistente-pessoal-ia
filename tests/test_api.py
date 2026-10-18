@@ -511,14 +511,6 @@ def test_tts_default_voice_is_brazilian_portuguese():
     assert settings.tts_voice.startswith("pt_BR-")
 
 
-def test_tts_save_writes_wav(monkeypatch, tmp_path):
-    from app.services.tts import tts
-
-    monkeypatch.setattr(tts, "_synthesize", lambda text: b"RIFFxx")
-    out = asyncio.run(tts.save("hello", tmp_path / "sub" / "a.wav"))
-    assert out.read_bytes() == b"RIFFxx"
-
-
 def test_tts_real_piper_wav():
     """Síntese real com a voz baixada (pulado se a voz não estiver em data/voices)."""
     import io

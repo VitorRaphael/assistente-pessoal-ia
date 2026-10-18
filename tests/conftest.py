@@ -1,3 +1,6 @@
+import os
+
+os.environ.setdefault("JARVIS_ENV_FILE", "")  # os testes não herdam o .env real (voz, PIN, domínio...); vale antes de importar as settings
 import pytest
 
 from app.core.config import settings

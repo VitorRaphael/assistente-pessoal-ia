@@ -1,0 +1,16 @@
+# Configuração mínima de qualidade (ruff + pytest). O código roda sem este arquivo.
+[tool.ruff]
+target-version = "py314"
+extend-exclude = ["venv", "data", "docs", "logs"]
+
+[tool.ruff.lint]
+select = ["F", "B", "UP", "SIM", "C4", "PERF", "RET"]
+ignore = ["B008", "SIM105", "SIM117", "RET503", "UP042"]   # File() no padrão é o jeito do FastAPI; estilo; StrEnum muda str()
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/screen_portal.py" = ["F841", "SIM105"]   # cópia idêntica embutida em scripts/sexta-feira (um teste exige igualdade)
+"scripts/**" = ["SIM115"]
+"app/services/jobs.py" = ["B023"]                  # falso positivo: a lambda é avaliada na hora
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

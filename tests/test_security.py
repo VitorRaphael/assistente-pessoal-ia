@@ -1,7 +1,5 @@
 import asyncio
-import json
 
-import pytest
 
 from app.core import security
 from app.core.config import settings

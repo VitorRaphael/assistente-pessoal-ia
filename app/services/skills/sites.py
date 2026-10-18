@@ -8,7 +8,6 @@ import json
 import logging
 from pathlib import Path
 
-from app.core.config import settings
 from app.services.devices import SITES as CAP_SITES, devices
 from app.services.skills.base import SkillError
 from app.services.skills.system import system, validate_url
@@ -31,7 +30,6 @@ SITES: dict[str, tuple[str, str]] = {
 }
 # Nomes que o notebook (script restrito) conhece; precisa bater com `open site` em scripts/sexta-feira.
 NOTEBOOK_SITES = frozenset(SITES)
-TARGETS = tuple(devices.with_capability(CAP_SITES))
 USER_SITES = Path(__file__).resolve().parents[3] / "data" / "sites.json"  # {"nome": {"url": "https://...", "label": "..."}} — opcional
 
 

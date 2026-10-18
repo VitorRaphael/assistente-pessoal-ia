@@ -1,5 +1,4 @@
 """Etapa 3: janelas de conversa (lista, criar, renomear, apagar)."""
-import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app

@@ -28,7 +28,6 @@ from app.services.skills.base import SkillError, graphical_env
 
 log = logging.getLogger(__name__)
 
-DEVICES = ("pc", "notebook", "tablet", "phone")
 DEVICE_LABELS = {"pc": "PC", "notebook": "notebook", "tablet": "tablet", "phone": "celular"}
 DEFAULT_ORDER = ["pc", "notebook", "phone"]  # tablet fora (usa Sunshine/Moonlight); o celular entra só com o áudio (2026-10-13)
 ANDROID = ("tablet", "phone")

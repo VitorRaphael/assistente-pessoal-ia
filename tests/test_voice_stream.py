@@ -3,7 +3,7 @@ import asyncio
 import json
 
 import pytest
-from websockets.exceptions import ConnectionClosedError, WebSocketException
+from websockets.exceptions import ConnectionClosedError
 
 from client.voice_stream import (
     SentenceChunker, ServerError, Speaker, VoiceClient, VoiceConnectionError,

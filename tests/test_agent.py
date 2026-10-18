@@ -259,7 +259,7 @@ def test_brain_chat_stream_erro_do_ollama(monkeypatch):
 
 # --- determinismo no uso de ferramentas (few-shot, verificador, deriva de histórico) ---
 
-from app.services.agent import FALLBACK_NO_TOOL, FEW_SHOT, claims_action, looks_like_action_request  # noqa: E402
+from app.services.agent import FALLBACK_NO_TOOL, claims_action, looks_like_action_request  # noqa: E402
 
 
 def texto(content):

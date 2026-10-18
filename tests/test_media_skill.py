@@ -3,7 +3,6 @@ import asyncio
 import pytest
 
 from app.services.agent import claims_action, looks_like_action_request
-from app.services.skills import media as media_mod
 from app.services.skills.base import SkillError
 from app.services.skills.media import MediaService, parse_metadata, parse_players, parse_status, spotify_search_url
 from app.services.tools import build_default_registry

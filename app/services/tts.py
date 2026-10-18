@@ -70,13 +70,5 @@ class TextToSpeech:
     async def synthesize(self, text: str) -> bytes:
         return await asyncio.to_thread(self._synthesize, text)
 
-    async def save(self, text: str, path: str | Path) -> Path:
-        """Sintetiza e grava o WAV em `path` (cria as pastas)."""
-        data = await self.synthesize(text)
-        out = Path(path)
-        out.parent.mkdir(parents=True, exist_ok=True)
-        await asyncio.to_thread(out.write_bytes, data)
-        return out
-
 
 tts = TextToSpeech()

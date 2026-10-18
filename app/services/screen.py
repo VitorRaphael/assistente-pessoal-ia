@@ -167,7 +167,7 @@ class ScreenService:
             )
             try:
                 stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=150)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 proc.kill()
                 raise
             try:

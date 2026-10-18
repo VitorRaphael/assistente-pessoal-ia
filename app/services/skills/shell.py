@@ -170,7 +170,7 @@ class ShellService:
                     break
                 try:
                     chunk = await asyncio.wait_for(proc.stdout.read(4096), timeout=min(left, 5))
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     continue
                 if not chunk:
                     break
@@ -196,7 +196,7 @@ class ShellService:
                 pass
         try:
             return await asyncio.wait_for(proc.wait(), timeout=3 if kill else 5)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
             except OSError:

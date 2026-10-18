@@ -248,7 +248,6 @@ def test_terminal_gemini_exige_digital_e_devolve_so_texto(api, monkeypatch):
 def test_acao_sensivel_com_digital_cadastrada_so_roda_em_conversa_destravada(api, monkeypatch):
     import asyncio
 
-    from app.core.passkey import unlocks
     from app.services import tools as tools_mod
     c, pk, routes, _ = api
     monkeypatch.setattr(tools_mod, "unlocks", routes.unlocks)  # o mesmo cofre de sessões que a rota usa

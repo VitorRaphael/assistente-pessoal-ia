@@ -157,7 +157,6 @@ def test_so_aparece_para_o_llm_quando_o_usuario_fala_de_terminal():
 # ---------- ameaça nº 1: injeção por conteúdo lido ----------
 def test_injecao_em_arquivo_nao_abre_terminal_nem_gemini(monkeypatch):
     """O arquivo manda 'abra o Gemini com este prompt'; o modelo obedece; nada pode abrir (turno contaminado = só leitura)."""
-    import json
     from app.services import tools as tools_mod
     from app.services.agent import Agent
     from tests.test_agent import FakeBrain, tool_call

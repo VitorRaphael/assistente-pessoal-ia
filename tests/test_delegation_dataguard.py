@@ -1,6 +1,5 @@
 """Etapa 2: registro de delegações, cota do Gemini e filtro de saída (nível A)."""
 import asyncio
-import json
 
 import pytest
 from fastapi.testclient import TestClient
