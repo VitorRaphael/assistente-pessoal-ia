@@ -15,7 +15,7 @@ Checklist vivo. Marcar `[x]` ao concluir (com commit) e registrar no [[Diario-de
 | 2 | Registro de delegações + painel `/painel` + filtro de saída | **Feita** (falta só medir a cota real do Gemini) |
 | 3 | Janelas de conversa | **Feita** |
 | 4 | Ver PC e notebook no celular/tablet (Supervisão) | **Feita** (PC e notebook funcionando; falta só você abrir a aba Notebook no S24+) |
-| 0 | Medir o Jarvis local (por que o LLM é lento) | **Medida** (falta só o teste da iGPU) |
+| 0 | Medir o Jarvis local (por que o LLM é lento) | **Medida**, incluindo a iGPU (+43% na leitura, +27% na geração; falta decidir ligar no serviço) |
 | 5 | Handoffs automáticos Jarvis → Gemini / Claude | **Feita** (falta só medir a cota real do Antigravity, que gasta a assinatura: só com ordem sua) |
 | 6 | Modo estudo (professor + NotebookLM) | **Feita** (falta validar no celular e decidir a pasta de material) |
 
@@ -36,7 +36,7 @@ Checklist vivo. Marcar `[x]` ao concluir (com commit) e registrar no [[Diario-de
 - [x] Velocidades: **geração 9,3 tokens/s** (limite de banda da memória DDR4: cada token lê os ~4,7 GB do modelo; não melhora com mais threads) e **leitura do prompt (prefill) ~60 tokens/s**.
 - [x] Threads: padrão (8) = 9,3 tok/s; 12 threads = 8,0; 16 threads = 6,2. **Não mexer** (o padrão é o melhor).
 - [x] Cache de prefixo: prompt de 1.763 tokens **29 s frio → 0,45 s** com o mesmo começo; se o começo muda, volta a 40 s. No Jarvis real: conversa 2-8 s; "abre a calculadora" 5 s (LLM, cache quente); rotas do roteador 0,7-1 s. O caso ruim (~25-30 s) é a 1ª vez depois de trocar o conjunto de ferramentas (o Ollama põe as ferramentas no começo do prompt, então mudar o conjunto invalida o cache) ou depois de outro uso do Ollama.
-- [ ] Teste A/B da iGPU (avisar antes; derruba a Sexta Feira)
+- [x] Teste A/B da iGPU — feito 2026-10-18 SEM derrubar nada (`scripts/bench_igpu.py`: 2ª instância do Ollama em 127.0.0.1:11500, mesmo `qwen2.5:7b`, mesmo prompt de 2.633 tokens, contexto 8192, 3 rodadas sem cache de prefixo; resultados em `data/bench_igpu.json`). **CPU: leitura do prompt 59,1 tok/s, geração 7,61 tok/s, 49,7 s no total. iGPU (Vega, Vulkan, `OLLAMA_IGPU_ENABLE=1 OLLAMA_VULKAN=1`): leitura 84,5 tok/s (+43%), geração 9,64 tok/s (+27%), 35,3 s (-29%)**; o modelo inteiro foi para a GPU (4,98 GB em memória compartilhada) e a RAM disponível ficou igual (~5,8 GB). Não ligado no serviço do Jarvis ainda: a Vega também codifica o vídeo do tablet (Sunshine, encoder Vulkan) e a disputa entre os dois não foi medida. Para ligar: drop-in do `ollama.service` com `Environment=OLLAMA_IGPU_ENABLE=1` e `OLLAMA_VULKAN=1` (desfazer = apagar o drop-in)
 - **Conclusões:** (1) o gargalo de geração é físico (banda de memória): só um modelo menor/quantização mais forte ou respostas mais curtas ajudam; (2) o de leitura é compensado pelo cache, então **manter o começo do prompt estável** é a otimização mais barata; (3) ideia a testar depois: 2-3 conjuntos fixos de ferramentas em vez de um por frase, para o cache quase sempre acertar; (4) o roteador (sem LLM) já resolve a maior parte dos pedidos em ~1 s.
 
 ## Etapa 1 — Permissão explicada e botão de parar (núcleo de segurança)
