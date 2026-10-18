@@ -16,7 +16,7 @@ Checklist vivo. Marcar `[x]` ao concluir (com commit) e registrar no [[Diario-de
 | 3 | Janelas de conversa | **Feita** |
 | 4 | Ver PC e notebook no celular/tablet (Supervisão) | **Feita** (PC e notebook funcionando; falta só você abrir a aba Notebook no S24+) |
 | 0 | Medir o Jarvis local (por que o LLM é lento) | Não começada |
-| 5 | Handoffs automáticos Jarvis → Gemini / Claude | **PRÓXIMA** (é onde as 3 IAs passam a trabalhar juntas de verdade) |
+| 5 | Handoffs automáticos Jarvis → Gemini / Claude | **EM ANDAMENTO**: termos de uso verificados (ver Etapa 5); próximo: instalar/medir o Antigravity CLI e desenhar o 1º handoff |
 | 6 | Modo estudo (professor + NotebookLM) | Depois da 5 |
 
 **Fora do plano, resolvido no caminho (2026-10-18):** PC travando = hubs raiz USB do A520 em laço (corrigido, regra udev gravada); "saindo/voltei da oficina" falhando = notebook fora da rede (suspenso/tampa), agora com mensagem clara; áudio picotando = Wi-Fi do notebook com economia de energia (no cabo está ótimo). Detalhes no [[Diario-de-Sessoes]] e em [[Pendencias-do-Usuario]].
@@ -62,7 +62,10 @@ Achados (2026-10-17): o PC roda GNOME 50 em Wayland; a captura direta do GNOME (
 - [ ] (se o print não bastar) transmissão ao vivo
 
 ## Etapa 5 — Handoffs automáticos
-- [ ] Verificar termos de uso da automação das CLIs (Claude e Gemini por assinatura)
+- [x] Verificar termos de uso da automação das CLIs (feito 2026-10-18, fontes oficiais; resumo abaixo)
+  - **Gemini:** o Gemini CLI **deixou de atender** assinantes Google AI Pro/Ultra em 18/06/2026; o substituto é o **Antigravity CLI**. Os termos do Gemini CLI dizem que acessar o serviço por software de terceiros (ex.: OpenClaw usando o OAuth do CLI) **viola os termos** e pode suspender a conta. Conclusão: automação com a assinatura só chamando o **binário oficial** (Antigravity CLI) de forma pessoal; nunca extrair/reutilizar o token OAuth. Alternativa limpa: **chave de API** do Gemini (faixa gratuita ou paga), fora da assinatura. A cota do Antigravity CLI no plano do usuário ainda é desconhecida.
+  - **Claude:** OAuth da assinatura é "exclusivamente para uso comum do Claude Code"; os limites do Pro/Max "assumem uso comum e individual". Quem constrói produto/serviço deve usar **chave de API**; proibido rotear requisições pelas credenciais Pro/Max em nome de terceiros. Uso pessoal do binário oficial não modificado, chamado por você, é permitido; o Jarvis NÃO deve guardar nem repassar o token. Zona cinza: laço automático pesado com `claude -p` pode contar como fora de "uso comum".
+  - **Decisão de projeto (a confirmar com o usuário):** handoffs só por binário oficial, sem tocar em tokens, em volume baixo e sempre iniciados por pedido do usuário; se quiser volume/automação contínua, usar chave de API.
 - [ ] Medir a cota real do Gemini CLI no plano do usuário (ver [[Prompts-Pesquisa-Gemini]])
 - [ ] Jarvis → Gemini: tarefa braçal simples (resumir arquivo), medindo cota
 - [ ] Jarvis → Claude: resumos prontos
