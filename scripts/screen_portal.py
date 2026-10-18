@@ -27,7 +27,7 @@ PATH = "/org/freedesktop/portal/desktop"
 SC = "org.freedesktop.portal.ScreenCast"
 REQ = "org.freedesktop.portal.Request"
 DIALOG_TIMEOUT = 120  # o usuário precisa clicar na 1ª vez
-FRAME_TIMEOUT = 10
+FRAME_TIMEOUT = 10  # só um quadro: o GNOME entrega quadros por mudança na tela; pedir 2 numa tela parada espera os 10 s inteiros
 
 
 def out(**kw):
@@ -167,7 +167,7 @@ def main() -> int:
         return 6
     tmp = dest + ".part"
     cmd = ["gst-launch-1.0", "-q", "pipewiresrc", f"fd={fd}", f"path={node}",
-           "num-buffers=2", "!", "videoconvert", "!", "videoscale", "!",
+           "num-buffers=1", "!", "videoconvert", "!", "videoscale", "!",
            caps, "!", "jpegenc", "quality=50", "!",
            "multifilesink", f"location={tmp}", "max-files=1"]
     try:
