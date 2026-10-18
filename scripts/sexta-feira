@@ -39,6 +39,9 @@
 #                                          só o ÁUDIO do aparelho (sem janela, sem controle) na saída padrão desta máquina (fone);
 #                                          exige scrcpy >= 2.0 e Android >= 11; chamadas telefônicas não passam (limite do Android)
 #   android off <IP-tailnet-do-aparelho> <porta-adb>
+#   script version                         sha256 deste script (e o commit do clone local, se houver): confere se PC e notebook estão iguais
+#   script update <sha256>                 busca scripts/sexta-feira do ramo fixo no clone local e SÓ instala se o sha256 for o
+#                                          informado (o PC é quem atesta a versão); guarda .bak e valida a sintaxe antes de trocar
 set -euo pipefail
 
 # scrcpy oficial (>= 2.0, com áudio) instalado sem sudo em ~/.local/opt/scrcpy tem prioridade sobre o do apt (1.25 no Ubuntu 24.04)
@@ -1112,6 +1115,35 @@ network_powersave() {
   esac
 }
 
+# Versão e autoatualização. O sha256 vem do PC (a máquina mais confiável): mesmo que o GitHub fosse alterado, o
+# notebook só instala exatamente o arquivo que o PC conhece. Repositório e ramo são fixos aqui, não vêm do SSH.
+SELF="$(readlink -f "${BASH_SOURCE[0]}")"
+UPDATE_REPO="$HOME/Projetos/Projeto Jarvis"
+UPDATE_BRANCH="docs/baseline-etapa-a"
+
+script_version() {
+  need_args 0 0
+  echo "sha256=$(sha256sum "$SELF" | cut -d' ' -f1) commit=$(git -C "$UPDATE_REPO" rev-parse --short HEAD 2>/dev/null || echo '?')"
+}
+
+script_update() {
+  need_args 1 1
+  [[ "${REST[0]}" =~ ^[0-9a-f]{64}$ ]] || die "sha256 inválido"
+  [[ -d "$UPDATE_REPO/.git" ]] || die "clone não encontrado em $UPDATE_REPO"
+  local want=${REST[0]} tmp
+  [[ "$(sha256sum "$SELF" | cut -d' ' -f1)" == "$want" ]] && { echo "script: já está na versão pedida"; return 0; }
+  git -C "$UPDATE_REPO" fetch --quiet origin "$UPDATE_BRANCH" || die "git fetch falhou"
+  tmp="$(mktemp "$SELF.new.XXXXXX")"
+  trap 'rm -f "$tmp"' RETURN
+  git -C "$UPDATE_REPO" show FETCH_HEAD:scripts/sexta-feira >"$tmp" || die "arquivo não encontrado no ramo"
+  [[ "$(sha256sum "$tmp" | cut -d' ' -f1)" == "$want" ]] || die "o ramo remoto não tem a versão que o PC atestou (o PC já deu push?)"
+  bash -n "$tmp" || die "o script novo tem erro de sintaxe; nada foi trocado"
+  cp "$SELF" "$SELF.bak"
+  chmod +x "$tmp"
+  mv "$tmp" "$SELF"  # troca atômica: o bash em execução continua lendo o arquivo antigo
+  echo "script: atualizado (cópia anterior em $SELF.bak)"
+}
+
 case "$KEY" in
   "audio send on") audio_send_on ;;
   "audio send off") audio_send_off ;;
@@ -1150,5 +1182,7 @@ case "$KEY" in
   "android on") android_on ;;
   "android audio") android_audio ;;
   "android off") android_off ;;
+  "script version") script_version ;;
+  "script update") script_update ;;
   *) die "ação não permitida" ;;
 esac

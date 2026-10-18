@@ -324,3 +324,42 @@ def test_system_status_do_script_sai_com_zero_e_tem_chaves():
     assert out.returncode == 0, out.stderr
     keys = {line.split("=")[0] for line in out.stdout.splitlines()}
     assert {"host", "uptime_s", "mem_total_mb", "disk_used_pct", "cpus"} <= keys
+
+
+def _run_script(script, home, *args):
+    import subprocess
+    r = subprocess.run([str(script), *args], env={"HOME": str(home), "PATH": "/usr/bin:/bin", "XDG_CACHE_HOME": str(home / "c")},
+                       capture_output=True, text=True, timeout=20)
+    return r.returncode, r.stdout + r.stderr
+
+
+def test_script_update_so_instala_a_versao_que_o_pc_atesta(tmp_path):
+    import hashlib
+    import shutil
+    import subprocess
+    from pathlib import Path
+    src = Path(__file__).resolve().parent.parent / "scripts" / "sexta-feira"
+    home = tmp_path / "home"
+    repo = home / "Projetos" / "Projeto Jarvis"
+    (repo / "scripts").mkdir(parents=True)
+    bin_ = home / ".local" / "bin"
+    bin_.mkdir(parents=True)
+    old = bin_ / "sexta-feira"
+    shutil.copy(src, old)
+    old.chmod(0o755)
+    new_text = src.read_text() + "\n# versão nova\n"
+    (repo / "scripts" / "sexta-feira").write_text(new_text)
+    git = lambda *a: subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True)  # noqa: E731
+    git("init", "-q", "-b", "docs/baseline-etapa-a")
+    git("-c", "user.email=t@t", "-c", "user.name=t", "add", ".")
+    git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "x")
+    git("remote", "add", "origin", str(repo))
+    want = hashlib.sha256(new_text.encode()).hexdigest()
+    rc, out = _run_script(old, home, "script", "update", "0" * 64)  # hash que o ramo não tem: recusa e não troca
+    assert rc == 2 and "atestou" in out and old.read_text() == src.read_text()
+    rc, out = _run_script(old, home, "script", "update", "xyz")
+    assert rc == 2 and "inválido" in out
+    rc, out = _run_script(old, home, "script", "update", want)
+    assert rc == 0 and "atualizado" in out and old.read_text() == new_text and (bin_ / "sexta-feira.bak").exists()
+    rc, out = _run_script(old, home, "script", "version")
+    assert rc == 0 and want in out
