@@ -132,13 +132,67 @@ def test_cota_do_gemini_conta_e_registra_no_painel(env, monkeypatch):
         go(svc2.open_gemini("outra"))
 
 
-def test_ferramentas_sao_sensiveis_e_nao_ha_ferramenta_de_comando():
+def test_ferramentas_de_terminal_sao_sensiveis_e_so_o_aparelho_e_parametro_do_terminal_vazio():
     reg = build_default_registry()
     assert reg.get("abrir_terminal").tier is Tier.SENSITIVE
     t = reg.get("abrir_gemini_no_terminal")
     assert t.tier is Tier.SENSITIVE and set(t.parameters["properties"]) == {"prompt"}  # só o texto do prompt
-    assert set(reg.get("abrir_terminal").parameters["properties"]) == {"dispositivo"}  # só o aparelho; nunca comando
-    assert not any(n for n in reg.names() if n in ("executar_comando", "run_command", "shell", "terminal_run"))
+    assert set(reg.get("abrir_terminal").parameters["properties"]) == {"dispositivo"}  # só o aparelho; o comando livre é outra ferramenta (executar_comando)
+
+
+def test_controle_total_pelo_celular_exige_aprovacao_com_o_comando_inteiro_e_digital():
+    """Decisão do usuário (2026-10-18): o assistente pode propor comandos e energia, mas SÓ roda com o cartão de aprovação + digital."""
+    reg = build_default_registry()
+    for name in ("executar_comando", "energia"):
+        t = reg.get(name)
+        assert t.tier is Tier.SENSITIVE and t.needs_unlock and t.reversible is False
+    cmd = reg.get("executar_comando")
+    assert cmd.show_full == ("comando",)
+    info = cmd.explain({"dispositivo": "notebook", "comando": "systemctl --user restart jarvis && echo " + "x" * 300}, "s")
+    assert "x" * 300 in info["efeito"] and "notebook" in info["efeito"]   # o cartão mostra o comando por inteiro
+
+
+def test_executar_comando_roda_no_aparelho_e_devolve_saida_so_para_a_tela(monkeypatch):
+    from app.services import tools as tools_mod
+
+    async def fake_run(target, command, session="*", device="?"):
+        fake_run.calls.append((target, command))
+        yield f"$ {command}\n"
+        yield "ola\n"
+        yield "\n[saiu com código 0]\n"
+    fake_run.calls = []
+    monkeypatch.setattr(tools_mod.shell, "run", fake_run)
+    out = go(tools_mod._run_command_tool("notebook", "echo ola"))
+    assert out["ok"] and out["codigo"] == 0 and "ola" in out["saida"] and out["dispositivo"] == "notebook"
+    with pytest.raises(L.SkillError):
+        go(tools_mod._run_command_tool("tablet", "ls"))   # só pc ou notebook
+    from app.services.agent import render_confirmed
+    assert "ola" in render_confirmed({"tool": "executar_comando", "result": out})
+
+
+def test_energia_usa_comandos_fixos_e_cai_no_systemctl(monkeypatch):
+    from app.services import tools as tools_mod
+    seen = []
+
+    async def fake_run(target, command, session="*", device="?"):
+        seen.append((target, command))
+        yield "\n[saiu com código 0]\n"
+    monkeypatch.setattr(tools_mod.shell, "run", fake_run)
+    out = go(tools_mod._power_tool("notebook", "desligar"))
+    assert out["ok"] and seen[0] == ("notebook", "gnome-session-quit --power-off --no-prompt || systemctl poweroff")
+    go(tools_mod._power_tool("pc", "reiniciar"))
+    assert seen[1][0] == "pc" and "DBUS_SESSION_BUS_ADDRESS" in seen[1][1] and "gnome-session-quit --reboot" in seen[1][1]
+    with pytest.raises(L.SkillError):
+        go(tools_mod._power_tool("notebook", "formatar"))   # só desligar, reiniciar, suspender
+
+
+def test_pedidos_de_energia_e_de_comando_escolhem_as_ferramentas_certas():
+    from app.services.agent import select_tools
+    names = build_default_registry().names()
+    assert "energia" in select_tools("desliga o notebook por favor", names)
+    assert "energia" in select_tools("reinicia o pc", names)
+    assert "executar_comando" in select_tools("roda o comando df -h no notebook", names)
+    assert "energia" not in select_tools("que horas são", names)
 
 
 def test_aprovacao_mostra_o_prompt_inteiro_e_que_sai_do_pc():

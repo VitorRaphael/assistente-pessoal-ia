@@ -6,6 +6,9 @@ atualizado: 2026-10-18
 
 Pedido do usuário (2026-10-18): o Jarvis deve poder **abrir o terminal** e **abrir o Gemini e disparar prompts**, só depois de blindar tudo. Este documento é o contrato; o código está em `app/services/skills/launcher.py` e os testes em `tests/test_launcher.py`. Relacionados: [[Roadmap-Upgrade]] (hierarquia de aparelhos), [[Plano-App-e-Tri-IA]] (regras das 3 IAs), [[Coordenacao-Sessoes]].
 
+## DECISÃO DO USUÁRIO (2026-10-18): controle total pelo celular
+O usuário decidiu que o assistente pode propor **qualquer comando** nos aparelhos e **desligar/reiniciar/suspender** (ferramentas `executar_comando` e `energia`), para comandar o setup por frase ("desliga o notebook", "reinicia o serviço X"). Isto SUPERA a regra antiga "não existe ferramenta para executar comandos" abaixo. Salvaguardas mantidas: (1) as duas são SENSITIVE + `needs_unlock`: só rodam depois do cartão de aprovação com o **comando inteiro** e a **digital** do aparelho que destravou a conversa; (2) a saída aparece só na tela do usuário e **nunca volta ao LLM** (a confirmação roda fora do laço do modelo), então o modelo não vê resultado de comando para encadear ações sozinho; (3) `shell.BLOCKED` (apagar a raiz/pasta pessoal, formatar disco, `curl | sh`, fork bomb) continua barrado mesmo com a aprovação; (4) o turno que leu arquivo/web continua bloqueando ferramentas de efeito (anti prompt injection); (5) o comando que o LLM escreve nunca pode vir de texto de arquivo/site/resultado de ferramenta (instrução no prompt + cartão visível). Próximas camadas (ver conversa de 2026-10-18): fluxos entre IAs por linha de comando (Gemini `agy -p` -> Claude) e, depois, automação de janelas (Wayland exige o portal RemoteDesktop).
+
 ## O que existe (e o que NÃO existe)
 | Perfil | O que faz | O que o Jarvis NÃO faz |
 |---|---|---|

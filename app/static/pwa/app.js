@@ -711,7 +711,9 @@ function renderApprovals(list) {
         try { await jarvisPasskey.unlock(a.session); r = await api(`/approvals/${encodeURIComponent(a.session)}/${what}`, "POST"); }
         catch (e) { add("err", "Digital não confirmada: " + (e.message || e)); yes.disabled = no.disabled = false; return; }
       }
-      if (what === "approve") add("note", r.ok ? (r.body.ok ? `Feito: ${i.titulo || a.tool}.` : `Não consegui: ${(r.body.result && r.body.result.error) || "erro"}`) : "O pedido já expirou ou foi decidido.");
+      const res = r.body.result || {};
+      if (what === "approve" && r.ok && res.comando) add(res.ok ? "note" : "err", `No ${res.dispositivo}: ${res.comando.slice(0, 160)}\n→ ${res.ok ? "ok" : "falhou (código " + res.codigo + ")"}\n${(res.saida || "(sem saída)").slice(-1500)}`);
+      else if (what === "approve") add("note", r.ok ? (r.body.ok ? `Feito: ${i.titulo || a.tool}.` : `Não consegui: ${(res && res.error) || "erro"}`) : "O pedido já expirou ou foi decidido.");
       else add("note", r.ok ? "Negado. Nada foi feito." : "O pedido já tinha sido decidido.");
       pollApprovals();
     };
