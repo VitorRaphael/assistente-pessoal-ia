@@ -30,6 +30,7 @@ def fake(tmp_path, monkeypatch):
         monkeypatch.setattr(settings, "screen_helper", str(f))
         monkeypatch.setattr(settings, "screen_token_path", str(tmp_path / "tok.json"))
         monkeypatch.setattr(settings, "screen_min_interval", 0.0)
+        monkeypatch.setattr(settings, "screen_persistent", False)  # nunca abrir o portal de verdade nos testes
     return make
 
 
@@ -305,3 +306,105 @@ def test_rota_responde_204_quando_nada_mudou(fake, monkeypatch):
     r2 = c.get(f"/screens/pc.jpg?after={seq}")
     assert r2.status_code == 204 and r2.content == b"" and r2.headers["X-Frame-Seq"] == seq
     c.post("/screens/off")
+
+
+FAKE_STREAM = """import json,os,sys
+open(sys.argv[1] + '.starts','a').write('x')
+print(json.dumps({"ok": True, "size": [1280, 800]}), flush=True)
+seq = 0
+for n, line in enumerate(sys.stdin):
+    if n % 2 == 1:
+        sys.stdout.write(f"SAME {seq}\\n"); sys.stdout.flush(); continue
+    seq += 1
+    img = b'\\xff\\xd8' + os.urandom(8) + b'\\xff\\xd9'
+    sys.stdout.buffer.write(f"OK {seq} {len(img)}\\n".encode() + img); sys.stdout.flush()
+"""
+FAKE_STREAM_FAIL = """import json
+print(json.dumps({"ok": False, "erro": "portal fora do ar"}), flush=True)
+"""
+
+
+@pytest.fixture
+def fake_stream(fake, tmp_path, monkeypatch):
+    def make(code, fallback=FAKE_OK):
+        fake(fallback)
+        f = tmp_path / "stream.py"
+        f.write_text(code)
+        monkeypatch.setattr(settings, "screen_persistent", True)
+        monkeypatch.setattr(settings, "screen_stream_helper", str(f))
+        monkeypatch.setattr(settings, "screen_nice", 0)
+        return tmp_path / "tok.json.starts"
+    return make
+
+
+def test_persistente_um_processo_para_muitos_quadros(fake_stream):
+    starts = fake_stream(FAKE_STREAM)
+
+    async def run():
+        svc = ScreenService()
+        svc.enable(5)
+        await svc.fresh()
+        seqs = [svc.seq]
+        for _ in range(4):
+            await svc.fresh(after=svc.seq, wait=0.5)
+            seqs.append(svc.seq)
+        alive = svc._stream.alive
+        proc = svc._stream.proc
+        svc.disable()
+        await asyncio.wait_for(proc.wait(), 5)
+        return seqs, alive, proc.returncode, svc._stream.alive
+
+    seqs, alive, rc, alive_after = asyncio.run(run())
+    assert starts.read_text() == "x"  # uma sessão só
+    assert seqs == sorted(seqs) and seqs[-1] > seqs[0]  # SAME no meio não vira quadro novo, OK vira
+    assert alive and rc is not None and not alive_after  # desligar fecha o capturador
+
+
+def test_persistente_falhou_cai_no_capturador_de_um_quadro(fake_stream):
+    fake_stream(FAKE_STREAM_FAIL)
+
+    async def run():
+        svc = ScreenService()
+        svc.enable(5)
+        frame = await svc.fresh()
+        return frame, svc._stream_off_until > 0, svc.status()["pc"]["estado"]
+
+    frame, backed_off, estado = asyncio.run(run())
+    assert frame.startswith(b"\xff\xd8") and backed_off and estado == "ocioso"
+
+
+def test_persistente_fecha_sozinho_sem_pedidos(fake_stream, monkeypatch):
+    fake_stream(FAKE_STREAM)
+    monkeypatch.setattr(settings, "screen_stream_idle", 0.2)
+
+    async def run():
+        svc = ScreenService()
+        svc.enable(5)
+        await svc.fresh()
+        proc = svc._stream.proc
+        await asyncio.wait_for(proc.wait(), 5)
+        return proc.returncode, svc.status()["ligado"]
+
+    rc, ligado = asyncio.run(run())
+    assert rc is not None and ligado  # a sessão do portal fecha, o modo continua ligado (reabre no próximo pedido)
+
+
+FAKE_STREAM_END = """import json,sys
+print(json.dumps({"ok": True, "size": [1280, 800]}), flush=True)
+for line in sys.stdin:
+    sys.stdout.write("ERR a transmissão da tela terminou (compartilhamento encerrado no PC?)\\n"); sys.stdout.flush(); break
+"""
+
+
+def test_parar_no_indicador_do_gnome_desliga_a_supervisao(fake_stream):
+    fake_stream(FAKE_STREAM_END)
+
+    async def run():
+        svc = ScreenService()
+        svc.enable(5)
+        await svc.fresh()
+        await asyncio.sleep(0.05)
+        return svc.status()["ligado"], svc._src["pc"].frame
+
+    ligado, frame = asyncio.run(run())
+    assert ligado is False and frame is None  # não cai no capturador antigo: o usuário mandou parar

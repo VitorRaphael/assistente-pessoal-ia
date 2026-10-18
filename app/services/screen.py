@@ -3,7 +3,8 @@
 Regras (acordadas com o usuário): o modo só liga a pedido, desliga sozinho, a imagem fica só
 na memória (o arquivo temporário é apagado na hora), nunca vai ao LLM nem à nuvem, e cada
 ligar/desligar/captura fica na auditoria. Só se captura o aparelho que alguém está olhando.
-- PC: `scripts/screen_portal.py` (portal ScreenCast; a 1ª vez pede um clique NA TELA DO PC).
+- PC: `scripts/screen_stream.py` (sessão do portal ScreenCast PERSISTENTE enquanto alguém olha; fecha 20 s depois do
+  último pedido). Se ele falhar, cai para `scripts/screen_portal.py` (1 sessão por quadro). A 1ª vez pede um clique NA TELA DO PC.
 - Notebook: ação `screen shot` do script restrito, por SSH (idem, 1 clique na tela do notebook).
 """
 import asyncio
@@ -27,6 +28,8 @@ SOURCES = ("pc", "notebook")
 ERROR_BACKOFF = 3.0  # segundos antes de tentar de novo depois de um erro (não martelar o SSH)
 AUTH_HINT_AFTER = 4.0  # captura demorando mais que isso = provavelmente esperando o clique de autorização
 LONG_POLL = 8.0  # s: com a tela parada, o pedido espera até isto por um quadro DIFERENTE e então responde 204 (sem bytes)
+STREAM_WAIT = 2.0  # s: quanto o capturador persistente espera por um quadro novo antes de responder "igual"
+STREAM_RETRY = 60.0  # s: depois de uma falha do persistente, usa o capturador antigo por este tempo
 STATIC_GAP_MAX = 1.0  # s: quadros idênticos seguidos espaçam as capturas (0,15 -> 0,3 -> 0,6 -> 1,0): menos CPU no PC/notebook
 
 
@@ -42,11 +45,93 @@ class Source:
     same: int = 0  # capturas seguidas idênticas ao quadro atual (tela parada)
 
 
+class PcStream:
+    """Processo `screen_stream.py` vivo: 1 sessão do portal para muitos quadros (ver o protocolo no script)."""
+
+    SAME = object()
+
+    def __init__(self) -> None:
+        self.proc: asyncio.subprocess.Process | None = None
+        self.seq = 0
+        self.lock = asyncio.Lock()
+        self.idle: asyncio.TimerHandle | None = None
+
+    @property
+    def alive(self) -> bool:
+        return self.proc is not None and self.proc.returncode is None
+
+    async def _start(self, token: str) -> str:
+        nice = ["nice", "-n", str(settings.screen_nice)] if settings.screen_nice else []
+        self.proc = await asyncio.create_subprocess_exec(
+            *nice, settings.screen_python, str(ROOT / settings.screen_stream_helper), token,
+            str(settings.screen_width), str(settings.screen_stream_fps),
+            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        self.seq = 0
+        try:
+            line = await asyncio.wait_for(self.proc.stdout.readline(), timeout=150)  # 1ª vez: espera o clique
+            info = json.loads(line.decode().strip() or "{}")
+        except (asyncio.TimeoutError, ValueError):
+            info = {"ok": False, "erro": "o capturador persistente não respondeu"}
+        if not info.get("ok"):
+            self.close()
+            return info.get("erro", "falha no capturador persistente")
+        return ""
+
+    async def grab(self, token: str, quality: int = 50):
+        """(jpeg | PcStream.SAME | None, erro)."""
+        async with self.lock:
+            if not self.alive:
+                err = await self._start(token)
+                if err:
+                    return None, err
+            try:
+                self.proc.stdin.write(f"FRAME {self.seq} {int(STREAM_WAIT * 1000)} {settings.screen_width} {quality}\n".encode())
+                await self.proc.stdin.drain()
+                head = (await asyncio.wait_for(self.proc.stdout.readline(), STREAM_WAIT + 10)).decode().split()
+                if head and head[0] == "OK" and len(head) == 3:
+                    data = await asyncio.wait_for(self.proc.stdout.readexactly(int(head[2])), 10)
+                    self.seq = int(head[1])
+                    return data, ""
+                if head and head[0] == "SAME":
+                    self.seq = int(head[1])
+                    return self.SAME, ""
+                err = " ".join(head[1:]) if head and head[0] == "ERR" else "resposta inesperada do capturador persistente"
+            except (asyncio.TimeoutError, asyncio.IncompleteReadError, BrokenPipeError, ConnectionResetError, ValueError) as e:
+                err = f"capturador persistente caiu ({type(e).__name__})"
+            self.close()
+            return None, err
+
+    def close(self) -> None:
+        """Fecha a sessão: EOF no stdin (o script fecha o portal e sai); se não sair em 3 s, mata."""
+        if self.idle:
+            self.idle.cancel()
+            self.idle = None
+        proc, self.proc = self.proc, None
+        if proc is None or proc.returncode is not None:
+            return
+        try:
+            proc.stdin.close()
+        except (OSError, RuntimeError):
+            pass
+        try:
+            asyncio.get_running_loop().call_later(3, lambda: proc.returncode is None and proc.kill())
+        except RuntimeError:  # sem loop rodando (testes síncronos): mata já
+            proc.kill()
+
+    def touch(self) -> None:
+        """Alguém pediu um quadro: adia o fechamento por inatividade (indicador do GNOME some quando ninguém olha)."""
+        if self.idle:
+            self.idle.cancel()
+        self.idle = asyncio.get_running_loop().call_later(settings.screen_stream_idle, self.close)
+
+
 class ScreenService:
     def __init__(self) -> None:
         self._until = 0.0
         self._src = {name: Source() for name in SOURCES}
         self._clock = time.monotonic
+        self._stream = PcStream()
+        self._stream_off_until = 0.0  # falhou há pouco: usar o capturador de 1 quadro
 
     # --- modo ---------------------------------------------------------
     def _active(self) -> bool:
@@ -55,6 +140,7 @@ class ScreenService:
         return self._until > 0
 
     def _reset(self) -> None:
+        self._stream.close()
         for s in self._src.values():
             if s.task and not s.task.done():
                 s.task.cancel()
@@ -104,6 +190,8 @@ class ScreenService:
         if s.state == "erro":
             return ERROR_BACKOFF
         base = settings.screen_min_interval
+        if s is self._src["pc"] and self._stream.alive:
+            return base  # o persistente já espera a tela mudar (e o mutter limita os q/s): sem recuo extra
         return min(max(base, STATIC_GAP_MAX), base * (2 ** min(s.same, 4))) if s.same else base
 
     async def fresh(self, after: int | None = None, device: str = "pc", wait: float = LONG_POLL) -> bytes | None:
@@ -115,6 +203,8 @@ class ScreenService:
         s = self._src[device]
         loop = asyncio.get_running_loop()
         deadline = loop.time() + wait
+        if device == "pc" and settings.screen_persistent:
+            self._stream.touch()
         while True:
             if s.frame is not None and after is not None and after != s.seq:
                 return s.frame  # já existe um quadro mais novo que o do cliente
@@ -174,6 +264,22 @@ class ScreenService:
         # sem permissão guardada, a 1ª captura espera um clique na tela do PC
         if not Path(self._token_path()).exists():
             s.state = "autorizando"
+        if settings.screen_persistent and self._clock() >= self._stream_off_until:
+            jpeg, err = await self._stream.grab(self._token_path())
+            if jpeg is PcStream.SAME:
+                return s.frame, ""  # tela igual: o _capture trata como quadro idêntico
+            if jpeg:
+                return jpeg, ""
+            if "terminou" in err:  # o usuário parou o compartilhamento pelo indicador do GNOME: respeitar = desligar o modo
+                asyncio.get_running_loop().call_soon(self.disable, "compartilhamento encerrado no PC")
+                return None, err
+            log.warning("capturador persistente falhou (%s); usando o de 1 quadro por %.0f s", err, STREAM_RETRY)
+            self._stream_off_until = self._clock() + STREAM_RETRY
+            if "autoriza" in err:
+                return None, err
+        return await self._grab_pc_once(s)
+
+    async def _grab_pc_once(self, s: Source) -> tuple[bytes | None, str]:
         fd, tmp = tempfile.mkstemp(prefix="jarvis-tela-", suffix=".jpg", dir=os.environ.get("XDG_RUNTIME_DIR"))
         os.close(fd)
         os.unlink(tmp)

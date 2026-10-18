@@ -77,6 +77,10 @@ class Settings(BaseSettings):
     screen_min_interval: float = 0.15  # segundos entre capturas reais
     screen_width: int = 1280
     screen_nice: int = 10  # prioridade baixa do capturador (0 = normal)
+    screen_persistent: bool = True  # PC: sessão do portal aberta enquanto alguém olha (scripts/screen_stream.py)
+    screen_stream_helper: str = "scripts/screen_stream.py"
+    screen_stream_fps: int = 5  # limite pedido ao mutter (max-framerate); o celular raramente aproveita mais que isso
+    screen_stream_idle: float = 20.0  # s sem pedidos -> fecha a sessão (o indicador de compartilhamento some)
     gemini_quota_limit: int = 200  # estimativa (relatos de fórum: CLI com login pessoal, 24 h móveis); MEDIR e ajustar
     gemini_quota_window_hours: float = 24.0
     agy_bin: str = "~/.local/bin/agy"  # Antigravity CLI (Etapa 5); só o binário oficial
