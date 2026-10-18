@@ -9,6 +9,7 @@ from app.core.dataguard import check_outbound
 from app.core.security import token_valid
 from app.services.delegation import delegations
 from app.services.jobs import jobs
+from app.services.skills.launcher import launcher
 from app.services.screen import SOURCES as SCREEN_SOURCES, screen
 from app.services.agent import AgentError, AgentStopped, AgentUnavailableError, agent
 from app.services.skills.presence import presence
@@ -42,7 +43,9 @@ async def presence_state():
 async def stop():
     """Botão "parar": interrompe tudo o que o Jarvis está fazendo agora e descarta pedidos de confirmação pendentes."""
     screen.disable("botao parar")
-    return agent.stop_all()
+    out = agent.stop_all()
+    out["janelas_gemini_fechadas"] = launcher.close_gemini()
+    return out
 
 
 class ScreenOn(BaseModel):

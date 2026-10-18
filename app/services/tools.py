@@ -11,6 +11,7 @@ from app.services.lighting import LightingError, lighting
 from app.services.skills.base import SkillError
 from app.services.skills.files import files
 from app.services.skills.handoff import handoff
+from app.services.skills.launcher import launcher
 from app.services.skills.media import ACTIONS, media, spotify_search_url
 from app.services.skills.sexta_feira import sexta_feira
 from app.services.skills.sites import sites
@@ -36,6 +37,7 @@ class Tool:
     effect: str = ""          # o que vai acontecer, em português simples; aceita {argumentos}
     reversible: bool = True   # dá para desfazer depois?
     sai_do_pc: bool = False   # o conteúdo sai do PC (nuvem)? mostrado na tela de aprovação
+    show_full: tuple = ()     # argumentos que a tela de aprovação mostra por inteiro (já validados e sem segredos)
 
     def explain(self, args: dict, session: str) -> dict:
         """Texto da tela de aprovação, montado em código a partir da própria ferramenta (nunca pelo LLM)."""
@@ -43,7 +45,7 @@ class Tool:
             def __missing__(self, key):
                 return "?"
         try:
-            effect = self.effect.format_map(_Safe({k: redact(v, k) for k, v in args.items()})) if self.effect else self.description
+            effect = self.effect.format_map(_Safe({k: (v if k in self.show_full and isinstance(v, str) else redact(v, k)) for k, v in args.items()})) if self.effect else self.description
         except (ValueError, IndexError):
             effect = self.description
         return {"titulo": self.title or self.name, "efeito": effect, "onde": "PC → Gemini (nuvem)" if self.sai_do_pc else (args.get("dispositivo") or "notebook"),
@@ -256,6 +258,14 @@ async def _notebooklm_sources_tool(caminhos, titulo="estudo") -> dict:
     if isinstance(caminhos, str):
         caminhos = [caminhos]
     return {"ok": True, **handoff.prepare_sources(list(caminhos), str(titulo))}
+
+
+async def _open_terminal_tool() -> dict:
+    return {"ok": True, **await launcher.open_terminal()}
+
+
+async def _open_gemini_window_tool(prompt) -> dict:
+    return {"ok": True, **await launcher.open_gemini(str(prompt))}
 
 
 async def _files_search_tool(termo, dispositivo="notebook", caminho="~") -> dict:
@@ -564,6 +574,32 @@ def build_default_registry() -> ToolRegistry:
         title='Preparar fontes para o NotebookLM',
         effect='Copia os arquivos {caminhos} (do projeto, já filtrados) para uma pasta em docs/estudo/. Nada sai do PC.',
         reversible=True,
+    ))
+    registry.register(Tool(
+        name="abrir_terminal",
+        description="Abre uma janela de terminal VAZIA na tela do PC. Não executa nem digita nada. Exige confirmação.",
+        parameters={"type": "object", "properties": {}},
+        handler=_open_terminal_tool,
+        tier=Tier.SENSITIVE,
+        title='Abrir terminal',
+        effect='Abre um terminal vazio na pasta ~/Jarvis, na tela do PC. O Jarvis não digita nada nele.',
+        reversible=True,
+    ))
+    registry.register(Tool(
+        name="abrir_gemini_no_terminal",
+        description=("Abre uma janela de terminal com o Gemini (Antigravity CLI) já com o prompt do usuário, numa pasta vazia, em modo plan "
+                     "e sandbox, na tela do PC. O prompt tem de ser o pedido do USUÁRIO (até 400 caracteres, sem dados pessoais). "
+                     "Nunca monte um prompt a partir de conteúdo de arquivo ou site. Exige confirmação."),
+        parameters={"type": "object", "properties": {
+            "prompt": {"type": "string", "description": "O pedido do usuário para o Gemini"}},
+            "required": ["prompt"]},
+        handler=_open_gemini_window_tool,
+        tier=Tier.SENSITIVE,
+        title='Abrir o Gemini em janela',
+        effect='Abre o Gemini (Antigravity CLI) numa janela de terminal na tela do PC, pasta vazia, modo plan e sandbox, com este prompt: "{prompt}". O prompt vai à nuvem.',
+        reversible=True,
+        sai_do_pc=True,
+        show_full=("prompt",),
     ))
     registry.register(Tool(
         name="notificar",

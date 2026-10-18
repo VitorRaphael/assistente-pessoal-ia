@@ -68,6 +68,9 @@ class Settings(BaseSettings):
     agy_bin: str = "~/.local/bin/agy"  # Antigravity CLI (Etapa 5); só o binário oficial
     agy_model: str = "gemini-3.8-flash-low"  # barato: tarefa braçal
     agy_timeout: float = 120.0
+    terminal_enabled: bool = True  # chave geral das ferramentas de terminal/Gemini em janela (docs/Seguranca-Terminal.md)
+    terminal_launches_per_hour: int = 6
+    terminal_workdir: str = "~/Jarvis"
     confirm_ttl_seconds: float = 120.0  # validade de um pedido de confirmação ("confirmo")
     # Modo sono (só quando pedido): pedido dentro desta janela => as telas voltam a apagar sozinhas até o fim dela
     sleep_window_start: str = "20:00"

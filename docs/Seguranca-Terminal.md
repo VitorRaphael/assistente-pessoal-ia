@@ -1,0 +1,43 @@
+---
+tags: [jarvis, seguranca, terminal, gemini]
+atualizado: 2026-10-18
+---
+# Segurança do terminal e do "Gemini no terminal"
+
+Pedido do usuário (2026-10-18): o Jarvis deve poder **abrir o terminal** e **abrir o Gemini e disparar prompts**, só depois de blindar tudo. Este documento é o contrato; o código está em `app/services/skills/launcher.py` e os testes em `tests/test_launcher.py`. Relacionados: [[Roadmap-Upgrade]] (hierarquia de aparelhos), [[Plano-App-e-Tri-IA]] (regras das 3 IAs), [[Coordenacao-Sessoes]].
+
+## O que existe (e o que NÃO existe)
+| Perfil | O que faz | O que o Jarvis NÃO faz |
+|---|---|---|
+| `abrir_terminal` | Abre uma janela de terminal **vazia** (`ptyxis`, processo próprio) em `~/Jarvis`. | Não digita nada nela, não lê o que o usuário digita. |
+| `abrir_gemini_no_terminal(prompt)` | Abre uma janela com o Antigravity CLI (`agy`) **já com o prompt**, em `~/Jarvis/gemini-workspace` (pasta vazia), modo `plan` + `--sandbox`. | Não aprova as permissões do `agy` por ele, não usa `--dangerously-skip-permissions`, não lê a resposta da janela. |
+
+**Não existe** "executar comando no terminal". O LLM nunca fornece comando, programa ou opção: só um **texto de prompt**. Quem monta o comando é o código, a partir de perfis fixos.
+
+## Ameaças e defesas
+| # | Ameaça | Defesa (em código) |
+|---|---|---|
+| 1 | *Prompt injection*: um arquivo/site lido faz o modelo pedir um terminal ou um prompt malicioso | Ferramentas são **SENSITIVE**: pedem "confirmo" com o texto exato na tela; num turno que já leu conteúdo de fora (arquivo/web) o agente só deixa ferramentas de **leitura** (regra `tainted`, já existente) |
+| 2 | O LLM inventa um comando ou opção | Não há parâmetro de comando. O prompt vai como **um único argumento** (nunca por shell): `;`, `$()`, crases e aspas não têm efeito |
+| 3 | Prompt que vira opção do programa (`--dangerously-skip-permissions`) | O prompt **sempre** recebe um prefixo fixo ("Pedido do usuário: …"), então nunca começa com `-`. Teste garante que nenhuma opção perigosa aparece em nenhum caso |
+| 4 | Segredos/dados pessoais vão ao Gemini no prompt | `dataguard.check_outbound` bloqueia (e-mail, CPF, senha, token, pasta pessoal…). Nada é aberto se barrar |
+| 5 | O Gemini (agente) mexe nos seus arquivos | Pasta de trabalho **vazia e dedicada**; `--mode plan` (sem editar), `--sandbox`; nenhuma pasta extra (`--add-dir`); o `agy` ainda pede permissão **na própria janela**, vista por você |
+| 6 | Abuso/loop (muitas janelas, gasto de cota) | Limite de lançamentos por hora, no máximo 1 janela do Gemini aberta por vez, cota do Gemini conferida e registrada (1 por prompt) |
+| 7 | Mostrar uma confirmação diferente do que roda | A tela de aprovação é montada em código e mostra o **prompt inteiro**, o programa e a pasta (nada de resumo do LLM) |
+| 8 | Perder o controle | O botão **Parar** fecha as janelas do Gemini abertas pelo Jarvis (processos próprios). Chave geral `JARVIS_TERMINAL_ENABLED=false` desliga as duas ferramentas |
+| 9 | Saída da janela volta ao LLM e o ataca | **Mão única**: o Jarvis nunca lê o que aparece na janela |
+| 10 | Rastro | Auditoria (`ver_auditoria`), painel de delegações (executor `gemini`, `saiu_do_pc`) e log do serviço |
+
+## Fora do escopo (decisão futura, cada um com seu desenho)
+- Rodar **comandos** no terminal pelo Jarvis (ou pelo celular). Exigiria lista de comandos permitidos, confirmação por comando e, idealmente, aprovação com digital (Fase 3).
+- Notebook, tablet e celular (hierarquia de confiança: só o PC por enquanto).
+- Ler a resposta da janela (quebraria a mão única).
+
+## Como mudar a política
+Tudo está em `launcher.py` (perfis, limites) e nas `settings` (`terminal_enabled`, `terminal_launches_per_hour`). Qualquer afrouxamento precisa de teste novo e de decisão do usuário registrada aqui.
+
+## Estado (2026-10-18)
+- Implementado e testado: `tests/test_launcher.py` (25 testes: argumentos maliciosos, dados pessoais, limites, uma janela por vez, Parar, chave geral, tela de aprovação com o prompt inteiro, injeção por arquivo lido). Total do projeto: 617 testes.
+- Validado ao vivo: "abre o gemini no terminal e pergunta o que é um loop" → confirmação com o prompt e "sai do PC" → janela do `agy` (modo plan, sandbox, pasta vazia) → Parar fechou a janela.
+- Limite conhecido: o Jarvis só consegue fechar pelo Parar as janelas abertas **desde o último restart do serviço** (ele guarda os processos em memória). Janelas abertas antes de um restart seguem abertas até você fechar.
+- Limite conhecido: o `agy` é um agente. Mesmo em modo plan/sandbox ele pode pedir permissão para coisas na janela; quem responde é **você**, olhando a tela. Nunca responda "sim para tudo" a um agente que recebeu texto de terceiros.
