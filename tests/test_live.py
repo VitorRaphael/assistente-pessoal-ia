@@ -52,7 +52,7 @@ def _collect(ws):
 
 
 def test_ao_vivo_a_resposta_chega_em_audio_frase_por_frase(fake_voice, monkeypatch):
-    async def stream(message, session_id="default"):
+    async def stream(message, session_id="default", **_):
         for part in ["Olá, tudo bem com você hoje. ", "Estou ouvindo e ", "pronto para ajudar."]:
             yield part
     monkeypatch.setattr(agent, "stream", stream)
@@ -81,7 +81,7 @@ def test_sem_ao_vivo_nao_manda_audio(fake_voice, monkeypatch):
 
 
 def test_barge_in_para_a_resposta_desta_conversa_e_libera_a_proxima(fake_voice, monkeypatch):
-    async def stream(message, session_id="default"):
+    async def stream(message, session_id="default", **_):
         if message == "longa":
             yield "Começando uma resposta bem comprida. "
             await asyncio.sleep(5)
@@ -106,3 +106,11 @@ def test_barge_in_para_a_resposta_desta_conversa_e_libera_a_proxima(fake_voice, 
         ws.send_text("segunda")     # a conversa continua utilizável
         evs = [e for k, e in _collect(ws) if k == "json"]
         assert any(e["type"] == "done" and e["message"] == "Nova resposta." for e in evs)
+
+
+def test_resposta_pronta_longa_e_falada_so_no_comeco():
+    from app.services.live import SPOKEN_MAX, spoken_excerpt
+    longa = "pc: carga 0.83 em 16 núcleos, memória 2782 MB livres de 14335 MB, disco 10% usado, temperatura 64 °C\nnotebook: carga 0.4 em 8 núcleos, memória 3000 MB livres, bateria 100%\nJARVIS: serviços e Ollama em ordem. " * 3
+    out = spoken_excerpt(longa)
+    assert len(out) <= SPOKEN_MAX and longa.startswith(out) and out
+    assert spoken_excerpt("Pronto.") == "Pronto."

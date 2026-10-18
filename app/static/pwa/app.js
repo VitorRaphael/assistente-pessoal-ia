@@ -5,6 +5,8 @@ const log = $("log"), text = $("text"), mic = $("mic"), send = $("send"), notice
 const LABELS = { idle: "em espera", listening: "ouvindo", thinking: "pensando", speaking: "falando", error: "erro", offline: "offline" };
 const DEMO = new URLSearchParams(location.search).has("demo");   // ?demo: sem rede, para ver a interface (teclas 1-6 trocam o estado)
 const orb = JarvisOrb.mount($("orb"));
+const DBG = new URLSearchParams(location.search).has("debug");   // ?debug: registra no console os tempos da conversa ao vivo (teste automatizado)
+const dbg = (...a) => { if (DBG) console.log("[live]", Math.round(performance.now()), ...a); };
 
 // Sessão por dispositivo (memória separada do resto da casa); "Nova conversa" gera outra.
 const sid = () => { try { return localStorage.getItem("jarvis.sid") || newSid(); } catch { return "web-temp"; } };
@@ -122,11 +124,12 @@ function handle(m) {
       if (!userBubble) userBubble = add("user", m.question || "");
       if (bot) { bot.remove(); bot = null; }   // a resposta é reenviada desde o começo
       answer = ""; busy = true; setState("thinking"); refreshControls(); break;
-    case "transcript": if (userBubble) userBubble.textContent = m.message; setState("thinking"); break;
+    case "transcript": dbg("transcrição:", m.message); if (userBubble) userBubble.textContent = m.message; setState("thinking"); break;
     case "token":
       if (!bot) { bot = add("bot live", ""); }
       answer += m.message; if (!paintId) paintId = requestAnimationFrame(paintAnswer); setState("speaking"); orb.token(); break;
     case "done":
+      dbg("texto pronto:", m.message.slice(0, 80));
       cancelPaint();
       if (!bot) bot = add("bot", "");
       bot.textContent = m.message; bot.classList.remove("live");
@@ -214,12 +217,12 @@ function sendUtterance(wav) {
 async function startLive() {
   if (liveOn || !ready) return;
   const l = new JarvisLive.Live({
-    onSpeechStart: () => { if (busy && ws && ws.readyState === 1) ws.send("\x01barge"); if (!busy || !l.playing) setState("listening"); },
-    onUtterance: (wav) => sendUtterance(wav),
+    onSpeechStart: () => { dbg("fala começou"); if (busy && ws && ws.readyState === 1) ws.send("\x01barge"); if (!busy || !l.playing) setState("listening"); },
+    onUtterance: (wav) => { dbg("frase enviada", wav.byteLength, "bytes"); sendUtterance(wav); },
     onDiscard: () => { if (!busy) setState("idle"); },
     onBarge: () => { if (ws && ws.readyState === 1) ws.send("\x01barge"); },
     onLevel: (v) => orb.setLevel(v),
-    onPlayState: (p) => { if (p) setState("speaking"); else if (!busy) setState("idle"); },
+    onPlayState: (p) => { dbg(p ? "voz começou" : "voz terminou"); if (p) setState("speaking"); else if (!busy) setState("idle"); },
   });
   try { await l.start(); }
   catch (e) { add("err", e.name === "NotAllowedError" ? "Permissão do microfone negada." : `Não foi possível abrir o microfone (${e.name || e}).`); return; }

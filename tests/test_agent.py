@@ -579,3 +579,15 @@ def test_resposta_direta_nao_vale_para_cadeia_nem_falha_nem_turno_contaminado(mo
     assert direct_reply("turn_off_ram_lights", {}, {"ok": False, "error": "x"}) is None        # falha: o LLM explica
     assert direct_reply("ler_arquivo", {}, {"ok": True}) is None                                  # fora da lista
     assert direct_reply("set_ram_mode", '{"mode": "Rainbow"}', {"ok": True}) == "Efeito Rainbow aplicado na RAM."
+
+
+def test_modo_voz_acrescenta_a_instrucao_de_resposta_curta_so_quando_ao_vivo():
+    from app.services.agent import VOICE_HINT
+    brain = FakeBrain([{"role": "assistant", "content": "Claro."}, {"role": "assistant", "content": "Claro."}])
+    ag = Agent(brain)
+
+    async def go():
+        await ag.run("oi", "voz-1")
+        return [p async for p in ag.stream("oi de novo", "voz-2", voice=True)]
+    asyncio.run(go())
+    assert VOICE_HINT not in brain.calls[0][0]["content"] and VOICE_HINT in brain.calls[1][0]["content"]

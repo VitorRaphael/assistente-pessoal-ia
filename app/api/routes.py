@@ -553,13 +553,13 @@ async def voice_chat(audio: UploadFile = File(...), session_id: str = DEFAULT_SE
     )
 
 
-async def _answer_job(job, text: str, session_id: str) -> None:
+async def _answer_job(job, text: str, session_id: str, voice: bool = False) -> None:
     """Trabalho de fundo: roda o agente e publica `token` por pedaço e `done` no fim (ou `error`/`stopped`)."""
     try:
         parts = []
         async with lighting.activity(State.THINKING):
             try:
-                async with aclosing(agent.stream(text, session_id)) as pieces:
+                async with aclosing(agent.stream(text, session_id, **({"voice": True} if voice else {}))) as pieces:
                     async for piece in pieces:  # só a resposta final; a fase de ferramentas é silenciosa
                         parts.append(piece)
                         await job.publish({"type": "token", "message": piece})
@@ -574,7 +574,7 @@ async def _answer_job(job, text: str, session_id: str) -> None:
 async def _ws_answer(ws: WebSocket, text: str, session_id: str, speaker: LiveSpeaker | None = None) -> None:
     """Inicia a resposta em segundo plano e a repassa a esta conexão. Se a conexão cair, a resposta continua.
     Com `speaker` (conversa ao vivo), cada frase pronta também vira áudio, enviado como quadro binário."""
-    job = jobs.start(session_id, text, lambda j: _answer_job(j, text, session_id))
+    job = jobs.start(session_id, text, lambda j: _answer_job(j, text, session_id, voice=speaker is not None))
     if job is None:
         if speaker:
             speaker.cancel()

@@ -24,6 +24,10 @@ MAX_ITERATIONS = 5  # teto de rodadas LLM <-> ferramentas, para evitar laço inf
 # escrita como JSON no texto (quirk do qwen2.5) é detectada antes de vazar para o cliente.
 HOLD_CHARS = 24
 
+# Conversa FALADA (modo ao vivo): resposta curta e sem formatação. Vai no fim do prompt do sistema; muda só quando se liga/desliga o ao vivo.
+VOICE_HINT = ("Esta é uma conversa FALADA em voz alta: responda em português, em no máximo três frases curtas, direto ao ponto, "
+              "sem listas, tabelas, markdown, emojis nem endereços. Se o pedido for longo, dê o essencial e ofereça detalhar.")
+
 TOOL_HINT = (
     "## Regras de uso de ferramentas (prioridade máxima)\n"
     "1. Você controla o computador do usuário por ferramentas (luzes RGB da RAM, abrir aplicativos e sites, controlar a música, protocolo Sexta Feira que une PC/notebook/tablet/celular). Estas regras valem mais do que "
@@ -430,7 +434,7 @@ class Agent:
         """Versão não incremental: junta tudo o que `stream()` emitiria."""
         return "".join([piece async for piece in self.stream(message, session_id)]).strip()
 
-    async def stream(self, message: str, session_id: str = DEFAULT_SESSION) -> AsyncIterator[str]:
+    async def stream(self, message: str, session_id: str = DEFAULT_SESSION, voice: bool = False) -> AsyncIterator[str]:
         """Roda `_stream` contando o pedido como ativo e fixando a geração do "parar" no início.
 
         `AgentStopped` sobe para o chamador (as rotas a transformam em "Interrompido")."""
@@ -440,7 +444,7 @@ class Agent:
         did = delegations.begin(session_id, message)
         status, erro = "interrompido", None
         try:
-            async with aclosing(self._stream(message, session_id, gen, rec)) as pieces:
+            async with aclosing(self._stream(message, session_id, gen, rec, voice)) as pieces:
                 async for piece in pieces:
                     yield piece
             status = "ok"
@@ -454,7 +458,7 @@ class Agent:
             self._active -= 1
             delegations.finish(did, status, erro=erro, **rec)
 
-    async def _stream(self, message: str, session_id: str, gen: int, rec: dict) -> AsyncIterator[str]:
+    async def _stream(self, message: str, session_id: str, gen: int, rec: dict, voice: bool = False) -> AsyncIterator[str]:
         """Roda o laço e emite a resposta ao usuário em pedaços, conforme o LLM a escreve.
 
         Toda rodada é pedida em streaming, mas só o texto sai para o chamador. Uma rodada com `tool_calls`
@@ -484,6 +488,8 @@ class Agent:
         messages = Assistant._payload(message, session_id, stream=False, reserve=reserve)["messages"]
         if schemas:  # conversa pura: prompt enxuto, sem regras de ferramenta
             messages[0] = {"role": "system", "content": f"{messages[0]['content']}\n\n{TOOL_HINT}"}
+        if voice:
+            messages[0] = {"role": "system", "content": f"{messages[0]['content']}\n\n{VOICE_HINT}"}
         messages[1:1] = few_shot  # exemplos antes do histórico real
         emitted: list[str] = []  # tudo o que o cliente já recebeu
         # Pedido de ação sem nenhuma ferramenta chamada ainda: a resposta é retida inteira até ser verificada,

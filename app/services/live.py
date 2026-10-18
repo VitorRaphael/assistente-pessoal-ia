@@ -35,6 +35,18 @@ def clean_for_speech(text: str) -> str:
     return re.sub(r"\s+", " ", t).strip()
 
 
+SPOKEN_MAX = 260   # resposta pronta (sem tokens), como o status do sistema: fala só o começo; o texto completo fica na tela
+
+
+def spoken_excerpt(text: str, limit: int = SPOKEN_MAX) -> str:
+    """Começo da resposta, cortado no fim de uma frase ou linha. Evita ler em voz alta uma tabela de números de 15 segundos."""
+    t = text.strip()
+    if len(t) <= limit:
+        return t
+    cut = max(t.rfind(". ", 0, limit), t.rfind("\n", 0, limit), t.rfind("; ", 0, limit))
+    return t[: cut + 1].strip() if cut > 40 else t[: t.rfind(" ", 0, limit)].strip()
+
+
 class SentenceChunker:
     """Junta tokens e devolve frases completas assim que ficam prontas."""
 
@@ -85,7 +97,7 @@ class LiveSpeaker:
                 self._q.put_nowait(s)
         elif kind == "done" and not self._ended:
             # resposta do roteador chega inteira no `done`, sem tokens: fala tudo
-            for s in (self._chunker.flush() if self._streamed else [ev.get("message", "")]):
+            for s in (self._chunker.flush() if self._streamed else [spoken_excerpt(ev.get("message", ""))]):
                 self._q.put_nowait(s)
             self._end()
         elif kind in ("error", "stopped"):
