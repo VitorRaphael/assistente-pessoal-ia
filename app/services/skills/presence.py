@@ -16,6 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from app.core.config import settings
+from app.core.jsonfile import write_json
 from app.services.lighting import lighting
 from app.services.skills.files import files
 from app.services.skills.sexta_feira import sexta_feira
@@ -193,11 +194,7 @@ class PresenceService:
             return {"away": False, "since": None}
 
     def _save(self, state: dict) -> None:
-        path = self._path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(state))
-        tmp.replace(path)
+        write_json(self._path(), state, private=False)
 
     def status(self) -> dict:
         return self._load()

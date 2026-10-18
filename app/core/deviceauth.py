@@ -19,6 +19,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from app.core.config import settings
+from app.core.jsonfile import write_json
 
 CODE_TTL = 600.0
 MAX_CODES = 5
@@ -83,13 +84,7 @@ class DeviceAuth:
             return {"devices": {}, "codes": {}}
 
     def _save(self, data: dict) -> None:
-        path = self._file("_path", settings.auth_devices_path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as f:
-            json.dump(data, f, ensure_ascii=False)
-        tmp.replace(path)
+        write_json(self._file("_path", settings.auth_devices_path), data)
 
     # ---- pareamento ----
     def create_pairing_code(self, name: str) -> str:

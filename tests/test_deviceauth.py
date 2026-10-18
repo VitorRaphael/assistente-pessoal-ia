@@ -188,3 +188,16 @@ def test_token_forjado_com_validade_eterna_e_recusado(tmp_path):
     assert da.verify_token(out["token"]) == dev
     forged_exp = int(t[0] + 100 * 365 * 86400)  # mesmo com a assinatura certa (chave vazada), o teto de 26 h recusa
     assert da.verify_token(f"v1.{dev}.{forged_exp}.{da._sign(dev, forged_exp)}") is None
+
+
+def test_jsonfile_escrita_atomica_privada_e_sem_tmp_sobrando(tmp_path):
+    import os
+    import stat
+
+    from app.core.jsonfile import read_json, write_json
+    p = tmp_path / "sub" / "estado.json"
+    write_json(p, {"a": "ç"})
+    assert read_json(p, None) == {"a": "ç"} and stat.S_IMODE(os.stat(p).st_mode) == 0o600
+    write_json(p, {"a": 2}, private=False)
+    assert read_json(p, None) == {"a": 2} and [f.name for f in p.parent.iterdir()] == ["estado.json"]   # nenhum .tmp sobrou
+    assert read_json(tmp_path / "nao-existe.json", {"x": 1}) == {"x": 1}

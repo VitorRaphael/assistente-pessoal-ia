@@ -8,7 +8,6 @@ Limite: não protege de um programa que já roda como você no PC e pode ler/alt
 """
 import hashlib
 import json
-import os
 import secrets
 import threading
 import time
@@ -26,6 +25,7 @@ from webauthn.helpers.structs import (
 )
 
 from app.core.config import settings
+from app.core.jsonfile import write_json
 
 CODE_TTL = 600.0       # código de cadastro (gerado no PC)
 CHALLENGE_TTL = 60.0   # desafio de aprovação / de cadastro
@@ -75,13 +75,7 @@ class Passkeys:
             return {"credentials": {}, "codes": {}}
 
     def _save(self, data: dict) -> None:
-        path = self._file()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as f:
-            json.dump(data, f, ensure_ascii=False)
-        tmp.replace(path)
+        write_json(self._file(), data)
 
     def _sweep(self) -> None:
         now = self._clock()

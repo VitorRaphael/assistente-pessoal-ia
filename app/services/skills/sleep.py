@@ -15,6 +15,7 @@ from datetime import datetime, time, timedelta
 from pathlib import Path
 
 from app.core.config import settings
+from app.core.jsonfile import write_json
 from app.services.devices import SCREENS, devices
 from app.services.lighting import lighting
 from app.services.skills.sexta_feira import sexta_feira
@@ -54,9 +55,7 @@ class SleepService:
             return {"active": False, "until": None, "night_applied": False}
 
     def _save(self, state: dict) -> None:
-        path = Path(settings.sleep_state_path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(state))
+        write_json(settings.sleep_state_path, state, private=False)   # atômico: um corte no meio não apaga o modo noite
 
     def suspends_keepawake(self) -> bool:
         """A Sexta Feira deve deixar as telas apagarem sozinhas agora? (modo sono ativo, dentro da janela, antes do fim)"""

@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from app.core.config import settings
+from app.core.jsonfile import write_json
 
 log = logging.getLogger(__name__)
 
@@ -60,13 +61,7 @@ class PushService:
             return {}
 
     def _save(self, data: dict) -> None:
-        path = Path(settings.push_subs_path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as f:
-            json.dump(data, f)
-        tmp.replace(path)
+        write_json(settings.push_subs_path, data)
 
     def subscribe(self, device_id: str, sub: dict) -> None:
         keys = sub.get("keys") or {}

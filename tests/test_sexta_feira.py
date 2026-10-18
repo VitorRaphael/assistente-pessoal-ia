@@ -363,3 +363,40 @@ def test_script_update_so_instala_a_versao_que_o_pc_atesta(tmp_path):
     assert rc == 0 and "atualizado" in out and old.read_text() == new_text and (bin_ / "sexta-feira.bak").exists()
     rc, out = _run_script(old, home, "script", "version")
     assert rc == 0 and want in out
+
+
+def test_ativar_e_desativar_simultaneos_nunca_se_sobrepoem():
+    svc = SextaFeiraService()
+    running, overlap = [0], [False]
+
+    async def slow(*a, **k):
+        running[0] += 1
+        overlap[0] = overlap[0] or running[0] > 1
+        await asyncio.sleep(0.05)
+        running[0] -= 1
+        return {"active": True}
+    svc._activate, svc._deactivate = slow, slow
+
+    async def go():
+        await asyncio.gather(svc.activate(), svc.activate(), svc.deactivate())
+    run(go())
+    assert not overlap[0]   # sem a trava subiam 2 processos de áudio (RTP em dobro)
+
+
+def test_timeout_mata_o_grupo_de_processos_do_script(tmp_path):
+    import os
+    import time
+    pidfile = tmp_path / "filho.pid"
+    script = tmp_path / "lento.sh"
+    script.write_text(f"#!/bin/bash\nsleep 30 &\necho $! > {pidfile}\nwait\n")
+    script.chmod(0o755)
+    with pytest.raises(SkillError):
+        sf._run_sync([str(script)], 0.5)
+    time.sleep(0.2)
+    pid = int(pidfile.read_text())
+    try:
+        os.kill(pid, 0)
+        vivo = True
+    except ProcessLookupError:
+        vivo = False
+    assert not vivo   # antes só o bash morria e o `sleep` filho ficava para trás

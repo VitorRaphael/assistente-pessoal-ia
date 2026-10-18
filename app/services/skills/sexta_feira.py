@@ -24,6 +24,7 @@ import tempfile
 from pathlib import Path
 
 from app.core.config import settings
+from app.core.jsonfile import write_json
 from app.services.skills.base import SkillError, graphical_env
 
 log = logging.getLogger(__name__)
@@ -181,13 +182,19 @@ def _run_sync(argv: list[str], timeout: float) -> tuple[int, str]:
     em segundo plano (pipewire, vigia) não segura a chamada. Timeout vira SkillError."""
     with tempfile.TemporaryFile() as out:
         try:
-            proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, env=graphical_env())
+            # sessão própria: no tempo esgotado mata o GRUPO (pw-dump, gsettings, adb, find...), não só o bash. Os filhos longos
+            # que o script quer manter vivos fazem o próprio setsid e não são afetados.
+            proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, env=graphical_env(),
+                                    start_new_session=True)
         except OSError as exc:
             raise SkillError(f"Não consegui executar {argv[0]}: {exc}") from exc
         try:
             code = proc.wait(timeout)
         except subprocess.TimeoutExpired as exc:
-            proc.kill()
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except OSError:
+                proc.kill()
             proc.wait()
             raise SkillError(f"Tempo esgotado em {argv[0]}") from exc
         out.seek(0)
@@ -208,6 +215,7 @@ class SextaFeiraService:
     def __init__(self) -> None:
         self.audio_tx = _Slot("audio-tx", "rtp-sink.conf", base=USER_STATE)  # iniciado pelo script, no PC
         self.input_cli = _Slot("input-client", DESKFLOW_CORE)
+        self._lock = asyncio.Lock()   # ativar/desativar/configurar um de cada vez
 
     # --- estado persistido -----------------------------------------------------------------------
 
@@ -221,11 +229,7 @@ class SextaFeiraService:
             return {"active": False, "order": list(DEFAULT_ORDER), "android": []}
 
     def _save(self, state: dict) -> None:
-        path = Path(settings.sexta_state_path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2))
-        tmp.replace(path)
+        write_json(settings.sexta_state_path, state, private=False, indent=2)
 
     def _running(self, state: dict | None = None) -> dict[str, bool]:
         android = (state or self._load())["android"]
@@ -253,7 +257,7 @@ class SextaFeiraService:
 
     # --- script restrito (PC: direto; notebook: SSH com comando forçado) -------------------------
 
-    def _ssh_argv(self, remote: str, reuse: bool = False) -> list[str]:
+    def _ssh_argv(self, remote: str, reuse: bool = True) -> list[str]:
         host = settings.sexta_notebook_host
         target = f"{settings.sexta_notebook_user}@{host}" if settings.sexta_notebook_user else host
         mux = []
@@ -262,7 +266,8 @@ class SextaFeiraService:
             mux = ["-o", "ControlMaster=auto", "-o", f"ControlPath={sock}", "-o", "ControlPersist=120"]
         return [
             "ssh", "-i", os.path.expanduser(settings.sexta_ssh_key), "-o", "BatchMode=yes", "-o", "ConnectTimeout=6",
-            "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=accept-new", *mux, target, remote,
+            "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=accept-new", "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=2",
+            *mux, target, remote,
         ]
 
     async def _notebook(self, *parts: str) -> str:
@@ -271,11 +276,11 @@ class SextaFeiraService:
         slow = parts[:1] == ("android",) and parts[1:2] != ("off",)
         shot = parts[:2] == ("screen", "shot")  # a 1ª captura espera um clique de autorização na tela do notebook
         timeout = SHOT_SSH_TIMEOUT if shot else ANDROID_SSH_TIMEOUT if slow else SSH_TIMEOUT
-        code, out = await _run(self._ssh_argv(" ".join(parts), reuse=shot), timeout)
+        code, out = await _run(self._ssh_argv(" ".join(parts)), timeout)
         if code == 255 and not shot and any(t in out for t in UNREACHABLE_SIGNS):
             # Wi-Fi com economia de energia deixa a máquina muda por ~10 s mesmo acordada (visto em 17/10 19:29): 1 nova tentativa
             await asyncio.sleep(RETRY_PAUSE)
-            code, out = await _run(self._ssh_argv(" ".join(parts), reuse=shot), timeout)
+            code, out = await _run(self._ssh_argv(" ".join(parts)), timeout)
         if code != 0:
             if code == 255 and any(t in out for t in UNREACHABLE_SIGNS):  # o SSH nem chegou lá: a máquina está fora da rede
                 raise SkillError(NOTEBOOK_UNREACHABLE)
@@ -325,19 +330,17 @@ class SextaFeiraService:
 
     async def screens_off(self) -> dict:
         """Comando explícito do usuário: apaga já as telas do PC e do notebook (mexeu no mouse/teclado, acendem)."""
-        results = {}
-        for name, run in (("pc", self._local), ("notebook", self._notebook)):
-            results[name] = await self._guard(run("screen", "off"))
-        results["teclado"] = await self._guard(self._notebook("keyboard", "led", "off"))  # LED do teclado do notebook
-        return {"components": results}
+        names = ("pc", "notebook", "teclado")   # LED do teclado do notebook
+        got = await asyncio.gather(self._guard(self._local("screen", "off")), self._guard(self._notebook("screen", "off")),
+                                   self._guard(self._notebook("keyboard", "led", "off")))
+        return {"components": dict(zip(names, got, strict=True))}
 
     async def screens_on(self) -> dict:
         """Acende já as telas do PC e do notebook (desfaz `screens_off`; "voltei para casa")."""
-        results = {}
-        for name, run in (("pc", self._local), ("notebook", self._notebook)):
-            results[name] = await self._guard(run("screen", "on"))
-        results["teclado"] = await self._guard(self._notebook("keyboard", "led", "on"))
-        return {"components": results}
+        names = ("pc", "notebook", "teclado")
+        got = await asyncio.gather(self._guard(self._local("screen", "on")), self._guard(self._notebook("screen", "on")),
+                                   self._guard(self._notebook("keyboard", "led", "on")))
+        return {"components": dict(zip(names, got, strict=True))}
 
     async def _audio_off(self) -> str:
         notes = []
@@ -411,6 +414,10 @@ class SextaFeiraService:
             return {"ok": False, "error": f"Erro interno: {exc!r}"}
 
     async def activate(self) -> dict:
+        async with self._lock:   # tablet, celular e voz podem pedir ao mesmo tempo: sem trava subiam 2 processos de áudio
+            return await self._activate()
+
+    async def _activate(self) -> dict:
         state = self._load()
         order = state["order"]
         both = "pc" in order  # áudio e teclado só fazem sentido com o PC na mesa
@@ -432,15 +439,23 @@ class SextaFeiraService:
         return {"active": any_ok or state["active"], "order": [DEVICE_LABELS[d] for d in order], "components": components}
 
     async def deactivate(self) -> dict:
+        async with self._lock:
+            return await self._deactivate()
+
+    async def _deactivate(self) -> dict:
         state = self._load()
         steps = {"audio": self._audio_off(), "input": self._input_off(), "screens": self._screens_restore(),
-                 **{DEVICE_LABELS[d]: self._android_off(d) for d in ANDROID}}
+                 **{DEVICE_LABELS[d]: self._android_off(d) for d in ANDROID if d in state["android"]}}   # Android que não estava ligado: nada a desfazer (poupava 1-3 s)
         results = await asyncio.gather(*(self._guard(c) for c in steps.values()))
         self._save({"active": False, "order": state["order"], "android": []})
         log.info("Sexta Feira desativada")
         return {"active": False, "components": dict(zip(steps, results))}
 
     async def configure(self, order) -> dict:
+        async with self._lock:
+            return await self._configure(order)
+
+    async def _configure(self, order) -> dict:
         """Define a ordem esquerda -> direita. Só com a Sexta Feira ativa (pedido do usuário); reaplica tudo."""
         state = self._load()
         if not self._is_active(state):
