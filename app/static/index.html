@@ -359,7 +359,17 @@ function sendText(value) {
   beginTurn(v);
   ws.send(v);
 }
-$("form").addEventListener("submit", (e) => { e.preventDefault(); sendText(text.value); text.value = ""; autosize(); });
+$("form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const v = text.value;
+  text.value = ""; autosize();
+  if (/passkey=/.test(v)) {   // link de cadastro da digital colado aqui (app instalado): nunca vai ao chat nem ao LLM
+    const ok = await jarvisPasskey.registerFromText(v, (m) => add("err", m));
+    if (ok === true) add("note", "Digital cadastrada neste aparelho. Ela será pedida uma vez por conversa para liberar comandos nos terminais.");
+    return;
+  }
+  sendText(v);
+});
 text.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); } });
 const autosize = () => { text.style.height = "auto"; text.style.height = Math.min(text.scrollHeight, 120) + "px"; };
 text.addEventListener("input", autosize);

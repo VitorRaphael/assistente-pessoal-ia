@@ -34,6 +34,14 @@ const jarvisPasskey = (() => {
     try { await register(code); return true; } catch (e) { say("Cadastro da digital falhou: " + e.message); return false; }
   }
 
+  // App instalado (não recebe o #passkey= do link): o link/código colado no campo de mensagem. null = o texto não era um cadastro.
+  async function registerFromText(text, say) {
+    const m = /passkey=([A-Za-z0-9_-]{8,80})/.exec(String(text || ""));
+    if (!m) return null;
+    if (!supported()) { say("Este navegador não oferece digital (precisa de HTTPS e Chrome/Samsung Internet atualizado)."); return false; }
+    try { await register(m[1]); return true; } catch (e) { say("Cadastro da digital falhou: " + e.message); return false; }
+  }
+
   const status = async (session) => (await fetch("/passkey/status?session=" + encodeURIComponent(session))).json();
 
   // Pede a digital se a conversa ainda não está destravada. Devolve true (liberada) ou lança erro com o motivo.
@@ -54,5 +62,5 @@ const jarvisPasskey = (() => {
     return true;
   }
 
-  return { supported, registerFromHash, unlock, status, lock: (session) => post("/passkey/lock", { session }) };
+  return { supported, registerFromHash, registerFromText, unlock, status, lock: (session) => post("/passkey/lock", { session }) };
 })();
