@@ -26,6 +26,7 @@ class ScreenService:
         self._until = 0.0
         self._frame: bytes | None = None
         self._frame_ts = 0.0
+        self._seq = 0
         self._state = "desligado"  # desligado | ocioso | capturando | autorizando | erro
         self._error = ""
         self._task: asyncio.Task | None = None
@@ -73,15 +74,24 @@ class ScreenService:
         }
 
     # --- captura ------------------------------------------------------
-    async def fresh(self) -> bytes | None:
-        """Quadro novo: espera a captura em andamento (ou dispara uma, se o último estiver velho) e devolve o resultado."""
+    @property
+    def seq(self) -> int:
+        return self._seq
+
+    async def fresh(self, after: int | None = None) -> bytes | None:
+        """Quadro mais novo que o `after` (número do último quadro que o cliente já tem). Se o cliente já está
+        em dia, espera uma captura nova em vez de reenviar a mesma imagem."""
         if not self._active():
             return None
+        if self._frame is not None and after is not None and after != self._seq:
+            return self._frame  # já existe um quadro mais novo que o do cliente
         if self._task is None or self._task.done():
-            if self._clock() - self._frame_ts >= settings.screen_min_interval:
+            wait = settings.screen_min_interval - (self._clock() - self._frame_ts)
+            if wait > 0 and self._frame is not None:
+                await asyncio.sleep(wait)
+            if self._task is None or self._task.done():
                 self._task = asyncio.create_task(self._capture())
-        if self._task is not None and not self._task.done():
-            await asyncio.wait([self._task], timeout=160)
+        await asyncio.wait([self._task], timeout=160)
         return self._frame
 
     def latest(self) -> bytes | None:
@@ -117,6 +127,7 @@ class ScreenService:
             if info.get("ok") and Path(tmp).exists():
                 self._frame = Path(tmp).read_bytes()
                 self._frame_ts = self._clock()
+                self._seq += 1
                 self._state, self._error = "ocioso", ""
                 audit.record(session="*", tool="captura_tela_pc", tier="read", ok=True, bytes=len(self._frame))
             else:

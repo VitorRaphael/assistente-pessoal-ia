@@ -64,12 +64,13 @@ async def screens_off():
 
 
 @router.get("/screens/pc.jpg")
-async def screens_pc():
+async def screens_pc(after: int | None = None):
     """Último quadro da tela do PC (dispara a próxima captura). 409 = modo desligado; 202 = ainda sem imagem."""
     if not screen.status()["ligado"]:
         raise HTTPException(status_code=409, detail="A supervisão está desligada.")
-    frame = await screen.fresh()
-    headers = {"Cache-Control": "no-store", "X-Expira-Em": str(screen.status()["expira_em"])}
+    frame = await screen.fresh(after)
+    headers = {"Cache-Control": "no-store", "X-Expira-Em": str(screen.status()["expira_em"]), "X-Frame-Seq": str(screen.seq),
+               "Access-Control-Expose-Headers": "X-Expira-Em, X-Frame-Seq"}
     if frame is None:
         return Response(status_code=202, headers=headers)
     return Response(content=frame, media_type="image/jpeg", headers=headers)

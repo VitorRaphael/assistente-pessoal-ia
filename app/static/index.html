@@ -421,27 +421,32 @@ async function newConversation() {
 }
 
 // --- Supervisão: imagem da tela do PC (só enquanto o modo estiver ligado; desliga sozinho) ---
-const watch = { el: $("watch"), img: $("wImg"), msg: $("wMsg"), info: $("wInfo"), timer: null, url: null, on: false };
+function showLeft() {
+  if (!watch.on) return;
+  const left = Math.max(0, Math.round((watch.endsAt - Date.now()) / 1000));
+  watch.info.textContent = `Desliga sozinho em ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+}
+setInterval(showLeft, 1000);
+const watch = { seq: null, endsAt: 0, el: $("watch"), img: $("wImg"), msg: $("wMsg"), info: $("wInfo"), timer: null, url: null, on: false };
 function watchMsg(t) { watch.msg.textContent = t; watch.msg.hidden = !t; }
 async function watchTick() {
   clearTimeout(watch.timer);
   if (watch.el.hidden) return;
   let delay = 5000;
   try {
-    const r = await fetch("/screens/pc.jpg", { headers: authHeaders() });
+    const r = await fetch("/screens/pc.jpg" + (watch.seq != null ? "?after=" + watch.seq : ""), { headers: authHeaders() });
     if (r.status === 409) {
       watch.on = false; $("wOn").hidden = false; $("wOff").hidden = true;
-      watch.img.hidden = true; watchMsg("Supervisão desligada.\nToque em “Ligar” para ver a tela do PC.");
+      watch.img.hidden = true; watch.seq = null; watchMsg("Supervisão desligada.\nToque em “Ligar” para ver a tela do PC.");
       watch.info.textContent = "";
     } else {
       watch.on = true; $("wOn").hidden = true; $("wOff").hidden = false;
-      const left = parseInt(r.headers.get("X-Expira-Em") || "0", 10);
-      watch.info.textContent = `Desliga sozinho em ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+      watch.endsAt = Date.now() + parseInt(r.headers.get("X-Expira-Em") || "0", 10) * 1000; showLeft();
       if (r.status === 200) {
         const u = URL.createObjectURL(await r.blob());
         watch.img.src = u; watch.img.hidden = false; watchMsg("");
         if (watch.url) URL.revokeObjectURL(watch.url);
-        watch.url = u; delay = 120;
+        watch.url = u; delay = 0; watch.seq = parseInt(r.headers.get("X-Frame-Seq") || "0", 10);
       } else {
         const st = await (await fetch("/screens", { headers: authHeaders() })).json();
         watchMsg(st.pc.estado === "erro" ? "Não consegui capturar: " + st.pc.erro

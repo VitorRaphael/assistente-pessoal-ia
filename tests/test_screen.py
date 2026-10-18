@@ -106,3 +106,19 @@ def test_rotas_e_botao_parar(fake):
     assert r.status_code in (200, 202)
     assert c.post("/stop").status_code == 200
     assert c.get("/screens").json()["ligado"] is False
+
+
+def test_nao_reenvia_o_mesmo_quadro(fake):
+    fake(FAKE_OK)
+
+    async def run():
+        svc = ScreenService()
+        svc.enable(5)
+        await svc.fresh()
+        seq = svc.seq
+        assert await svc.fresh(after=seq - 1) is not None and svc.seq == seq  # cliente atrasado: recebe já
+        await svc.fresh(after=seq)  # cliente em dia: espera uma captura nova
+        return seq, svc.seq
+
+    before, after = asyncio.run(run())
+    assert after == before + 1
