@@ -25,6 +25,7 @@
 #   screen night on|off                    modo sono: a tela apaga sozinha em 30 s (sem suspender o sistema); off = normal
 #   screen off                             apaga o monitor agora
 #   screen on                              acende o monitor (desfaz o "screen off")
+#   screen policy on|off|status            política permanente: na tomada o notebook nunca suspende (na bateria não muda)
 #   screen shot [largura]                  uma imagem da tela desta máquina como linha "JPEG <base64>" (Supervisão do app)
 #   keyboard led on|off                    liga/desliga o LED do teclado GK41 (auxiliar de root /usr/local/bin/gk41-led, regra
 #                                          sudoers /etc/sudoers.d/jarvis-gk41; "saindo de casa"/"voltei para casa")
@@ -119,7 +120,7 @@ fi
 AREA="${ARGS[0]:-}"; ACTION="${ARGS[1]:-}"; SUB=""
 # Só estas combinações têm sub-ação (3ª palavra); nas demais, os argumentos começam na 3ª posição.
 case "$AREA $ACTION" in
-  "audio send"|"audio recv"|"input server"|"input client"|"screen awake"|"screen night"|"keyboard led") SUB="${ARGS[2]:-}"; REST=("${ARGS[@]:3}") ;;
+  "audio send"|"audio recv"|"input server"|"input client"|"screen awake"|"screen night"|"screen policy"|"keyboard led") SUB="${ARGS[2]:-}"; REST=("${ARGS[@]:3}") ;;
   *) REST=("${ARGS[@]:2}") ;;
 esac
 KEY="$AREA $ACTION${SUB:+ $SUB}"
@@ -192,7 +193,49 @@ screen_awake_off() {
   # só esquece os valores originais se TODOS foram restaurados; senão dá para tentar de novo
   (( failed )) && die "não consegui restaurar a tela; tente de novo"
   rm -f "$STATE/screen-previous"
+  # política "na tomada nunca suspende" (screen policy on): sobrevive à restauração, senão o "off" a desfaria
+  [[ -s "$POLICY_FILE" ]] && gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type "'nothing'"
   echo "tela: voltou ao tempo normal de apagar/suspender"
+}
+
+# Política permanente do usuário: na TOMADA o notebook nunca suspende (na bateria, continua igual). Existe porque um
+# notebook suspenso sai da rede e nenhum comando o acorda de longe ("saindo/voltei da oficina" falhavam por isso).
+# O valor original fica guardado no arquivo da política para o "off" devolver.
+POLICY_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/sexta-feira/never-suspend-ac"
+AC_KEY="org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type"
+
+ac_original_value() {  # o valor de antes de a Sexta Feira ou a política mexerem
+  local v=""
+  [[ -s "$STATE/screen-previous" ]] && v="$(awk '$2=="sleep-inactive-ac-type"{$1="";$2="";sub(/^ +/,"");print;exit}' "$STATE/screen-previous")"
+  [[ -n "$v" ]] || v="$(gsettings get $AC_KEY)"
+  echo "$v"
+}
+
+screen_policy() {  # screen policy on|off|status
+  need_args 0 0
+  command -v gsettings >/dev/null || die "gsettings ausente (só GNOME)"
+  case "$SUB" in
+    on)
+      mkdir -p "$(dirname "$POLICY_FILE")"
+      [[ -s "$POLICY_FILE" ]] || ac_original_value >"$POLICY_FILE"
+      gsettings set $AC_KEY "'nothing'"
+      echo "política ligada: na tomada o notebook nunca suspende (valor de antes: $(cat "$POLICY_FILE"))" ;;
+    off)
+      if [[ ! -s "$POLICY_FILE" ]]; then echo "política já estava desligada"; return 0; fi
+      local orig; orig="$(cat "$POLICY_FILE")"
+      rm -f "$POLICY_FILE"
+      if [[ -s "$STATE/screen-previous" ]]; then  # Sexta Feira ativa: o "off" dela é quem restaura; troca o valor guardado
+        sed -i "s|^\(org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type\) .*|\1 $orig|" "$STATE/screen-previous"
+        echo "política desligada: o valor $orig volta quando a Sexta Feira for desativada"
+      else
+        gsettings set $AC_KEY "$orig"
+        echo "política desligada: voltou para $orig"
+      fi ;;
+    status)
+      if [[ -s "$POLICY_FILE" ]]; then echo "política: ligada (antes: $(cat "$POLICY_FILE")); suspensão na tomada agora: $(gsettings get $AC_KEY)"
+      else echo "política: desligada; suspensão na tomada agora: $(gsettings get $AC_KEY)"; fi ;;
+    *) die "use: screen policy on|off|status" ;;
+  esac
 }
 
 # Modo noite: a tela volta a apagar sozinha logo (30 s) se alguém esbarrar no mouse/teclado. Nunca suspende o sistema:
@@ -1049,6 +1092,7 @@ case "$KEY" in
   "screen off") screen_off ;;
   "screen on") screen_on ;;
   "screen shot") screen_shot ;;
+  "screen policy on"|"screen policy off"|"screen policy status") screen_policy ;;
   "keyboard led on") keyboard_led on ;;
   "keyboard led off") keyboard_led off ;;
   "audio status") audio_status ;;
