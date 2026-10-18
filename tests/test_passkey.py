@@ -352,6 +352,7 @@ def test_supervisao_ligada_avisa_nas_maquinas(api, monkeypatch):
 
     from app.services.screen import screen
     c, _, routes, _ = api
+    monkeypatch.setattr(routes.settings, "screen_notify", True)   # o conftest desliga; este teste confere o aviso com a função trocada
     sent = []
 
     async def fake_notify(device, text):

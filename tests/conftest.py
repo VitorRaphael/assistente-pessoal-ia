@@ -66,3 +66,9 @@ def _sem_esperas_reais(monkeypatch):
     from app.services.skills import sexta_feira as sf
     monkeypatch.setattr(assistant_mod, "SUMMARY_IDLE_SECONDS", 0.0)
     monkeypatch.setattr(sf, "RETRY_PAUSE", 0)
+
+
+@pytest.fixture(autouse=True)
+def _sem_avisos_reais_na_tela(monkeypatch):
+    """Nenhum teste dispara notify-send de verdade no PC nem no notebook (a rota /screens/on avisa as máquinas)."""
+    monkeypatch.setattr(settings, "screen_notify", False)

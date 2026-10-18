@@ -296,11 +296,14 @@ async def _notify_quiet(device: str, text: str) -> None:
 
 @router.post("/screens/on")
 async def screens_on(request: Request, body: ScreenOn | None = None):
+    was_on = screen.status()["ligado"]
     out = screen.enable(body.minutes if body else None)
-    # a Supervisão mostra as telas ao vivo: avisa NAS máquinas, para ninguém ser observado sem saber
-    who = next((d["name"] for d in device_auth.devices() if d["id"] == device_auth.verify_token(extract_token(request.headers))), "o PC")
-    for dev in ("pc", "notebook"):
-        asyncio.create_task(_notify_quiet(dev, f"Supervisão da tela ligada por {who}"))
+    # A Supervisão mostra as telas ao vivo: avisa NAS máquinas, para ninguém ser observado sem saber. Só quando ela LIGA de fato
+    # (renovar o tempo de uma sessão já ligada não repete o aviso) e nunca em teste (`screen_notify`).
+    if settings.screen_notify and not was_on:
+        who = next((d["name"] for d in device_auth.devices() if d["id"] == device_auth.verify_token(extract_token(request.headers))), "o PC")
+        for dev in ("pc", "notebook"):
+            asyncio.create_task(_notify_quiet(dev, f"Supervisão da tela ligada por {who}"))
     return out
 
 
