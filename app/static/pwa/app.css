@@ -82,7 +82,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* palco da rede neural */
 .stage::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-200 -200 400 400'%3E%3Cg fill='none' stroke='%2328aaff' stroke-width='.7'%3E%3Ccircle r='190' stroke-opacity='.2' stroke-dasharray='2 5'/%3E%3Ccircle r='165' stroke-opacity='.12'/%3E%3Ccircle r='135' stroke-opacity='.1' stroke-dasharray='10 6'/%3E%3Cpath d='M-200 0H200M0-200V200' stroke-opacity='.08'/%3E%3Cpath d='M-141-141L141 141M141-141L-141 141' stroke-opacity='.05'/%3E%3C/g%3E%3Cg stroke='%2328aaff' stroke-opacity='.35' stroke-width='1.2'%3E%3Cpath d='M0-196v8M0 188v8M-196 0h8M188 0h8'/%3E%3C/g%3E%3C/svg%3E") 50% 47% / auto 128% no-repeat; }
 .stage { position: relative; height: clamp(190px, 34dvh, 330px); margin-top: 2px; }
-#orb { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; cursor: grab; }
+#orb { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; cursor: pointer; border-radius: 50%; }
 .status { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font: 600 11px/1.2 var(--mono); letter-spacing: .42em; text-indent: .42em; color: var(--c); text-transform: uppercase; pointer-events: none; text-shadow: 0 0 12px color-mix(in srgb, var(--c) 50%, transparent); transition: color .4s; }
 
 /* conversa */

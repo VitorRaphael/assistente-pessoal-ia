@@ -4,7 +4,8 @@ const $ = (id) => document.getElementById(id);
 const log = $("log"), text = $("text"), mic = $("mic"), send = $("send"), notice = $("micNotice");
 const LABELS = { idle: "em espera", listening: "ouvindo", thinking: "pensando", speaking: "falando", error: "erro", offline: "offline" };
 const DEMO = new URLSearchParams(location.search).has("demo");   // ?demo: sem rede, para ver a interface (teclas 1-6 trocam o estado)
-const orb = JarvisOrb.mount($("orb"));
+// Tocar na esfera liga/desliga a conversa ao vivo (sem AudioWorklet cai no gravador antigo, que fica no botão do microfone)
+const orb = JarvisOrb.mount($("orb"), { onTap: () => (JarvisLive.supported() ? toggleLive() : (micSupported && mic.click())) });
 const DBG = new URLSearchParams(location.search).has("debug");   // ?debug: registra no console os tempos da conversa ao vivo (teste automatizado)
 const dbg = (...a) => { if (DBG) console.log("[live]", Math.round(performance.now()), ...a); };
 
@@ -38,7 +39,7 @@ if (pendingStore.get()) busy = true;
 let live = null, liveOn = false, pendingWav = null;   // conversa ao vivo (live.js)
 function setState(s) {
   document.body.dataset.state = s;
-  $("stateLabel").textContent = liveOn && s === "idle" ? "ao vivo · fale quando quiser" : LABELS[s] || s;
+  $("stateLabel").textContent = liveOn && s === "idle" ? "ao vivo · fale quando quiser" : !liveOn && s === "idle" && ready ? "toque na esfera para falar" : LABELS[s] || s;
   $("log").setAttribute("aria-busy", String(s === "thinking" || s === "speaking"));
   orb.setState(s);
 }
@@ -181,6 +182,7 @@ text.addEventListener("input", autosize);
 
 // ---- Microfone: MediaRecorder envia o áudio como está (webm/ogg/mp4); o servidor decodifica com o PyAV. ----
 // getUserMedia só existe em contexto seguro (HTTPS ou localhost).
+mic.hidden = JarvisLive.supported() || !micSupported;   // o botão do microfone só aparece se o navegador não tem AudioWorklet (gravador antigo)
 if (!micSupported) {
   notice.hidden = false;
   notice.textContent = window.isSecureContext
@@ -228,7 +230,7 @@ async function startLive() {
   catch (e) { add("err", e.name === "NotAllowedError" ? "Permissão do microfone negada." : `Não foi possível abrir o microfone (${e.name || e}).`); return; }
   live = l; liveOn = true; paintLive();
   if (ws && ws.readyState === 1) ws.send("\x01live:on");
-  setState("idle"); add("note", "Conversa ao vivo ligada. Fale quando quiser; se falar por cima, eu paro. Toque no microfone para encerrar.");
+  setState("idle"); add("note", "Conversa ao vivo ligada. Fale quando quiser; se falar por cima, eu paro. Toque na esfera de novo para encerrar.");
 }
 function stopLive() {
   if (!liveOn) return;
@@ -237,6 +239,7 @@ function stopLive() {
   if (!busy) setState(ready ? "idle" : "offline");
 }
 function paintLive() {
+  orb.setLive(liveOn); document.body.classList.toggle("live", liveOn);
   mic.classList.toggle("rec", liveOn); mic.setAttribute("aria-pressed", String(liveOn));
   $("liveBtn").setAttribute("aria-pressed", String(liveOn)); $("liveText").textContent = liveOn ? "LIGADA" : "DESLIGADA";
 }
@@ -310,7 +313,7 @@ async function apiJson(path, method = "GET", body) {
 }
 function showHistory(messages) {
   log.textContent = "";
-  if (!messages.length) { add("note", "Pronto quando você estiver. Escreva ou toque no microfone."); return; }
+  if (!messages.length) { add("note", "Pronto quando você estiver. Escreva, ou toque na esfera para falar ao vivo."); return; }
   const frag = document.createDocumentFragment();
   for (const m of messages.slice(-LOG_MAX)) frag.appendChild(mkMsg(m.role === "user" ? "user" : "bot", m.content));
   log.appendChild(frag);
@@ -760,13 +763,14 @@ function dlgDemo() {
 }
 function demoBoot() {
   setConn(true, "demo"); ready = true; refreshControls(); setState("idle");
-  add("note", "Pronto quando você estiver. Escreva ou toque no microfone.");
+  add("note", "Pronto quando você estiver. Escreva, ou toque na esfera para falar ao vivo.");
   add("user", "Como está o PC agora?");
   add("bot", "pc: carga 2.4 em 16 núcleos, memória 5963 MB livres de 14335 MB, disco 10% usado, temperatura 64 °C\nJARVIS: serviços e Ollama em ordem.");
   add("user", "Apaga as luzes da RAM");
   add("bot", "Luzes da RAM apagadas.");
   $("curTitle").textContent = "Demonstração";
   const q = new URLSearchParams(location.search);
+  if (q.has("live")) { liveOn = true; paintLive(); setState("idle"); }
   if (q.has("still")) document.body.classList.add("still");   // sem transições: captura de tela determinística
   if (q.get("state")) setState(q.get("state"));
   if (q.has("alert")) orb.alert(true), ($("hubBadge").hidden = false);

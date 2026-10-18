@@ -43,8 +43,8 @@ const JarvisOrb = (() => {
   const GRAPH = buildGraph();
 
   class Orb {
-    constructor(canvas) {
-      this.cv = canvas; this.ctx = canvas.getContext("2d");
+    constructor(canvas, opts = {}) {
+      this.cv = canvas; this.ctx = canvas.getContext("2d"); this.onTap = opts.onTap || null; this.liveOn = false;
       this.state = "offline"; this.color = [...COLORS.offline]; this.pre = PRESET.offline;
       this.yaw = 0; this.tilt = 0.38; this.vel = 0; this.level = 0; this.pulses = []; this.spawnAcc = 0;
       this.ripples = []; this.alertOn = false; this.flashUntil = 0; this.flashColor = null;
@@ -57,7 +57,7 @@ const JarvisOrb = (() => {
       let down = null;
       canvas.addEventListener("pointerdown", (e) => { down = { x: e.clientX, t: performance.now(), moved: false }; canvas.setPointerCapture(e.pointerId); });
       canvas.addEventListener("pointermove", (e) => { if (!down) return; const dx = e.clientX - down.x; if (Math.abs(dx) > 3) down.moved = true; this.vel += dx * 0.012; down.x = e.clientX; this.wake(); });
-      const up = (e) => { if (down && !down.moved) this.ripple(e); down = null; };
+      const up = (e) => { if (down && !down.moved) { this.ripple(e); if (this.onTap) this.onTap(); } down = null; };   // toque (sem arrastar) = onda + ação do app
       canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", () => { down = null; });
       document.addEventListener("visibilitychange", () => (document.hidden ? this.stop() : this.start()));
       this.start();
@@ -78,6 +78,7 @@ const JarvisOrb = (() => {
     token() { this.level = Math.min(1, this.level + 0.35); this.burst(2); }
     burst(n = 8) { for (let i = 0; i < n; i++) this.spawn(1.4 + Math.random()); this.wake(); }
     flash(name, ms = 900) { this.flashColor = COLORS[name] || null; this.flashUntil = performance.now() + ms; this.burst(14); }
+    setLive(on) { this.liveOn = on; this.wake(); }   // conversa ao vivo ligada: anel extra que respira com a sua voz
     alert(on) { if (this.alertOn !== on) { this.alertOn = on; this.wake(); } }
     ripple(e) {
       const r = this.cv.getBoundingClientRect();
@@ -203,6 +204,11 @@ const JarvisOrb = (() => {
       g.beginPath(); g.lineWidth = 2.4; g.strokeStyle = rgb(0.55);
       const sweep = 0.5 + this.level * 1.8 + (this.state === "thinking" ? 1.2 : 0);
       g.arc(this.cx, this.cy, R * 1.35, -a * 1.7, -a * 1.7 + sweep); g.stroke();
+      if (this.liveOn) {   // "estou ouvindo": anel fino ao redor, que cresce e brilha com o volume da sua voz
+        const k = 0.5 + 0.5 * Math.sin(this.t * 2.2);
+        g.beginPath(); g.lineWidth = 1.2 + this.level * 3; g.strokeStyle = rgb(0.25 + 0.2 * k + this.level * 0.5);
+        g.setLineDash([3, 7]); g.arc(this.cx, this.cy, R * (1.66 + this.level * 0.05), 0, 6.2832); g.stroke(); g.setLineDash([]);
+      }
       // alerta: anel dourado pulsando quando há uma aprovação esperando
       if (this.alertOn) {
         const k = 0.5 + 0.5 * Math.sin(now / 160);
@@ -211,5 +217,5 @@ const JarvisOrb = (() => {
     }
   }
 
-  return { mount: (canvas) => new Orb(canvas), COLORS };
+  return { mount: (canvas, opts) => new Orb(canvas, opts), COLORS };
 })();

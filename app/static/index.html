@@ -26,7 +26,7 @@
   </header>
 
   <section class="stage" aria-label="Rede neural do JARVIS">
-    <canvas id="orb" aria-hidden="true"></canvas>
+    <canvas id="orb" role="button" tabindex="0" aria-label="Conversa ao vivo: tocar para ligar ou desligar"></canvas>
     <div class="status" id="stateLabel" role="status">offline</div>
   </section>
 
@@ -37,7 +37,7 @@
   </main>
 
   <form class="composer" id="form" autocomplete="off">
-    <button type="button" class="rbtn" id="mic" title="Falar" aria-label="Falar" disabled>
+    <button type="button" class="rbtn" id="mic" title="Falar" aria-label="Falar" hidden disabled>
       <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
     </button>
     <div class="field"><textarea id="text" rows="1" placeholder="Fale com o JARVIS…" enterkeyhint="send" aria-label="Mensagem"></textarea></div>
@@ -69,7 +69,7 @@
 
     <button type="button" class="item" id="liveBtn" aria-pressed="false" style="--i:2">
       <span class="ic"><svg viewBox="0 0 24 24"><path d="M4 12v0M8 8v8M12 4v16M16 8v8M20 12v0"/></svg></span>
-      <span><b>Conversa ao vivo</b><small>Falar sem apertar nada; se interromper, o JARVIS para</small></span><span class="pill" id="liveText">DESLIGADA</span>
+      <span><b>Conversa ao vivo</b><small>Também liga tocando na esfera. Se interromper, o JARVIS para</small></span><span class="pill" id="liveText">DESLIGADA</span>
     </button>
 
     <div class="deck-h">Módulos</div>
@@ -161,8 +161,8 @@
 
 <script src="/pwa/auth.js?v=1"></script>
 <script src="/pwa/passkey.js?v=1"></script>
-<script src="/pwa/orb.js?v=4"></script>
+<script src="/pwa/orb.js?v=5"></script>
 <script src="/pwa/live.js?v=1"></script>
-<script src="/pwa/app.js?v=6"></script>
+<script src="/pwa/app.js?v=8"></script>
 </body>
 </html>
