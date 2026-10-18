@@ -41,7 +41,8 @@ USER_STATE = Path.home() / ".cache" / "sexta-feira"  # onde o script guarda pidf
 SSH_TIMEOUT = 20.0
 # O notebook suspende (ou perde o Wi-Fi) e some da tailnet: nenhum comando o acorda de longe.
 UNREACHABLE_SIGNS = ("timed out", "No route to host", "Connection refused", "Network is unreachable", "Could not resolve")
-NOTEBOOK_UNREACHABLE = "notebook inacessível pela rede (suspenso ou sem Wi-Fi)"
+NOTEBOOK_UNREACHABLE = "notebook inacessível pela rede (suspenso, com a tampa fechada, ou sem Wi-Fi)"
+RETRY_PAUSE = 3.0  # segundos antes da 2ª tentativa
 SHOT_SSH_TIMEOUT = 150
 ANDROID_SSH_TIMEOUT = 75.0   # achar a porta da depuração por Wi-Fi (mDNS + varredura) leva até ~40 s na 1ª vez
 LOCAL_TIMEOUT = 30.0
@@ -270,7 +271,12 @@ class SextaFeiraService:
         _need("ssh")
         slow = parts[:1] == ("android",) and parts[1:2] != ("off",)
         shot = parts[:2] == ("screen", "shot")  # a 1ª captura espera um clique de autorização na tela do notebook
-        code, out = await _run(self._ssh_argv(" ".join(parts), reuse=shot), SHOT_SSH_TIMEOUT if shot else ANDROID_SSH_TIMEOUT if slow else SSH_TIMEOUT)
+        timeout = SHOT_SSH_TIMEOUT if shot else ANDROID_SSH_TIMEOUT if slow else SSH_TIMEOUT
+        code, out = await _run(self._ssh_argv(" ".join(parts), reuse=shot), timeout)
+        if code == 255 and not shot and any(t in out for t in UNREACHABLE_SIGNS):
+            # Wi-Fi com economia de energia deixa a máquina muda por ~10 s mesmo acordada (visto em 17/10 19:29): 1 nova tentativa
+            await asyncio.sleep(RETRY_PAUSE)
+            code, out = await _run(self._ssh_argv(" ".join(parts), reuse=shot), timeout)
         if code != 0:
             if code == 255 and any(t in out for t in UNREACHABLE_SIGNS):  # o SSH nem chegou lá: a máquina está fora da rede
                 raise SkillError(NOTEBOOK_UNREACHABLE)

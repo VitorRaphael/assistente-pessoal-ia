@@ -345,7 +345,7 @@ def _notebook_hint(result: dict) -> str:
     """Se o notebook (e o teclado, que depende dele) falharam por falta de rede, diz isso em vez de só listar nomes."""
     comps = result.get("components") or {}
     if any("inacessível pela rede" in str(comps.get(n, {}).get("error", "")) for n in ("notebook", "teclado")):
-        return " O notebook está inacessível pela rede (provavelmente suspenso); o teclado depende dele. Mexa no notebook para acordá-lo."
+        return " O notebook está inacessível pela rede (provavelmente suspenso: a tampa está fechada?); o teclado depende dele. Abra a tampa ou mexa nele para acordá-lo."
     return ""
 
 

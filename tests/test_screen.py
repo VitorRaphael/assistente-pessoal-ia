@@ -228,3 +228,34 @@ def test_ssh_timeout_vira_notebook_inacessivel(monkeypatch):
     monkeypatch.setattr(sf, "_need", lambda exe: None)
     with pytest.raises(SkillError, match="inacessível pela rede"):
         asyncio.run(sf.sexta_feira._notebook("screen", "off"))
+
+
+def test_ssh_tenta_de_novo_uma_vez_quando_a_maquina_ficou_muda(monkeypatch):
+    from app.services.skills import sexta_feira as sf
+    monkeypatch.setattr(sf, "RETRY_PAUSE", 0)
+    monkeypatch.setattr(sf, "_need", lambda exe: None)
+    respostas = [(255, "ssh: connect to host x port 22: Connection timed out"), (0, "tela: apagada")]
+    chamadas = []
+
+    async def fake_run(argv, timeout):
+        chamadas.append(argv)
+        return respostas[len(chamadas) - 1]
+    monkeypatch.setattr(sf, "_run", fake_run)
+    assert asyncio.run(sf.sexta_feira._notebook("screen", "off")) == "tela: apagada"
+    assert len(chamadas) == 2
+
+
+def test_ssh_desiste_depois_de_duas_tentativas(monkeypatch):
+    from app.services.skills import sexta_feira as sf
+    from app.services.skills.base import SkillError
+    monkeypatch.setattr(sf, "RETRY_PAUSE", 0)
+    monkeypatch.setattr(sf, "_need", lambda exe: None)
+    n = []
+
+    async def fake_run(argv, timeout):
+        n.append(1)
+        return 255, "ssh: connect to host x port 22: Connection timed out"
+    monkeypatch.setattr(sf, "_run", fake_run)
+    with pytest.raises(SkillError, match="inacessível pela rede"):
+        asyncio.run(sf.sexta_feira._notebook("screen", "off"))
+    assert len(n) == 2
