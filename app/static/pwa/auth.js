@@ -68,7 +68,8 @@ const jarvisAuth = (() => {
   };
   window.fetch = async (input, init) => {
     const url = typeof input === "string" ? input : (input && input.url) || "";
-    const ours = url.startsWith("/") || url.startsWith(location.origin);
+    let ours = false;
+    try { ours = new URL(url, location.href).origin === location.origin; } catch (e) {}   // "//outro.host/..." começa com "/" mas NÃO é o nosso servidor: o token não sai daqui
     if (!ours || url.includes("/auth/") || !device()) return rawFetch(input, init);
     await ensure();
     const sent = get(TOK);

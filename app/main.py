@@ -5,8 +5,9 @@ from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from app.api.routes import router
 from app.core.config import full_origin_regex, settings
@@ -48,6 +49,17 @@ async def require_token(request: Request, call_next):
             return JSONResponse({"detail": "Token ausente ou inválido"}, status_code=401, headers={"WWW-Authenticate": "Bearer"})
     return await call_next(request)
 
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault("Content-Security-Policy", "frame-ancestors 'none'")   # ninguém embute o app num iframe (clickjacking no "Aprovar")
+    return response
+
+
+app.add_middleware(GZipMiddleware, minimum_size=1024)   # HTML/JS/JSON; JPEG não é comprimido; o streaming do terminal usa flush por pedaço
+
 # CORS por ÚLTIMO = camada mais externa: assim até a resposta 401 do token leva os cabeçalhos CORS.
 app.add_middleware(
     CORSMiddleware,
@@ -65,58 +77,42 @@ INDEX_HTML = STATIC / "index.html"
 PWA_ICONS = {"icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png"}
 
 
-@app.get("/", include_in_schema=False)
-@app.get("/ui", include_in_schema=False)
-async def ui() -> FileResponse:
-    """Painel web (um único HTML, sem dependências externas) para tablet/celular na rede local."""
-    return FileResponse(INDEX_HTML, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-cache"})
+# Páginas e arquivos do PWA: tabela única. ETag + 304 (a abertura do app não rebaixa 60 KB à toa; o gzip abaixo reduz o resto).
+HTML = "text/html; charset=utf-8"
+STATIC_FILES = {
+    "/": ("index.html", HTML), "/ui": ("index.html", HTML), "/painel": ("painel.html", HTML), "/tablet": ("tablet.html", HTML),
+    "/manifest.webmanifest": ("pwa/manifest.webmanifest", "application/manifest+json"),
+    "/tablet.webmanifest": ("pwa/tablet.webmanifest", "application/manifest+json"),
+    "/sw.js": ("pwa/sw.js", "text/javascript"),   # na raiz: o escopo do service worker cobre o app inteiro
+    "/pwa/auth.js": ("pwa/auth.js", "text/javascript"), "/pwa/passkey.js": ("pwa/passkey.js", "text/javascript"),
+}
 
 
-@app.get("/painel", include_in_schema=False)
-async def painel_ui() -> FileResponse:
-    """Painel de delegações: ao vivo + histórico (a página é pública; os dados exigem o token)."""
-    return FileResponse(STATIC / "painel.html", media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-cache"})
+def _serve(rel: str, media_type: str, request: Request, cache: str = "no-cache"):
+    path = STATIC / rel
+    st = path.stat()
+    etag = f'"{st.st_mtime_ns:x}-{st.st_size:x}"'
+    headers = {"Cache-Control": cache, "ETag": etag}
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=headers)
+    return FileResponse(path, media_type=media_type, headers=headers, stat_result=st)
 
 
-@app.get("/tablet", include_in_schema=False)
-async def tablet_ui() -> FileResponse:
-    """Interface do tablet fixo na mesa: rede neural animada em tela cheia, voz por toque."""
-    return FileResponse(STATIC / "tablet.html", media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-cache"})
+def _static_route(rel: str, media_type: str):
+    async def handler(request: Request):
+        return _serve(rel, media_type, request)
+    return handler
 
 
-@app.get("/tablet.webmanifest", include_in_schema=False)
-async def tablet_manifest() -> FileResponse:
-    return FileResponse(STATIC / "pwa" / "tablet.webmanifest", media_type="application/manifest+json")
-
-
-@app.get("/manifest.webmanifest", include_in_schema=False)
-async def manifest() -> FileResponse:
-    return FileResponse(STATIC / "pwa" / "manifest.webmanifest", media_type="application/manifest+json")
-
-
-@app.get("/sw.js", include_in_schema=False)
-async def service_worker() -> FileResponse:
-    """Na raiz para que o escopo do service worker cubra o painel inteiro; sem cache para atualizar logo."""
-    return FileResponse(STATIC / "pwa" / "sw.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
-
-
-@app.get("/pwa/auth.js", include_in_schema=False)
-async def pwa_auth_js() -> FileResponse:
-    """Script de acesso por aparelho (pareamento e renovação do token), carregado por todas as páginas. Público: é só código."""
-    return FileResponse(STATIC / "pwa" / "auth.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
-
-
-@app.get("/pwa/passkey.js", include_in_schema=False)
-async def pwa_passkey_js() -> FileResponse:
-    """Digital (WebAuthn) no navegador. Público: é só código; as rotas /passkey/* exigem aparelho pareado."""
-    return FileResponse(STATIC / "pwa" / "passkey.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+for _url, (_rel, _mime) in STATIC_FILES.items():
+    app.add_api_route(_url, _static_route(_rel, _mime), methods=["GET"], include_in_schema=False)
 
 
 @app.get("/pwa/{name}", include_in_schema=False)
-async def pwa_icon(name: str) -> FileResponse:
+async def pwa_icon(name: str, request: Request):
     if name not in PWA_ICONS:  # lista fixa: nada de caminho vindo do cliente
         raise HTTPException(status_code=404)
-    return FileResponse(STATIC / "pwa" / name, media_type="image/png")
+    return _serve(f"pwa/{name}", "image/png", request, cache="public, max-age=86400")
 
 
 if __name__ == "__main__":

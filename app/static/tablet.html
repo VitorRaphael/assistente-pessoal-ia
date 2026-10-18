@@ -60,7 +60,7 @@ const $ = (id) => document.getElementById(id);
 
 /* ================= Rede neural (WebGL) ================= */
 const canvas = $("gl");
-const gl = canvas.getContext("webgl", { antialias: true, alpha: false, powerPreference: "high-performance" });
+const gl = canvas.getContext("webgl", { antialias: false, alpha: false, powerPreference: "low-power" });
 if (!gl) $("nogl").style.display = "grid";
 
 const COLORS = {   // r, g, b por estado
@@ -134,7 +134,7 @@ if (gl) {
 }
 
 function resize() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);   // o visual é um brilho difuso: DPR 2 só multiplicava os pixels (e o gasto de bateria) por 1,8
   canvas.width = Math.round(innerWidth * dpr); canvas.height = Math.round(innerHeight * dpr);
   if (gl) gl.viewport(0, 0, canvas.width, canvas.height);
   canvas._dpr = dpr;
@@ -150,11 +150,17 @@ function spawnPulse(node) {
   const e = list[(Math.random() * list.length) | 0];
   pulses.push({ e, t: 0, dir: edges[e][0] === node ? 1 : -1, sp: 0.7 + Math.random() * 1.1 });
 }
+// Quadros por segundo conforme o estado: em repouso/offline não há o que animar a 60 fps (o tablet fica ligado 24 h).
+const FPS = { offline: 10, idle: 30, error: 30, thinking: 60, listening: 60, speaking: 60 };
+let lastDraw = 0, rafOn = false;
+function startLoop() { if (!rafOn) { rafOn = true; tPrev = performance.now(); requestAnimationFrame(frame); } }
 function frame(now) {
+  if (awayMode && awayDone) { rafOn = false; return; }   // tablet preto: nem agenda o próximo quadro (GPU e bateria param de verdade)
   requestAnimationFrame(frame);
   if (!gl) return;
-  const dt = Math.min((now - tPrev) / 1000, 0.05); tPrev = now;
-  if (awayMode && awayDone) return;      // tablet preto: não gasta GPU nem bateria
+  if (now - lastDraw < 1000 / (FPS[vstate] || 30) - 2) return;
+  lastDraw = now;
+  const dt = Math.min((now - tPrev) / 1000, 0.15); tPrev = now;
   const time = now / 1000;
   const target = COLORS[vstate] || COLORS.idle;
   for (let i = 0; i < 3; i++) color[i] += (target[i] - color[i]) * Math.min(1, dt * 4);
@@ -228,20 +234,25 @@ function frame(now) {
 
   gl.clearColor(0.008, 0.024, 0.04, 1); gl.clear(gl.COLOR_BUFFER_BIT);
   gl.useProgram(prog.ln);
-  gl.uniform3fv(gl.getUniformLocation(prog.ln, "u_c"), color);
+  gl.uniform3fv(U(prog.ln, "u_c"), color);
   gl.bindBuffer(gl.ARRAY_BUFFER, buf.ln); gl.bufferData(gl.ARRAY_BUFFER, lnData, gl.DYNAMIC_DRAW);
-  let loc = gl.getAttribLocation(prog.ln, "a"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0);
+  let loc = A(prog.ln); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0);
   gl.drawArrays(gl.LINES, 0, E * 2);
   gl.useProgram(prog.pt);
-  gl.uniform3fv(gl.getUniformLocation(prog.pt, "u_c"), color);
-  gl.uniform1f(gl.getUniformLocation(prog.pt, "u_dpr"), canvas._dpr);
+  gl.uniform3fv(U(prog.pt, "u_c"), color);
+  gl.uniform1f(U(prog.pt, "u_dpr"), canvas._dpr);
   gl.bindBuffer(gl.ARRAY_BUFFER, buf.pt); gl.bufferData(gl.ARRAY_BUFFER, ptsData.subarray(0, q), gl.DYNAMIC_DRAW);
-  loc = gl.getAttribLocation(prog.pt, "a"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, 0, 0);
+  loc = A(prog.pt); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, 0, 0);
   gl.drawArrays(gl.POINTS, 0, cnt);
 
-  document.documentElement.style.setProperty("--c", `rgb(${color.map((v) => Math.round(v * 255)).join(",")})`);
+  const cs = `rgb(${color.map((v) => Math.round(v * 255)).join(",")})`;
+  if (cs !== lastCss) { lastCss = cs; document.documentElement.style.setProperty("--c", cs); }   // só quando muda (invalidava o estilo da raiz 60x/s)
 }
-if (gl) requestAnimationFrame(frame);
+let lastCss = "";
+const locCache = {};
+const U = (p, n) => (locCache["u" + n + (p === prog.ln ? "L" : "P")] ??= gl.getUniformLocation(p, n));   // localizações não mudam: não consultar a cada quadro
+const A = (p) => (locCache["a" + (p === prog.ln ? "L" : "P")] ??= gl.getAttribLocation(p, "a"));
+if (gl) startLoop();
 
 /* ================= Relógio ================= */
 function tick() {
@@ -449,17 +460,17 @@ async function pollPresence() {
       stopSpeech(); stopRecording(true); await releaseAwake();
       setTimeout(() => { if (awayMode) awayDone = true; }, 1700);
     } else if (!away && awayMode) {
-      awayMode = false; awayDone = false; document.body.classList.remove("away"); await keepAwake();
+      awayMode = false; awayDone = false; document.body.classList.remove("away"); startLoop(); await keepAwake();
     }
   } catch (e) {}
 }
 
 /* Início: precisa de um toque (tela cheia, áudio e microfone só liberam com gesto do usuário) */
-$("start").addEventListener("pointerdown", async () => {
+$("start").addEventListener("pointerdown", async () => {   // once: toque duplo criava 2 relógios, 2 microfones e 2 WebSockets
   try { await document.documentElement.requestFullscreen({ navigationUI: "hide" }); } catch (e) {}
   await keepAwake();
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && !awayMode) keepAwake(); });
-  setInterval(pollPresence, 2500); pollPresence();
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { pollPresence(); if (!awayMode) keepAwake(); } });
+  setInterval(pollPresence, 10000); pollPresence();   // era 2,5 s (≈35 mil requisições por dia); "saindo de casa" reage em até 10 s
   actx = new (window.AudioContext || window.webkitAudioContext)();
   try { await actx.resume(); } catch (e) {}
   outGain = actx.createGain(); outAnalyser = actx.createAnalyser(); outAnalyser.fftSize = 1024;
@@ -470,7 +481,7 @@ $("start").addEventListener("pointerdown", async () => {
   } catch (e) { $("heard").textContent = "Microfone indisponível (precisa de HTTPS e permissão)."; }
   $("start").remove();
   connect();
-});
+}, { once: true });
 jarvisAuth.pairFromHash().then((ok) => { if (ok === false) $("heard").textContent = "Código de pareamento inválido ou vencido. Gere outro no PC."; });
 </script>
 <script>

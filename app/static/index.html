@@ -50,10 +50,13 @@
   .state { text-align: center; font-size: 11px; letter-spacing: .35em; color: var(--c); text-transform: uppercase; min-height: 18px; margin-top: 10px; }
   @keyframes spin { to { transform: rotate(360deg); } }
   @keyframes pulse { 0%, 100% { transform: scale(.94); opacity: .4; } 50% { transform: scale(1.04); opacity: .8; } }
-  @media (prefers-reduced-motion: reduce) { .ring::before, .ring::after { animation: none; } }
+  /* parado (repouso/offline) o anel não precisa animar: o compositor para de acordar a 60 fps */
+  body[data-state="idle"] .ring::before, body[data-state="idle"] .ring::after,
+  body[data-state="offline"] .ring::before, body[data-state="offline"] .ring::after { animation-play-state: paused; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
-  #log { flex: 1; overflow-y: auto; padding: 8px 2px 12px; display: flex; flex-direction: column; gap: 10px; scroll-behavior: smooth; }
-  .msg { max-width: 88%; padding: 10px 14px; border: 1px solid var(--line); border-radius: 18px; background: linear-gradient(180deg, #0c1925, #09131c); box-shadow: 0 2px 10px #0006; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #log { flex: 1; overflow-y: auto; padding: 8px 2px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { content-visibility: auto; contain-intrinsic-size: auto 60px; max-width: 88%; padding: 10px 14px; border: 1px solid var(--line); border-radius: 18px; background: linear-gradient(180deg, #0c1925, #09131c); box-shadow: 0 2px 10px #0006; white-space: pre-wrap; overflow-wrap: anywhere; }
   .msg.user { align-self: flex-end; border-color: #1d6d8c; background: linear-gradient(135deg, #0f3a50, #0b2b3c); color: #e6f7ff; border-bottom-right-radius: 5px; }
   .msg.bot { align-self: flex-start; border-left: 2px solid var(--accent); border-bottom-left-radius: 4px; }
   .msg.bot.live::after { content: "▍"; color: var(--accent); animation: blink 1s steps(2) infinite; }
@@ -302,13 +305,30 @@ function refreshControls() {
   send.disabled = !ready || busy;
   mic.disabled = !ready || (busy && !recorder) || !micSupported;
 }
-function add(cls, content) {
+const LOG_MAX = 400;   // mensagens no DOM: acima disso as mais antigas saem da tela (continuam no histórico do servidor)
+const nearBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < 120;
+function mkMsg(cls, content) {
   const el = document.createElement("div");
   el.className = "msg " + cls;
   el.textContent = content;               // textContent: nunca interpreta HTML vindo do modelo
-  log.appendChild(el);
-  log.scrollTop = log.scrollHeight;
   return el;
+}
+function add(cls, content) {
+  const stick = nearBottom() || cls === "user";   // quem rolou para cima para ler não é puxado de volta ao fim
+  const el = mkMsg(cls, content);
+  log.appendChild(el);
+  while (log.childElementCount > LOG_MAX) log.firstElementChild.remove();
+  if (stick) log.scrollTop = log.scrollHeight;
+  return el;
+}
+// Tokens chegam em rajadas: um único repaint por quadro (antes: reescrever o texto inteiro + forçar layout a CADA token).
+let paintId = 0;
+function paintAnswer() {
+  paintId = 0;
+  if (!bot) return;
+  const stick = nearBottom();
+  bot.textContent = answer;
+  if (stick) log.scrollTop = log.scrollHeight;
 }
 
 // Token da API (só se o servidor exigir): guardado neste navegador; pedido uma vez quando o servidor recusa com 4401.
@@ -359,14 +379,15 @@ function handle(m) {
     case "transcript": if (userBubble) userBubble.textContent = m.message; setState("thinking"); break;
     case "token":
       if (!bot) { bot = add("bot live", ""); }
-      answer += m.message; bot.textContent = answer; setState("speaking");
-      log.scrollTop = log.scrollHeight; break;
+      answer += m.message; if (!paintId) paintId = requestAnimationFrame(paintAnswer); setState("speaking"); break;
     case "done":
+      if (paintId) { cancelAnimationFrame(paintId); paintId = 0; }
       if (!bot) bot = add("bot", "");
       bot.textContent = m.message; bot.classList.remove("live");
       if ($("speak").checked && m.message) speak(m.message);
       finishTurn("idle"); break;
     case "stopped":
+      if (paintId) { cancelAnimationFrame(paintId); paintId = 0; }
       if (bot) { bot.classList.remove("live"); bot.textContent += "  [interrompido]"; }
       else add("note", "Interrompido.");
       finishTurn("idle"); break;
@@ -376,7 +397,7 @@ function handle(m) {
       finishTurn(m.code === "no_speech" ? "idle" : "error"); break;
   }
 }
-function finishTurn(state) { pendingStore.clear(); if (!$("curTitle").textContent) setTimeout(refreshTitle, 300); busy = false; bot = null; userBubble = null; answer = ""; setState(state); refreshControls(); }
+function finishTurn(state) { if (paintId) { cancelAnimationFrame(paintId); paintId = 0; } pendingStore.clear(); if (!$("curTitle").textContent) setTimeout(refreshTitle, 300); busy = false; bot = null; userBubble = null; answer = ""; setState(state); refreshControls(); }
 function beginTurn(userText) {
   pendingStore.set(userText);
   busy = true; answer = ""; bot = null;
@@ -443,8 +464,10 @@ async function speak(msg) {
   try {
     const r = await fetch("/voice/speak", { method: "POST", headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify({ text: msg }) });
     if (!r.ok) throw new Error(r.status);
-    if (player) player.pause();
-    player = new Audio(URL.createObjectURL(await r.blob()));
+    if (player) { player.pause(); URL.revokeObjectURL(player.src); }   // sem isto cada fala deixava um WAV inteiro na memória
+    const u = URL.createObjectURL(await r.blob());
+    player = new Audio(u);
+    player.onended = () => URL.revokeObjectURL(u);
     await player.play();
   } catch (e) { add("note", "Não consegui tocar a voz (o navegador pode exigir um toque antes)."); }
 }
@@ -459,7 +482,10 @@ async function apiJson(path, method = "GET", body) {
 function showHistory(messages) {
   log.textContent = "";
   if (!messages.length) { add("note", "Escreva ou use o microfone."); return; }
-  for (const m of messages) add(m.role === "user" ? "user" : "bot", m.content);
+  const frag = document.createDocumentFragment();
+  for (const m of messages.slice(-LOG_MAX)) frag.appendChild(mkMsg(m.role === "user" ? "user" : "bot", m.content));
+  log.appendChild(frag);
+  log.scrollTop = log.scrollHeight;
 }
 async function loadHistory() {
   try {
@@ -636,7 +662,15 @@ pushState();
 // ---- Terminal: comandos do usuário no PC/notebook; digital uma vez por conversa (docs/Plano-Comandos-pelo-Telefone.md) ----
 const term = { dev: "pc", ctrl: null };
 const tOut = $("tOut");
-const tAdd = (t) => { tOut.textContent += t; if (tOut.textContent.length > 200000) tOut.textContent = tOut.textContent.slice(-150000); tOut.scrollTop = tOut.scrollHeight; };
+let tBuf = "", tRaf = 0;
+function tFlush() {
+  tRaf = 0;
+  const stick = tOut.scrollHeight - tOut.scrollTop - tOut.clientHeight < 80;
+  tOut.appendChild(document.createTextNode(tBuf)); tBuf = "";
+  while (tOut.childNodes.length > 600) tOut.removeChild(tOut.firstChild);   // poda por nós: barato (antes: reler/reescrever 200 KB)
+  if (stick) tOut.scrollTop = tOut.scrollHeight;
+}
+const tAdd = (t) => { tBuf += t; if (!tRaf) tRaf = requestAnimationFrame(tFlush); };
 async function termRun(cmd, extra = {}, depth = 0) {
   const r = await fetch("/terminal/run", { method: "POST", headers: { "Content-Type": "application/json" }, signal: term.ctrl.signal,
     body: JSON.stringify({ session: sid(), target: term.dev, command: cmd, ...extra }) });
@@ -654,6 +688,7 @@ async function termRun(cmd, extra = {}, depth = 0) {
   if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.detail || ("erro " + r.status)); }
   const reader = r.body.getReader(), dec = new TextDecoder();
   for (;;) { const { value, done } = await reader.read(); if (done) break; tAdd(dec.decode(value, { stream: true })); }
+  tAdd(dec.decode());   // descarrega o último caractere UTF-8 que ficou partido
 }
 $("tForm").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -685,7 +720,8 @@ async function termGemini(prompt, depth = 0) {
   tAdd(j.resposta + "\n");
 }
 tDest();
-$("tStop").addEventListener("click", async () => { if (term.ctrl) term.ctrl.abort(); await fetch("/stop", { method: "POST" }).catch(() => {}); tAdd("\n[parado; a conversa foi travada]\n"); });
+// Parar só interrompe ESTE comando (o servidor mata o processo quando a conexão cai); não derruba chat, Supervisão nem a digital das conversas.
+$("tStop").addEventListener("click", () => { if (term.ctrl) { term.ctrl.abort(); tAdd("\n[parado]\n"); } });
 $("termLink").addEventListener("click", (e) => { e.preventDefault(); $("term").hidden = false; $("tCmd").focus(); });
 $("tClose").addEventListener("click", () => { $("term").hidden = true; });
 
@@ -707,7 +743,15 @@ async function api(path, method = "GET") {
   return { ok: r.ok, status: r.status, body: await r.json().catch(() => ({})) };
 }
 function tag(cls, t) { const s = document.createElement("span"); s.className = "tag " + cls; s.textContent = t; return s; }
+let apprSig = "";
 function renderApprovals(list) {
+  const sig = JSON.stringify(list.map((a) => [a.session, a.tool, a.arguments]));
+  if (sig === apprSig) {   // nada mudou: só atualiza a contagem regressiva (sem recriar botões nem reanunciar o aria-live)
+    const lefts = apprBox.querySelectorAll(".left");
+    list.forEach((a, i) => { if (lefts[i]) lefts[i].textContent = `expira em ${a.seconds_left}s`; });
+    return;
+  }
+  apprSig = sig;
   apprBox.textContent = "";
   for (const a of list) {
     const i = a.info || {};
@@ -769,7 +813,7 @@ refreshControls();
   else if (paired === false) add("err", "Código de pareamento inválido ou vencido. Gere outro no PC.");
   const key = await jarvisPasskey.registerFromHash((m) => add("err", m));   // abriu o link de cadastro da digital?
   if (key === true) add("note", "Digital cadastrada neste aparelho. Ela será pedida uma vez por conversa para liberar comandos nos terminais.");
-  loadHistory();
+  await loadHistory();   // antes de conectar: o histórico não pode apagar os tokens da resposta retomada
   connect();
 })();
 </script>

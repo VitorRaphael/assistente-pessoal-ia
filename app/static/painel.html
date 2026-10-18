@@ -68,9 +68,10 @@
 const $ = (id) => document.getElementById(id);
 const NAMES = { "jarvis-roteador": ["Roteador", "nível 1 · código, sem IA"], "jarvis-llm": ["Jarvis (modelo)", "nível 1 · local"], claude: ["Claude", "nível 2 · nuvem"], gemini: ["Gemini", "nível 3 · nuvem"] };
 const tk = () => { try { return localStorage.getItem("jarvis-token") || ""; } catch (e) { return ""; } };
+let asked = false;   // pergunta o token UMA vez (antes repetia o prompt() a cada 1,5 s)
 async function api(path) {
   const r = await fetch(path, { headers: tk() ? { "X-Jarvis-Token": tk() } : {} });   // fetch embrulhado: renova o token do aparelho pareado sozinho
-  if (r.status === 401 && !jarvisAuth.paired()) { const t = prompt("Token do Jarvis:"); if (t) { try { localStorage.setItem("jarvis-token", t.trim()); } catch (e) {} } throw new Error("401"); }
+  if (r.status === 401 && !jarvisAuth.paired()) { if (asked) throw new Error("401"); asked = true; const t = prompt("Token do Jarvis:"); if (t) { try { localStorage.setItem("jarvis-token", t.trim()); } catch (e) {} } throw new Error("401"); }
   return r.json();
 }
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -124,13 +125,18 @@ function renderHist() {
     box.append(row);
   }
 }
+let inflight = false, lastSig = "";
 async function tick(full) {
+  if (inflight) return;   // sem empilhar requisições quando o servidor está lento
+  inflight = true;
   try {
     const f = $("flt").value, q = f ? "&executor=" + f : "";
     const d = await api("/delegations?limit=60" + q); live = d.active; items = d.items;
     if (full) { stats = await api("/delegations/stats?hours=24"); renderInsights(await api("/delegations/insights")); }
-    renderLanes(); renderHist(); renderTiles();
-  } catch (e) {}
+    const sig = JSON.stringify([live.map((a) => a.id), items.map((r) => [r.id, r.status, r.ms]), stats && stats.total]);
+    if (sig !== lastSig || full) { lastSig = sig; renderLanes(); renderHist(); renderTiles(); }   // não recria o DOM (nem apaga a seleção de texto) sem mudança
+    else renderLanes();   // o tempo das tarefas ativas corre
+  } catch (e) {} finally { inflight = false; }
 }
 $("flt").addEventListener("change", () => tick(false));
 tick(true);

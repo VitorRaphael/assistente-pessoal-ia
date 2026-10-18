@@ -887,3 +887,13 @@ def test_resposta_401_leva_cabecalhos_cors(monkeypatch):
     monkeypatch.setattr(settings, "api_token", "segredo")
     r = client.get("/lighting/state", headers={"Origin": "http://localhost:8000"})
     assert r.status_code == 401 and r.headers.get("access-control-allow-origin") == "http://localhost:8000"
+
+
+def test_paginas_vao_comprimidas_com_etag_304_e_cabecalhos_de_seguranca():
+    r = client.get("/", headers={"Accept-Encoding": "gzip"})
+    assert r.status_code == 200 and r.headers["content-encoding"] == "gzip" and r.headers["etag"]
+    assert r.headers["x-content-type-options"] == "nosniff" and "frame-ancestors 'none'" in r.headers["content-security-policy"]
+    again = client.get("/", headers={"If-None-Match": r.headers["etag"]})
+    assert again.status_code == 304 and not again.content
+    assert client.get("/pwa/auth.js").status_code == 200 and client.get("/pwa/inexistente.png").status_code == 404
+    assert client.get("/sw.js").headers["content-type"].startswith("text/javascript")
