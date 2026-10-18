@@ -15,10 +15,17 @@ TITLE_MAX = 60
 class HistoryStore:
     """Histórico de conversa persistido em SQLite local (stdlib, sem dependências novas)."""
 
+    _ready: str | None = None   # arquivo cujo esquema/migração já foi conferido neste processo
+
     def _connect(self) -> sqlite3.Connection:
         path = Path(settings.history_db_path)
         path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(path)
+        if self._ready == str(path):   # ~6 conexões por pedido: o DDL e a varredura de migração só valem na primeira
+            conn.execute("PRAGMA synchronous=NORMAL")
+            return conn
+        conn.execute("PRAGMA journal_mode=WAL")   # persistente no arquivo: commits sem fsync duplo
+        conn.execute("PRAGMA synchronous=NORMAL")
         conn.execute(
             "CREATE TABLE IF NOT EXISTS messages ("
             "id INTEGER PRIMARY KEY AUTOINCREMENT, "
@@ -53,6 +60,7 @@ class HistoryStore:
                     first = conn.execute("SELECT content FROM messages WHERE session_id = ? AND role = 'user' AND meta IS NULL ORDER BY id LIMIT 1", (sid,)).fetchone()
                     title = str(redact(" ".join(first[0].split())[:TITLE_MAX])) if first else ""
                     conn.execute("INSERT OR IGNORE INTO conversations (session_id, title, created_at, updated_at) VALUES (?, ?, ?, ?)", (sid, title, last, last))
+        self._ready = str(path)
         return conn
 
     def add(self, session_id: str, *messages: tuple) -> None:

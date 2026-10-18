@@ -1,4 +1,5 @@
 import asyncio
+import time
 import json
 import logging
 from collections.abc import AsyncIterator
@@ -11,6 +12,10 @@ from app.services.history import history
 DEFAULT_SESSION = "default"
 
 log = logging.getLogger(__name__)
+
+SUMMARY_IDLE_SECONDS = 45.0   # espera ociosa antes de resumir (2 tentativas)
+SUMMARY_IDLE_TRIES = 3
+SUMMARY_RETRY_SECONDS = 600.0 # depois de uma falha
 
 SUMMARY_PROMPT = (
     "Você mantém a memória de uma conversa entre um usuário e o assistente JARVIS. "
@@ -47,6 +52,8 @@ class Assistant:
     def __init__(self) -> None:
         self._locks: dict[str, asyncio.Lock] = {}
         self._tasks: set[asyncio.Task] = set()
+        self._retry_after: dict[str, float] = {}   # sessão -> momento (monotonic) antes do qual não tenta resumir de novo
+        self.busy = lambda: False                  # o Agent troca por "há pedido em andamento?" (o Ollama só tem 1 vaga)
 
     @staticmethod
     def _payload(message: str, session_id: str, stream: bool, reserve: int = 0) -> dict:
@@ -80,7 +87,7 @@ class Assistant:
 
     def schedule_summary(self, session_id: str) -> None:
         """Dispara a sumarização em segundo plano, se houver mensagens antigas demais."""
-        if not self._needs_summary(session_id):
+        if not self._needs_summary(session_id) or time.monotonic() < self._retry_after.get(session_id, 0.0):
             return
         task = asyncio.create_task(self._summarize_safely(session_id))
         self._tasks.add(task)
@@ -94,10 +101,18 @@ class Assistant:
         return sum(estimate_tokens(c) for _, _, c in pending) >= settings.history_summary_token_trigger
 
     async def _summarize_safely(self, session_id: str) -> None:
+        # O llama-server tem 1 vaga: resumir logo depois da resposta põe o PRÓXIMO pedido do usuário na fila (20-35 s). Espera ocioso.
+        for _ in range(SUMMARY_IDLE_TRIES):
+            await asyncio.sleep(SUMMARY_IDLE_SECONDS)
+            if not self.busy():
+                break
+        else:
+            return  # não ficou ocioso: tenta no próximo turno
         try:
             await self.summarize_if_needed(session_id)
         except AssistantError:
-            log.warning("Falha ao resumir a sessão %s; segue só com o teto de mensagens", session_id, exc_info=True)
+            self._retry_after[session_id] = time.monotonic() + SUMMARY_RETRY_SECONDS   # sem martelar o Ollama a cada turno
+            log.warning("Falha ao resumir a sessão %s; nova tentativa em %d s", session_id, SUMMARY_RETRY_SECONDS, exc_info=True)
 
     async def summarize_if_needed(self, session_id: str) -> bool:
         """Funde as mensagens antigas no resumo corrido, mantendo as mais recentes intactas."""
@@ -115,7 +130,7 @@ class Assistant:
             payload = {
                 "model": settings.ollama_model,
                 "stream": False,
-                "options": {"num_ctx": settings.ollama_num_ctx},
+                "options": {"num_ctx": settings.ollama_num_ctx, "num_predict": 256},
                 "keep_alive": settings.ollama_keep_alive,
                 "messages": [{"role": "system", "content": SUMMARY_PROMPT}, {"role": "user", "content": prompt}],
             }

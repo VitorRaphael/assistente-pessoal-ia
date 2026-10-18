@@ -54,3 +54,12 @@ def _push_isolado(tmp_path, monkeypatch):
     """Sem inscrições nem chaves reais: nenhum teste envia aviso de verdade."""
     monkeypatch.setattr(settings, "push_subs_path", str(tmp_path / "push_subs.json"))
     monkeypatch.setattr(settings, "push_vapid_path", str(tmp_path / "vapid.pem"))
+
+
+@pytest.fixture(autouse=True)
+def _sem_esperas_reais(monkeypatch):
+    """Esperas de produção (ociosidade do resumo, pausa de nova tentativa do SSH) valem 0 nos testes."""
+    from app.services import assistant as assistant_mod
+    from app.services.skills import sexta_feira as sf
+    monkeypatch.setattr(assistant_mod, "SUMMARY_IDLE_SECONDS", 0.0)
+    monkeypatch.setattr(sf, "RETRY_PAUSE", 0)

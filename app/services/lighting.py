@@ -54,6 +54,9 @@ class LightingService:
         # Modo sono: a RAM fica apagada em QUALQUER estado (conversar com o Jarvis não pode acender a luz de madrugada).
         self._sleeping = False
         self._custom_before_sleep: tuple | None = None
+        self._worker: asyncio.Task | None = None  # aplica no hardware o último estado pedido por activity()
+        self._applied: State | None = None
+        self._busy = 0  # pedidos ativos agora (o repouso só volta quando chega a 0)
 
     def _connect(self) -> OpenRGBClient:
         if self._client is None:
@@ -198,24 +201,48 @@ class LightingService:
     async def set_state(self, state: State) -> bool:
         """Registra o estado e tenta refletir na RAM. True se aplicado no hardware."""
         self.state = state
-        return await asyncio.to_thread(self._apply_state, state)
+        ok = await asyncio.to_thread(self._apply_state, state)
+        self._applied = state
+        return ok
+
+    def _want(self, state: State) -> None:
+        """Registra o estado desejado e deixa UM trabalhador de fundo levá-lo ao hardware: o pedido do usuário não espera o OpenRGB
+        (ida e volta ~0,3 s por troca; era ~98% do tempo de um pedido do roteador). Estados seguidos viram só o último."""
+        self.state = state
+        if self._worker is None or self._worker.done():
+            self._worker = asyncio.get_running_loop().create_task(self._drain())
+
+    async def _drain(self) -> None:
+        while self._applied is not self.state:
+            target = self.state
+            await asyncio.to_thread(self._apply_state, target)
+            self._applied = target
+
+    async def flush(self) -> None:
+        """Espera o hardware alcançar o estado pedido (usado em testes e no desligamento)."""
+        while self._worker is not None and not self._worker.done():
+            await asyncio.shield(self._worker)
 
     @contextlib.asynccontextmanager
     async def activity(self, state: State):
-        """Marca `state` durante o bloco; volta ao repouso ao fim, ou pisca erro se o bloco falhar."""
-        await self.set_state(state)
+        """Marca `state` durante o bloco (sem esperar o hardware); volta ao repouso quando o ÚLTIMO pedido ativo termina, ou pisca erro."""
+        self._busy += 1
+        self._want(state)
         try:
             yield
         except BaseException:
-            await self.set_state(State.ERROR)
+            self._busy -= 1
+            self._want(State.ERROR)
             asyncio.get_running_loop().call_later(ERROR_HOLD_SECONDS, self._back_to_idle)
             raise
         else:
-            await self.set_state(State.IDLE)
+            self._busy -= 1
+            if self._busy == 0:  # com 2 pedidos ao mesmo tempo, o primeiro a terminar não põe "repouso" enquanto o outro pensa
+                self._want(State.IDLE)
 
     def _back_to_idle(self) -> None:
-        if self.state is State.ERROR:
-            asyncio.ensure_future(self.set_state(State.IDLE))
+        if self.state is State.ERROR and self._busy == 0:
+            self._want(State.IDLE)
 
     async def status(self) -> dict:
         return await asyncio.to_thread(self._status)

@@ -349,18 +349,18 @@ async def deny(session_id: str):
 
 
 @router.get("/delegations")
-async def delegations_list(limit: int = 50, executor: str | None = None):
+def delegations_list(limit: int = 50, executor: str | None = None):
     """Painel: tarefas em andamento (ao vivo) e histórico recente, mais recentes primeiro."""
     return {"active": delegations.active(), "items": delegations.tail(max(1, min(limit, 500)), executor)}
 
 
 @router.get("/delegations/stats")
-async def delegations_stats(hours: float = 24.0):
+def delegations_stats(hours: float = 24.0):
     return {**delegations.stats(max(0.1, min(hours, 24 * 30))), "quota": {"gemini": delegations.quota("gemini")}}
 
 
 @router.get("/delegations/insights")
-async def delegations_insights(hours: float = 24.0 * 7):
+def delegations_insights(hours: float = 24.0 * 7):
     """Roteamento aprendido (consultivo): tempo/resultado por tipo de tarefa e sugestões; nada muda sozinho."""
     return delegations.insights(max(1.0, min(hours, 24 * 90)))
 

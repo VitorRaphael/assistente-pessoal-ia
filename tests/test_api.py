@@ -585,10 +585,12 @@ def test_activity_returns_to_idle(fake_rgb):
     async def run():
         async with lighting.activity(State.LISTENING):
             assert lighting.state is State.LISTENING
+        await lighting.flush()  # o hardware é atualizado em segundo plano (o pedido não espera o OpenRGB)
 
     asyncio.run(run())
     assert lighting.state is State.IDLE
-    assert [c[1] for c in fake_rgb.calls if c[0] == "color"] == [(255, 160, 0), (0, 80, 255)]
+    colors = [c[1] for c in fake_rgb.calls if c[0] == "color"]
+    assert colors[-1] == (0, 80, 255) and set(colors) <= {(255, 160, 0), (0, 80, 255)}  # estados seguidos podem virar só o último
 
 
 def test_activity_error_sets_red(fake_rgb):
@@ -599,6 +601,7 @@ def test_activity_error_sets_red(fake_rgb):
             async with lighting.activity(State.THINKING):
                 raise ValueError("boom")
         assert lighting.state is State.ERROR
+        await lighting.flush()
 
     asyncio.run(run())
     assert fake_rgb.calls[-1] == ("color", (255, 0, 0))
@@ -608,13 +611,13 @@ def test_voice_chat_walks_through_states(fake_voice, monkeypatch):
     from app.services.lighting import lighting
 
     seen = []
-    real = lighting.set_state
+    real = lighting._want
 
-    async def spy(state):
+    def spy(state):
         seen.append(state.value)
-        return await real(state)
+        return real(state)
 
-    monkeypatch.setattr(lighting, "set_state", spy)
+    monkeypatch.setattr(lighting, "_want", spy)
     assert client.post("/voice/chat", files={"audio": ("a.wav", b"abc", "audio/wav")}).status_code == 200
     assert seen == ["listening", "idle", "thinking", "idle", "speaking", "idle"]
 

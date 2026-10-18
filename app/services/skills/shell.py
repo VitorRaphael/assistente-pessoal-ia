@@ -160,11 +160,13 @@ class ShellService:
         yield f"$ {command}\n"  # eco do comando: também faz os cabeçalhos HTTP saírem sem esperar a primeira linha de saída
         limit, sent, deadline = settings.shell_output_max_bytes, 0, time.monotonic() + settings.shell_timeout_seconds
         code: int | None = None
+        cut = False   # interrompido por nós (tempo/saída): mata já, em vez de esperar 5 s a mais
         try:
             while True:
                 left = deadline - time.monotonic()
                 if left <= 0:
                     yield "\n[tempo esgotado: comando interrompido]\n"
+                    cut = True
                     break
                 try:
                     chunk = await asyncio.wait_for(proc.stdout.read(4096), timeout=min(left, 5))
@@ -175,9 +177,10 @@ class ShellService:
                 sent += len(chunk)
                 if sent > limit:
                     yield "\n[saída grande demais: comando interrompido]\n"
+                    cut = True
                     break
                 yield chunk.decode(errors="replace")
-            code = await self._finish(proc)
+            code = await self._finish(proc, kill=cut)
             yield f"\n[saiu com código {code}]\n"
         finally:
             await self._finish(proc, kill=True)
