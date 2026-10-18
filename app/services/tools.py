@@ -21,6 +21,8 @@ from app.services.skills.sysinfo import sysinfo
 from app.services.skills.tablet_repair import repair as _repair_tablet
 from app.services.skills.system import APPS, system
 
+from app.core.passkey import gate_active, unlocks
+
 log = logging.getLogger(__name__)
 
 Handler = Callable[..., Awaitable[dict]]
@@ -38,6 +40,7 @@ class Tool:
     reversible: bool = True   # dá para desfazer depois?
     sai_do_pc: bool = False   # o conteúdo sai do PC (nuvem)? mostrado na tela de aprovação
     show_full: tuple = ()     # argumentos que a tela de aprovação mostra por inteiro (já validados e sem segredos)
+    needs_unlock: bool = False  # só roda com a conversa destravada pela digital (docs/Plano-Comandos-pelo-Telefone.md)
 
     def explain(self, args: dict, session: str) -> dict:
         """Texto da tela de aprovação, montado em código a partir da própria ferramenta (nunca pelo LLM)."""
@@ -119,6 +122,15 @@ class ToolRegistry:
 
     async def confirm(self, session: str) -> dict | None:
         """O usuário disse 'confirmo': executa a ação pendente da sessão (ou None se não há/expirou)."""
+        peeked = confirmations.peek(session)
+        if peeked is None:
+            return None
+        tool = self._tools.get(peeked.tool)
+        if tool is not None and tool.needs_unlock and gate_active() and not unlocks.is_session_unlocked(session):
+            # o pedido continua pendente: nada foi consumido nem executado
+            audit.record(session=session, tool=peeked.tool, tier=tool.tier.value, ok=False, error="digital necessária", needs_unlock=True)
+            return {"tool": peeked.tool, "result": {"ok": False, "needs_unlock": True,
+                    "error": "Esta ação precisa da sua digital. Toque em Aprovar no cartão do app: o celular pede a digital."}}
         pending = confirmations.take(session)
         if pending is None:
             return None
@@ -518,6 +530,7 @@ def build_default_registry() -> ToolRegistry:
         title='Criar arquivo',
         effect='Cria o arquivo novo "{nome}" na pasta ~/Jarvis com um texto curto. Nunca sobrescreve um arquivo existente.',
         reversible=True,
+        needs_unlock=True,
     ))
     registry.register(Tool(
         name="apagar_arquivo",
@@ -531,6 +544,7 @@ def build_default_registry() -> ToolRegistry:
         title='Apagar arquivo',
         effect='Manda o arquivo "{nome}" da pasta ~/Jarvis para a lixeira. Não mexe em outras pastas.',
         reversible=True,
+        needs_unlock=True,
     ))
     registry.register(Tool(
         name="resumir_com_gemini",
@@ -545,6 +559,7 @@ def build_default_registry() -> ToolRegistry:
         effect='Envia o conteúdo do arquivo "{caminho}" à nuvem (Gemini) para gerar um resumo. Só arquivos do projeto, sem segredos.',
         reversible=False,
         sai_do_pc=True,
+        needs_unlock=True,
     ))
     registry.register(Tool(
         name="preparar_briefing_para_claude",
@@ -560,6 +575,7 @@ def build_default_registry() -> ToolRegistry:
         effect='Envia o conteúdo dos arquivos {caminhos} à nuvem (Gemini) para resumir e grava os resumos em docs/briefings/ para o Claude ler. Só arquivos do projeto, sem segredos.',
         reversible=True,
         sai_do_pc=True,
+        needs_unlock=True,
     ))
     registry.register(Tool(
         name="preparar_fontes_notebooklm",
@@ -585,6 +601,7 @@ def build_default_registry() -> ToolRegistry:
         title='Abrir terminal',
         effect='Abre um terminal vazio na pasta ~/Jarvis, na tela do aparelho escolhido (PC por padrão; "{dispositivo}" = notebook). O Jarvis não digita nada nele.',
         reversible=True,
+        needs_unlock=True,
     ))
     registry.register(Tool(
         name="abrir_gemini_no_terminal",
@@ -601,6 +618,7 @@ def build_default_registry() -> ToolRegistry:
         reversible=True,
         sai_do_pc=True,
         show_full=("prompt",),
+        needs_unlock=True,
     ))
     registry.register(Tool(
         name="notificar",

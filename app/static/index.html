@@ -693,7 +693,11 @@ function renderApprovals(list) {
     const yes = document.createElement("button"); yes.className = "yes"; yes.textContent = "Aprovar";
     const decide = async (what) => {
       yes.disabled = no.disabled = true;
-      const r = await api(`/approvals/${encodeURIComponent(a.session)}/${what}`, "POST");
+      let r = await api(`/approvals/${encodeURIComponent(a.session)}/${what}`, "POST");
+      if (what === "approve" && r.status === 403 && r.body.needs === "unlock") {   // ação que exige a digital: pede e repete uma vez
+        try { await jarvisPasskey.unlock(a.session); r = await api(`/approvals/${encodeURIComponent(a.session)}/${what}`, "POST"); }
+        catch (e) { add("err", "Digital não confirmada: " + (e.message || e)); yes.disabled = no.disabled = false; return; }
+      }
       if (what === "approve") add("note", r.ok ? (r.body.ok ? `Feito: ${i.titulo || a.tool}.` : `Não consegui: ${(r.body.result && r.body.result.error) || "erro"}`) : "O pedido já expirou ou foi decidido.");
       else add("note", r.ok ? "Negado. Nada foi feito." : "O pedido já tinha sido decidido.");
       pollApprovals();

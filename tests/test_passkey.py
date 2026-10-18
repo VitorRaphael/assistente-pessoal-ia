@@ -242,3 +242,67 @@ def test_terminal_gemini_exige_digital_e_devolve_so_texto(api, monkeypatch):
     _destrava(c, pk, phone)
     r = c.post("/terminal/gemini", json=body)
     assert r.status_code == 200 and r.json()["resposta"] == "um loop repete"
+
+
+# ---- digital nas ações sensíveis (needs_unlock) ----
+def test_acao_sensivel_com_digital_cadastrada_so_roda_em_conversa_destravada(api, monkeypatch):
+    import asyncio
+
+    from app.core.passkey import unlocks
+    from app.services import tools as tools_mod
+    c, pk, routes, _ = api
+    monkeypatch.setattr(tools_mod, "unlocks", routes.unlocks)  # o mesmo cofre de sessões que a rota usa
+    monkeypatch.setattr("app.core.passkey.passkeys", pk)
+    monkeypatch.setattr(tools_mod, "gate_active", lambda: True)
+    ran = []
+
+    async def fake_handler(prompt):
+        ran.append(prompt)
+        return {"ok": True}
+    reg = tools_mod.build_default_registry()
+    tool = reg.get("abrir_gemini_no_terminal")
+    assert tool.needs_unlock and reg.get("abrir_terminal").needs_unlock and reg.get("apagar_arquivo").needs_unlock
+    assert not reg.get("notificar").needs_unlock
+    object.__setattr__(tool, "handler", fake_handler)
+
+    first = asyncio.run(reg.execute("abrir_gemini_no_terminal", {"prompt": "oi"}, "chat1"))
+    assert first["needs_confirmation"]
+    blocked = asyncio.run(reg.confirm("chat1"))                       # "confirmo" sem digital
+    assert blocked["result"]["needs_unlock"] and ran == []
+    assert reg.has_pending("chat1")                                   # continua pendente, nada foi consumido
+    phone = _cadastra(c, pk)
+    _destrava(c, pk, phone, "chat1")
+    done = asyncio.run(reg.confirm("chat1"))
+    assert done["result"]["ok"] and ran == ["oi"]
+
+
+def test_aprovacao_pela_rota_pede_digital_e_depois_aprova(api, monkeypatch):
+    from app.services import tools as tools_mod
+    from app.services.agent import agent
+    c, pk, routes, _ = api
+    monkeypatch.setattr(tools_mod, "unlocks", routes.unlocks)
+    monkeypatch.setattr(tools_mod, "gate_active", lambda: True)
+    ran = []
+
+    async def fake_handler(**kw):
+        ran.append(kw)
+        return {"ok": True}
+    tool = agent._tools.get("apagar_arquivo")
+    original = tool.handler
+    object.__setattr__(tool, "handler", fake_handler)  # Tool é imutável; restaurado no fim para não vazar para outros testes
+    from app.core.security import confirmations
+    confirmations.request("chat2", "apagar_arquivo", {"nome": "x.txt"}, {})
+    try:
+        r = c.post("/approvals/chat2/approve")
+        assert r.status_code == 403 and r.json()["needs"] == "unlock" and ran == []
+        phone = _cadastra(c, pk)
+        _destrava(c, pk, phone, "chat2")
+        r = c.post("/approvals/chat2/approve")
+        assert r.status_code == 200 and ran
+    finally:
+        object.__setattr__(tool, "handler", original)
+
+
+def test_sem_digital_cadastrada_o_confirmo_continua_valendo(monkeypatch):
+    from app.core import passkey
+    assert passkey.gate_active() is False  # conftest: arquivo de digitais vazio => ninguém ficaria sem acesso

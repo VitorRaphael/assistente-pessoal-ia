@@ -128,6 +128,10 @@ class Confirmations:
         self._items.clear()
         return n
 
+    def peek(self, session: str) -> Pending | None:
+        item = self._items.get(session)
+        return item if item is not None and item.expires >= self._clock() else None
+
     def take(self, session: str) -> Pending | None:
         item = self._items.pop(session, None)
         if item is None or item.expires < self._clock():

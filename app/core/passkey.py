@@ -220,6 +220,11 @@ class SessionUnlocks:
             item["last"] = now
         return True
 
+    def is_session_unlocked(self, session: str) -> bool:
+        """Qualquer aparelho que destravou esta conversa (a quem ESCREVE o pedido não importa: a prova de presença já foi dada)."""
+        item = self._items.get(session)
+        return bool(item) and self.is_unlocked(session, item["device"], touch=True)
+
     def lock(self, session: str) -> bool:
         return self._items.pop(session, None) is not None
 
@@ -227,6 +232,11 @@ class SessionUnlocks:
         n = len(self._items)
         self._items.clear()
         return n
+
+
+def gate_active() -> bool:
+    """A digital é exigida só se a política está ligada E já existe alguma digital cadastrada (senão ninguém conseguiria destravar)."""
+    return settings.passkey_required and any(not c["revoked"] for c in passkeys.credentials())
 
 
 def unlock_action(session: str) -> dict:

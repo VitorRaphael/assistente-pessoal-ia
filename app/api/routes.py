@@ -283,6 +283,8 @@ async def approve(session_id: str):
     done = await agent.approve(session_id)
     if done is None:
         raise HTTPException(status_code=404, detail="Não há pedido pendente (ele pode ter expirado ou já foi decidido).")
+    if done["result"].get("needs_unlock"):  # o app pede a digital e repete; o pedido segue pendente
+        return JSONResponse({"needs": "unlock", "detail": done["result"]["error"]}, status_code=403)
     return {"tool": done["tool"], "ok": bool(done["result"].get("ok")), "result": done["result"]}
 
 

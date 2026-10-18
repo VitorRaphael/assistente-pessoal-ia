@@ -39,3 +39,11 @@ def _historico_isolado(tmp_path, monkeypatch):
 def _sem_exigencia_de_pareamento(monkeypatch):
     """O .env real liga JARVIS_AUTH_ENFORCE; os testes de rota não carregam credencial de aparelho (deviceauth tem testes próprios)."""
     monkeypatch.setattr(settings, "auth_enforce", False)
+
+
+@pytest.fixture(autouse=True)
+def _digitais_isoladas(tmp_path, monkeypatch):
+    """Nunca lê as digitais reais (data/passkeys.json) e começa com todas as conversas travadas."""
+    from app.core.passkey import unlocks
+    monkeypatch.setattr(settings, "passkey_path", str(tmp_path / "passkeys.json"))
+    unlocks.lock_all()
