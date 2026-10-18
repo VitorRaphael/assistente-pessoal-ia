@@ -71,7 +71,7 @@ Achados (2026-10-17): o PC roda GNOME 50 em Wayland; a captura direta do GNOME (
   - `agy models` lista Gemini 4 Argon, Gemini 3.8 Flash (barato, bom p/ trabalho braçal), e também Claude Opus/Sonnet 5.5 e GPT-OSS 120B dentro da mesma assinatura. Escolha por `--model`.
   - A saída NÃO informa cota restante, só tokens usados: o contador de cota do Jarvis precisa contar por chamada/tokens (`delegations`).
 - [ ] Medir a cota real do Antigravity no plano do usuário (ver [[Prompts-Pesquisa-Gemini]]); fazer N chamadas pequenas e olhar quando limita
-- [ ] Jarvis → Gemini: tarefa braçal simples (resumir arquivo), medindo cota
+- [x] Jarvis → Gemini: tarefa braçal simples (resumir arquivo), medindo cota — feito 2026-10-18: ferramenta `resumir_com_gemini(caminho)` (SENSITIVE: pede "confirmo", a tela de aprovação mostra `sai_do_pc`), serviço `app/services/skills/handoff.py`. Fluxo: caminho dentro do projeto → `dataguard` (segredo/dado pessoal/.env barram) → cota → `agy -p` (modelo `gemini-3.8-flash-low`, pasta vazia temporária, conteúdo no prompt como dado) → resumo em texto → registro no painel (`delegations.record_cloud`, inclusive bloqueios e erros). Real: README.md 6,5 s/12 mil tokens; `.env` barrado. 580 testes. O LLM só recebe a ferramenta se o usuário citar o Gemini ("resume o README com o gemini").
 - [ ] Jarvis → Claude: resumos prontos
 - [ ] Roteamento aprendido a partir dos dados do painel
 
