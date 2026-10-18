@@ -1,6 +1,6 @@
 // Service worker mínimo: deixa o app instalável e abre a casca do painel mesmo sem rede.
 // Só a página inicial e os ícones são guardados; API, voz e WebSocket nunca passam pelo cache.
-const CACHE = "jarvis-shell-v2";
+const CACHE = "jarvis-shell-v3";
 const SHELL = ["/", "/tablet", "/pwa/icon-192.png"];
 
 self.addEventListener("install", (e) => {
