@@ -65,13 +65,26 @@ class LauncherService:
             raise SkillError("As ferramentas de terminal estão desligadas (JARVIS_TERMINAL_ENABLED=false).")
         if shutil.which(TERMINAL) is None:
             raise SkillError(f"O terminal '{TERMINAL}' não está instalado nesta máquina.")
+        self._check_rate()
+
+    def _check_rate(self) -> None:
         now = self._clock()
         while self._launches and now - self._launches[0] > 3600:
             self._launches.popleft()
         if len(self._launches) >= settings.terminal_launches_per_hour:
             raise SkillError("Limite de janelas por hora atingido. Tente mais tarde.")
 
-    async def open_terminal(self) -> dict:
+    async def open_terminal(self, device: str = "pc") -> dict:
+        if device == "notebook":  # ação fixa do script restrito: janela vazia na tela do notebook
+            if not settings.terminal_enabled:
+                raise SkillError("As ferramentas de terminal estão desligadas (JARVIS_TERMINAL_ENABLED=false).")
+            from app.services.skills.sexta_feira import sexta_feira
+            self._check_rate()
+            await sexta_feira._notebook("terminal", "open")
+            self._launches.append(self._clock())
+            return {"pasta": "~/Jarvis (notebook)", "aviso": "Terminal vazio aberto na tela do notebook. Eu não digito nele."}
+        if device != "pc":
+            raise SkillError("Dispositivo inválido: use pc ou notebook.")
         self._check_allowed()
         cwd = workdir()
         await asyncio.to_thread(self._spawn, [TERMINAL, "-s", "-d", str(cwd)], str(cwd))

@@ -260,8 +260,8 @@ async def _notebooklm_sources_tool(caminhos, titulo="estudo") -> dict:
     return {"ok": True, **handoff.prepare_sources(list(caminhos), str(titulo))}
 
 
-async def _open_terminal_tool() -> dict:
-    return {"ok": True, **await launcher.open_terminal()}
+async def _open_terminal_tool(dispositivo="pc") -> dict:
+    return {"ok": True, **await launcher.open_terminal(str(dispositivo))}
 
 
 async def _open_gemini_window_tool(prompt) -> dict:
@@ -577,12 +577,13 @@ def build_default_registry() -> ToolRegistry:
     ))
     registry.register(Tool(
         name="abrir_terminal",
-        description="Abre uma janela de terminal VAZIA na tela do PC. Não executa nem digita nada. Exige confirmação.",
-        parameters={"type": "object", "properties": {}},
+        description="Abre uma janela de terminal VAZIA na tela do PC (padrão) ou do NOTEBOOK. Não executa nem digita nada. Exige confirmação.",
+        parameters={"type": "object", "properties": {
+            "dispositivo": {"type": "string", "enum": ["pc", "notebook"], "description": "padrão: pc"}}},
         handler=_open_terminal_tool,
         tier=Tier.SENSITIVE,
         title='Abrir terminal',
-        effect='Abre um terminal vazio na pasta ~/Jarvis, na tela do PC. O Jarvis não digita nada nele.',
+        effect='Abre um terminal vazio na pasta ~/Jarvis, na tela do aparelho escolhido (PC por padrão; "{dispositivo}" = notebook). O Jarvis não digita nada nele.',
         reversible=True,
     ))
     registry.register(Tool(

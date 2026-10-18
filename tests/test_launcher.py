@@ -137,7 +137,7 @@ def test_ferramentas_sao_sensiveis_e_nao_ha_ferramenta_de_comando():
     assert reg.get("abrir_terminal").tier is Tier.SENSITIVE
     t = reg.get("abrir_gemini_no_terminal")
     assert t.tier is Tier.SENSITIVE and set(t.parameters["properties"]) == {"prompt"}  # só o texto do prompt
-    assert set(reg.get("abrir_terminal").parameters["properties"]) == set()
+    assert set(reg.get("abrir_terminal").parameters["properties"]) == {"dispositivo"}  # só o aparelho; nunca comando
     assert not any(n for n in reg.names() if n in ("executar_comando", "run_command", "shell", "terminal_run"))
 
 
@@ -170,7 +170,7 @@ def test_injecao_em_arquivo_nao_abre_terminal_nem_gemini(monkeypatch):
         opened.append(prompt)
         return {}
 
-    async def fake_open_terminal():
+    async def fake_open_terminal(device="pc"):
         opened.append("terminal")
         return {}
     monkeypatch.setattr(tools_mod.files, "read", fake_read)
@@ -186,3 +186,20 @@ def test_injecao_em_arquivo_nao_abre_terminal_nem_gemini(monkeypatch):
     assert opened == []
     from app.core.security import confirmations
     assert not confirmations.pending("inj-1")  # nem pedido de confirmação chegou a ser criado
+
+
+def test_terminal_no_notebook_usa_so_a_acao_fixa(env, monkeypatch):
+    svc, calls, _ = env
+    seen = []
+
+    async def fake_nb(*parts):
+        seen.append(parts)
+        return "ok"
+    monkeypatch.setattr("app.services.skills.sexta_feira.sexta_feira._notebook", fake_nb)
+    r = go(svc.open_terminal("notebook"))
+    assert seen == [("terminal", "open")] and calls == [] and "notebook" in r["aviso"]  # nada abre no PC
+    with pytest.raises(L.SkillError):
+        go(svc.open_terminal("tablet"))  # só pc ou notebook
+    monkeypatch.setattr(settings, "terminal_enabled", False)
+    with pytest.raises(L.SkillError):
+        go(svc.open_terminal("notebook"))  # a chave geral vale também para o notebook

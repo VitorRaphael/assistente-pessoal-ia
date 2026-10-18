@@ -61,6 +61,7 @@ def test_chat_ollama_offline(monkeypatch):
     from app.core.config import settings
 
     monkeypatch.setattr(settings, "ollama_url", "http://127.0.0.1:1")
+    monkeypatch.setattr(settings, "auth_enforce", False)  # o undo() acima também desfez o isolamento do conftest
     r = client.post("/chat", json={"message": "oi"})
     assert r.status_code == 503
 

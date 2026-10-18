@@ -39,6 +39,7 @@
 #                                          só o ÁUDIO do aparelho (sem janela, sem controle) na saída padrão desta máquina (fone);
 #                                          exige scrcpy >= 2.0 e Android >= 11; chamadas telefônicas não passam (limite do Android)
 #   android off <IP-tailnet-do-aparelho> <porta-adb>
+#   terminal open                          abre uma janela de terminal VAZIA nesta máquina, em ~/Jarvis (nada é digitado nela)
 #   script version                         sha256 deste script (e o commit do clone local, se houver): confere se PC e notebook estão iguais
 #   script update <sha256>                 busca scripts/sexta-feira do ramo fixo no clone local e SÓ instala se o sha256 for o
 #                                          informado (o PC é quem atesta a versão); guarda .bak e valida a sintaxe antes de trocar
@@ -834,6 +835,16 @@ open_app() {  # open app <nome>: lista fixa de aplicativos
   echo "app: aberto ${REST[0]}"
 }
 
+terminal_open() {  # terminal open: janela vazia, sem comando; quem digita é o usuário
+  need_args 0 0
+  local term dir="$HOME/Jarvis"
+  mkdir -p "$dir"; chmod 700 "$dir"
+  if command -v ptyxis >/dev/null; then nohup setsid ptyxis -s -d "$dir" >/dev/null 2>&1 </dev/null &
+  elif command -v gnome-terminal >/dev/null; then nohup setsid gnome-terminal --working-directory="$dir" >/dev/null 2>&1 </dev/null &
+  else die "nenhum terminal (ptyxis/gnome-terminal) instalado"; fi
+  echo "terminal: janela vazia aberta em $dir"
+}
+
 # Uma imagem JPEG da tela DESTA máquina, para a Supervisão do app (portal ScreenCast; Wayland/GNOME).
 # Imprime uma linha "JPEG <base64>"; a imagem nunca fica em disco além do instante da captura. Na 1ª vez o GNOME
 # mostra um aviso NA TELA desta máquina (clicar em Compartilhar); depois a permissão fica lembrada em $STATE.
@@ -1182,6 +1193,7 @@ case "$KEY" in
   "android on") android_on ;;
   "android audio") android_audio ;;
   "android off") android_off ;;
+  "terminal open") terminal_open ;;
   "script version") script_version ;;
   "script update") script_update ;;
   *) die "ação não permitida" ;;

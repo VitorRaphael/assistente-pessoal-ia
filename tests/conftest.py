@@ -33,3 +33,9 @@ def _delegacoes_isoladas(tmp_path, monkeypatch):
 def _historico_isolado(tmp_path, monkeypatch):
     """Nenhum teste escreve no histórico real de conversas (data/history.db)."""
     monkeypatch.setattr(settings, "history_db_path", str(tmp_path / "history.db"))
+
+
+@pytest.fixture(autouse=True)
+def _sem_exigencia_de_pareamento(monkeypatch):
+    """O .env real liga JARVIS_AUTH_ENFORCE; os testes de rota não carregam credencial de aparelho (deviceauth tem testes próprios)."""
+    monkeypatch.setattr(settings, "auth_enforce", False)
