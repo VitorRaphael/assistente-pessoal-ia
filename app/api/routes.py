@@ -74,7 +74,7 @@ async def auth_pair(req: PairRequest):
     try:
         out = device_auth.pair(req.code)
     except AuthLocked as exc:
-        raise HTTPException(429, str(exc))
+        raise HTTPException(429, str(exc)) from exc
     if out is None:
         raise HTTPException(401, "Código inválido ou vencido.")
     return out
@@ -86,7 +86,7 @@ async def auth_token(req: RefreshRequest):
     try:
         out = device_auth.refresh(req.device_id, req.secret)
     except AuthLocked as exc:
-        raise HTTPException(429, str(exc))
+        raise HTTPException(429, str(exc)) from exc
     if out is None:
         raise HTTPException(401, "Aparelho não reconhecido: pareie de novo.")
     return out
@@ -140,7 +140,7 @@ async def passkey_register_begin(req: PasskeyCode, request: Request):
     try:
         return passkeys.begin_registration(req.code, _device_of(request))
     except PasskeyError as exc:
-        raise HTTPException(400, str(exc))
+        raise HTTPException(400, str(exc)) from exc
 
 
 @router.post("/passkey/register/finish")
@@ -148,7 +148,7 @@ async def passkey_register_finish(req: PasskeyRegisterFinish, request: Request):
     try:
         return passkeys.finish_registration(req.code, _device_of(request), req.credential)
     except PasskeyError as exc:
-        raise HTTPException(400, str(exc))
+        raise HTTPException(400, str(exc)) from exc
 
 
 @router.get("/passkey/status")
@@ -162,7 +162,7 @@ async def passkey_unlock_begin(req: PasskeySession, request: Request):
     try:
         return passkeys.begin_assertion(_device_of(request), unlock_action(req.session))
     except PasskeyError as exc:
-        raise HTTPException(400, str(exc))
+        raise HTTPException(400, str(exc)) from exc
 
 
 @router.post("/passkey/unlock/finish")
@@ -171,7 +171,7 @@ async def passkey_unlock_finish(req: PasskeyUnlockFinish, request: Request):
     try:
         passkeys.verify_assertion(req.ticket, device, unlock_action(req.session), req.credential)
     except PasskeyError as exc:
-        raise HTTPException(403, str(exc))
+        raise HTTPException(403, str(exc)) from exc
     unlocks.unlock(req.session, device)
     return {"unlocked": True}
 
@@ -199,7 +199,7 @@ async def push_subscribe(req: PushSub, request: Request):
     try:
         push.subscribe(device, req.model_dump())
     except ValueError as exc:
-        raise HTTPException(400, str(exc))
+        raise HTTPException(400, str(exc)) from exc
     return {"subscribed": True}
 
 
@@ -230,7 +230,7 @@ async def terminal_run(req: TerminalRun, request: Request):
     try:
         command = clean_command(req.command)
     except SkillError as exc:
-        raise HTTPException(400, str(exc))
+        raise HTTPException(400, str(exc)) from exc
     verdict = classify(command)
     if verdict["level"] == "blocked":
         raise HTTPException(400, f"Comando barrado: {verdict['reason']}.")
@@ -242,17 +242,17 @@ async def terminal_run(req: TerminalRun, request: Request):
             try:
                 challenge = passkeys.begin_assertion(device, action)
             except PasskeyError as exc:
-                raise HTTPException(400, str(exc))
+                raise HTTPException(400, str(exc)) from exc
             return JSONResponse({"needs": "digital", "reason": verdict["reason"], **challenge}, status_code=409)
         try:
             passkeys.verify_assertion(req.ticket, device, action, req.credential)
         except PasskeyError as exc:
-            raise HTTPException(403, str(exc))
+            raise HTTPException(403, str(exc)) from exc
     stream = shell.run(req.target, command, req.session, device)
     try:
         first = await stream.__anext__()  # erros de início (desligado, limite) viram HTTP em vez de quebrar o fluxo
     except SkillError as exc:
-        raise HTTPException(400, str(exc))
+        raise HTTPException(400, str(exc)) from exc
 
     async def body():
         yield first
@@ -275,7 +275,7 @@ async def terminal_gemini(req: TerminalGemini, request: Request):
     try:
         return await handoff.ask(req.prompt, req.session)
     except SkillError as exc:
-        raise HTTPException(400, str(exc))
+        raise HTTPException(400, str(exc)) from exc
 
 
 class ScreenOn(BaseModel):
@@ -396,9 +396,9 @@ async def _ask(message: str, session_id: str) -> str:
     except AgentStopped:
         return STOPPED_TEXT
     except AgentUnavailableError as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     except AgentError as exc:
-        raise HTTPException(status_code=502, detail=str(exc))
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
 @router.post("/chat", response_model=ChatResponse)
@@ -473,7 +473,7 @@ async def _lighting(call, *args):
     try:
         return await call(*args)
     except LightingError as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.get("/lighting/state")
@@ -516,7 +516,7 @@ async def _voice(call, *args):
     try:
         return await call(*args)
     except (STTError, TTSError) as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.post("/voice/transcribe")

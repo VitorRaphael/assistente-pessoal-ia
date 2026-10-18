@@ -32,6 +32,17 @@ class FakeBrain:
         yield dict(reply)
 
 
+from app.services import agent as agent_mod  # noqa: E402
+
+DIRECT_REPLY_REAL = agent_mod.DIRECT_REPLY
+
+
+@pytest.fixture(autouse=True)
+def _sem_resposta_direta(monkeypatch):
+    """A maioria dos testes do laço quer a 2ª rodada do LLM; os de resposta direta religam a lista real."""
+    monkeypatch.setattr(agent_mod, "DIRECT_REPLY", frozenset())
+
+
 def tool_call(name, **args):
     return {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": name, "arguments": args}}]}
 
@@ -552,3 +563,19 @@ def test_sem_assunto_reconhecido_nao_manda_todas_as_ferramentas():
     assert select_tools("liga a luz", names) == () or "set_ram_color" in select_tools("liga a luz da ram", names)
     assert "ler_arquivo" in select_tools("lê o arquivo notas.txt", names)
     assert select_tools("que legal, lindo dia", names) == ()                    # "legal"/"lindo" não são mais "ler"
+
+
+def test_acao_simples_do_llm_responde_sem_segunda_rodada(fake_lighting, monkeypatch):
+    """Depois de UMA ferramenta determinística bem-sucedida, o texto vem do render e o LLM não é chamado de novo (~5 s a menos)."""
+    monkeypatch.setattr(agent_mod, "DIRECT_REPLY", DIRECT_REPLY_REAL)
+    brain = FakeBrain([tool_call("turn_off_ram_lights")])   # só 1 resposta roteirizada: uma 2ª chamada ao LLM estouraria
+    out = asyncio.run(Agent(brain).run("apaga a luz da ram por favor, valeu", "direct-1"))
+    assert out == "Luzes da RAM apagadas." and len(brain.calls) == 1
+
+
+def test_resposta_direta_nao_vale_para_cadeia_nem_falha_nem_turno_contaminado(monkeypatch):
+    monkeypatch.setattr(agent_mod, "DIRECT_REPLY", DIRECT_REPLY_REAL)
+    from app.services.agent import direct_reply
+    assert direct_reply("turn_off_ram_lights", {}, {"ok": False, "error": "x"}) is None        # falha: o LLM explica
+    assert direct_reply("ler_arquivo", {}, {"ok": True}) is None                                  # fora da lista
+    assert direct_reply("set_ram_mode", '{"mode": "Rainbow"}', {"ok": True}) == "Efeito Rainbow aplicado na RAM."

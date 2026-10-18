@@ -58,14 +58,14 @@ class HandoffService:
             except TimeoutError:
                 proc.kill()
                 await proc.wait()
-                raise SkillError(f"O Gemini não respondeu em {int(settings.agy_timeout)} s.")
+                raise SkillError(f"O Gemini não respondeu em {int(settings.agy_timeout)} s.") from None
             except asyncio.CancelledError:  # botão de parar
                 proc.kill()
                 raise
         try:
             data = json.loads(out.decode(errors="replace"))
         except ValueError:
-            raise SkillError("Resposta inesperada do Antigravity CLI.")
+            raise SkillError("Resposta inesperada do Antigravity CLI.") from None
         if data.get("status") != "SUCCESS" or not str(data.get("response", "")).strip():
             raise SkillError(f"O Gemini não concluiu a tarefa (status {data.get('status')}).")
         return data
@@ -93,7 +93,7 @@ class HandoffService:
                 raise SkillError(f"Arquivo inexistente ou maior que {MAX_BYTES // 1024} KB.")
             text = p.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
-            raise SkillError("Não consegui ler o arquivo como texto.")
+            raise SkillError("Não consegui ler o arquivo como texto.") from None
         decision = dataguard.check_outbound(text, p, dataguard.PROJECT_ROOT)
         if not decision.allowed:
             raise blocked("Não enviei: " + "; ".join(decision.reasons) + ".")
