@@ -4,8 +4,8 @@
 "use strict";
 const JarvisOrb = (() => {
   const COLORS = {
-    offline: [84, 112, 128], idle: [95, 216, 255], listening: [255, 178, 63],
-    thinking: [142, 162, 255], speaking: [79, 240, 180], error: [255, 77, 92],
+    offline: [84, 112, 128], idle: [24, 168, 255], listening: [255, 128, 40],
+    thinking: [255, 204, 51], speaking: [56, 255, 176], error: [255, 70, 90],
   };
   // spin = rad/s · spawn = sinais/s · glow = brilho do núcleo · fps = taxa de quadros · ring = velocidade dos anéis
   const PRESET = {
@@ -140,7 +140,7 @@ const JarvisOrb = (() => {
       // halo e núcleo
       const glow = pre.glow * (0.8 + this.level * 0.5);
       const halo = g.createRadialGradient(this.cx, this.cy, 0, this.cx, this.cy, this.R * 1.9);
-      halo.addColorStop(0, rgb(0.34 * glow)); halo.addColorStop(0.35, rgb(0.1 * glow)); halo.addColorStop(1, rgb(0));
+      halo.addColorStop(0, rgb(0.45 * glow)); halo.addColorStop(0.4, rgb(0.15 * glow)); halo.addColorStop(1, rgb(0));
       g.fillStyle = halo; g.fillRect(0, 0, this.w, this.h);
 
       this.rings(g, rgb, now);
@@ -148,11 +148,11 @@ const JarvisOrb = (() => {
       // arestas em 3 faixas de profundidade (poucos traços de desenho)
       const bands = [[], [], []];
       for (const [a, c] of GRAPH.edges) { const d = (this.proj[a][2] + this.proj[c][2]) / 2; bands[d < 0.4 ? 0 : d < 0.7 ? 1 : 2].push([a, c]); }
-      const alphas = [0.1, 0.22, 0.42];
+      const alphas = [0.16, 0.34, 0.62];
       bands.forEach((list, i) => {
         g.beginPath();
         for (const [a, c] of list) { g.moveTo(this.proj[a][0], this.proj[a][1]); g.lineTo(this.proj[c][0], this.proj[c][1]); }
-        g.strokeStyle = rgb(alphas[i] * (0.6 + glow * 0.5)); g.lineWidth = i === 2 ? 1.1 : 0.8; g.stroke();
+        g.strokeStyle = rgb(alphas[i] * (0.65 + glow * 0.55)); g.lineWidth = i === 2 ? 1.25 : 0.9; g.stroke();
       });
 
       // sinais viajando pelas arestas
@@ -168,7 +168,7 @@ const JarvisOrb = (() => {
       // nós
       for (let i = 0; i < this.proj.length; i++) {
         const P = this.proj[i], inner = i >= SHELL, rad = (inner ? 1.6 : 1.9) * (0.5 + P[2] * 1.1) * P[3];
-        g.fillStyle = rgb((inner ? 0.42 : 0.28) + P[2] * 0.5);
+        g.fillStyle = rgb((inner ? 0.55 : 0.4) + P[2] * 0.55);
         g.beginPath(); g.arc(P[0], P[1], rad, 0, 6.2832); g.fill();
       }
 
@@ -205,7 +205,7 @@ const JarvisOrb = (() => {
       // alerta: anel dourado pulsando quando há uma aprovação esperando
       if (this.alertOn) {
         const k = 0.5 + 0.5 * Math.sin(now / 160);
-        g.beginPath(); g.lineWidth = 2; g.strokeStyle = `rgba(255,178,63,${0.25 + k * 0.6})`; g.arc(this.cx, this.cy, R * 1.55 + k * 4, 0, 6.2832); g.stroke();
+        g.beginPath(); g.lineWidth = 2; g.strokeStyle = `rgba(255,128,40,${0.25 + k * 0.6})`; g.arc(this.cx, this.cy, R * 1.55 + k * 4, 0, 6.2832); g.stroke();
       }
     }
   }

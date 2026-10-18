@@ -1,16 +1,16 @@
 /* JARVIS — interface HUD. Cor por estado em --c; todo o resto deriva dos tokens abaixo. */
 :root {
   --void: #02060b; --deep: #061521; --glass: rgba(9, 26, 38, .62); --glass-hi: rgba(14, 38, 54, .78);
-  --line: rgba(95, 216, 255, .16); --line-hi: rgba(95, 216, 255, .42);
-  --text: #d8f3ff; --dim: #7fa6b8; --faint: #4b6b7b;
-  --arc: #5fd8ff; --gold: #ffb23f; --violet: #8ea2ff; --mint: #4ff0b4; --crimson: #ff4d5c;
+  --line: rgba(40, 170, 255, .2); --line-hi: rgba(40, 170, 255, .5);
+  --text: #e2f5ff; --dim: #86b0c6; --faint: #4f7388;
+  --arc: #1fb0ff; --gold: #ffcc33; --orange: #ff8028; --mint: #38ffb0; --crimson: #ff4a5a;
   --c: var(--arc);
   --mono: ui-monospace, "SF Mono", "Roboto Mono", "DejaVu Sans Mono", Consolas, monospace;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --r: 14px; --ease: cubic-bezier(.2, .8, .2, 1);
 }
-body[data-state="listening"] { --c: var(--gold); }
-body[data-state="thinking"] { --c: var(--violet); }
+body[data-state="listening"] { --c: var(--orange); }
+body[data-state="thinking"] { --c: var(--gold); }
 body[data-state="speaking"] { --c: var(--mint); }
 body[data-state="error"] { --c: var(--crimson); }
 body[data-state="offline"] { --c: #6d8797; }
@@ -21,15 +21,29 @@ body {
   background: var(--void); color: var(--text); font: 16px/1.5 var(--sans);
   overflow: hidden; overscroll-behavior: none;
 }
-/* fundo: grade holográfica quase invisível + clarão que segue a cor do estado */
+/* fundo em camadas: clarão azul na cor do estado, pontos e grade técnica, hachuras diagonais e vinheta escura nas bordas (contraste) */
 body::before {
   content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
   background:
-    radial-gradient(ellipse 70% 46% at 50% 20%, color-mix(in srgb, var(--c) 17%, transparent), transparent 70%),
-    linear-gradient(rgba(95, 216, 255, .035) 1px, transparent 1px) 0 0 / 46px 46px,
-    linear-gradient(90deg, rgba(95, 216, 255, .035) 1px, transparent 1px) 0 0 / 46px 46px,
-    radial-gradient(ellipse at 50% 120%, #04101a, var(--void) 70%);
+    radial-gradient(ellipse at 50% 38%, transparent 38%, rgba(0, 3, 8, .88) 100%),
+    radial-gradient(ellipse 85% 52% at 50% 17%, color-mix(in srgb, var(--c) 34%, transparent), transparent 72%),
+    radial-gradient(ellipse 70% 38% at 50% 112%, rgba(10, 100, 210, .30), transparent 72%),
+    radial-gradient(rgba(60, 185, 255, .26) 1px, transparent 1.3px) 0 0 / 22px 22px,
+    linear-gradient(rgba(40, 160, 255, .055) 1px, transparent 1px) 0 0 / 88px 88px,
+    linear-gradient(90deg, rgba(40, 160, 255, .055) 1px, transparent 1px) 0 0 / 88px 88px,
+    repeating-linear-gradient(115deg, transparent 0 26px, rgba(40, 150, 255, .04) 26px 27px),
+    linear-gradient(180deg, #020a14, var(--void));
   transition: background .6s;
+}
+/* cantos de HUD fixos nas quatro pontas da tela */
+body::after {
+  content: ""; position: fixed; inset: 8px; pointer-events: none; z-index: 2; opacity: .55;
+  --k: rgba(40, 175, 255, .75);
+  background:
+    linear-gradient(var(--k), var(--k)) 0 0 / 22px 1.5px no-repeat, linear-gradient(var(--k), var(--k)) 0 0 / 1.5px 22px no-repeat,
+    linear-gradient(var(--k), var(--k)) 100% 0 / 22px 1.5px no-repeat, linear-gradient(var(--k), var(--k)) 100% 0 / 1.5px 22px no-repeat,
+    linear-gradient(var(--k), var(--k)) 0 100% / 22px 1.5px no-repeat, linear-gradient(var(--k), var(--k)) 0 100% / 1.5px 22px no-repeat,
+    linear-gradient(var(--k), var(--k)) 100% 100% / 22px 1.5px no-repeat, linear-gradient(var(--k), var(--k)) 100% 100% / 1.5px 22px no-repeat;
 }
 button { font: inherit; color: inherit; cursor: pointer; }
 :focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
@@ -62,10 +76,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .hub svg { width: 28px; height: 28px; fill: none; stroke: var(--c); stroke-width: 1.5; stroke-linecap: round; transition: transform .6s var(--ease); }
 .hub[aria-expanded="true"] svg { transform: rotate(90deg) scale(1.06); }
 .hub .core { fill: var(--c); stroke: none; }
-.hub .badge { position: absolute; top: 2px; right: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 10px var(--gold); animation: beat 1s ease-in-out infinite; }
+.hub .badge { position: absolute; top: 2px; right: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--orange); box-shadow: 0 0 10px var(--orange); animation: beat 1s ease-in-out infinite; }
 @keyframes beat { 50% { transform: scale(1.35); opacity: .7; } }
 
 /* palco da rede neural */
+.stage::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-200 -200 400 400'%3E%3Cg fill='none' stroke='%2328aaff' stroke-width='.7'%3E%3Ccircle r='190' stroke-opacity='.2' stroke-dasharray='2 5'/%3E%3Ccircle r='165' stroke-opacity='.12'/%3E%3Ccircle r='135' stroke-opacity='.1' stroke-dasharray='10 6'/%3E%3Cpath d='M-200 0H200M0-200V200' stroke-opacity='.08'/%3E%3Cpath d='M-141-141L141 141M141-141L-141 141' stroke-opacity='.05'/%3E%3C/g%3E%3Cg stroke='%2328aaff' stroke-opacity='.35' stroke-width='1.2'%3E%3Cpath d='M0-196v8M0 188v8M-196 0h8M188 0h8'/%3E%3C/g%3E%3C/svg%3E") 50% 47% / auto 128% no-repeat; }
 .stage { position: relative; height: clamp(190px, 34dvh, 330px); margin-top: 2px; }
 #orb { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; cursor: grab; }
 .status { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font: 600 11px/1.2 var(--mono); letter-spacing: .42em; text-indent: .42em; color: var(--c); text-transform: uppercase; pointer-events: none; text-shadow: 0 0 12px color-mix(in srgb, var(--c) 50%, transparent); transition: color .4s; }
@@ -101,7 +116,7 @@ textarea::placeholder { color: var(--faint); }
 .rbtn:disabled { opacity: .35; cursor: not-allowed; }
 .rbtn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 #mic { color: var(--arc); }
-#mic.rec { background: var(--gold); border-color: var(--gold); color: #1a0f00; animation: beat 1s ease-in-out infinite; }
+#mic.rec { background: var(--orange); border-color: var(--orange); color: #1a0900; animation: beat 1s ease-in-out infinite; }
 #send { color: #00222e; border-color: var(--arc); background: linear-gradient(135deg, #8ee8ff, var(--arc)); box-shadow: 0 0 20px rgba(95, 216, 255, .35); }
 #stop { color: #1a0004; border-color: var(--crimson); background: var(--crimson); }
 #stop svg { fill: currentColor; stroke: none; }
@@ -136,7 +151,7 @@ textarea::placeholder { color: var(--faint); }
 .item small { display: block; font-size: 12px; line-height: 1.3; color: var(--dim); }
 .pill { font: 600 10px/1 var(--mono); letter-spacing: .12em; padding: 5px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--dim); }
 .item[aria-pressed="true"] .pill, .item.on .pill { color: #02150f; background: var(--mint); border-color: var(--mint); }
-.item.study .ic { color: var(--violet); }
+.item.study .ic { color: var(--gold); }
 #studyNote { font-size: 11.5px; line-height: 1.4; color: var(--faint); padding: 0 6px 4px 6px; }
 #convs { display: flex; flex-direction: column; gap: 8px; padding-top: 2px; }
 .conv { border: 1px solid var(--line); border-radius: 12px; background: rgba(95, 216, 255, .03); padding: 9px 12px; cursor: pointer; transition: border-color .18s, background .18s; }
@@ -206,7 +221,7 @@ textarea::placeholder { color: var(--faint); }
 .lane .lvl { display: block; margin-top: 2px; font: 10px/1.2 var(--mono); color: var(--faint); letter-spacing: .06em; }
 .lane .stat { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 7px; font: 11.5px/1.3 var(--mono); color: var(--dim); }
 .lane .stat b { color: var(--text); font-weight: 600; }
-.lane .job { margin-top: 8px; padding: 6px 9px; border-radius: 8px; font-size: 12.5px; background: color-mix(in srgb, var(--violet) 14%, transparent); border: 1px solid color-mix(in srgb, var(--violet) 40%, transparent); overflow-wrap: anywhere; animation: beat 1.4s ease-in-out infinite; }
+.lane .job { margin-top: 8px; padding: 6px 9px; border-radius: 8px; font-size: 12.5px; background: color-mix(in srgb, var(--gold) 14%, transparent); border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); overflow-wrap: anywhere; animation: beat 1.4s ease-in-out infinite; }
 .lane .quota { margin-top: 7px; height: 4px; border-radius: 4px; background: rgba(95, 216, 255, .1); overflow: hidden; }
 .lane .quota i { display: block; height: 100%; background: var(--arc); }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
