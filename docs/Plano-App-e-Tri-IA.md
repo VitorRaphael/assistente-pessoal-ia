@@ -15,7 +15,7 @@ Checklist vivo. Marcar `[x]` ao concluir (com commit) e registrar no [[Diario-de
 | 2 | Registro de delegações + painel `/painel` + filtro de saída | **Feita** (falta só medir a cota real do Gemini) |
 | 3 | Janelas de conversa | **Feita** |
 | 4 | Ver PC e notebook no celular/tablet (Supervisão) | **Feita** (PC e notebook funcionando; falta só você abrir a aba Notebook no S24+) |
-| 0 | Medir o Jarvis local (por que o LLM é lento) | **Medida**, incluindo a iGPU (+43% na leitura, +27% na geração; falta decidir ligar no serviço) |
+| 0 | Medir o Jarvis local (por que o LLM é lento) | **Feita**, iGPU medida e LIGADA no serviço (+43% leitura, +27% geração) |
 | 5 | Handoffs automáticos Jarvis → Gemini / Claude | **Feita** (falta só medir a cota real do Antigravity, que gasta a assinatura: só com ordem sua) |
 | 6 | Modo estudo (professor + NotebookLM) | **Feita** (falta validar no celular e decidir a pasta de material) |
 
