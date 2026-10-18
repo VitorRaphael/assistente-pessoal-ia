@@ -55,10 +55,10 @@ class DelegationLog:
         return rec
 
     def record_cloud(self, executor: str, task: str, motivo: str, status: str, cota: int = 1, ms: int = 0, erro: str | None = None,
-                     session: str = "*") -> dict:
+                     session: str = "*", saiu_do_pc: bool = True) -> dict:
         """Chamada já concluída a uma IA da nuvem (usada pelos handoffs das próximas etapas)."""
         rec = {"id": next(self._ids), "ts": self._clock(), "session": session, "origem": "jarvis", "tarefa": str(redact(task[:_TASK_MAX])),
-               "executor": executor, "motivo": motivo, "status": status, "ms": ms, "cota": cota, "saiu_do_pc": True, "erro": erro}
+               "executor": executor, "motivo": motivo, "status": status, "ms": ms, "cota": cota, "saiu_do_pc": saiu_do_pc, "erro": erro}
         with self._lock:
             self._append(rec)
         return rec

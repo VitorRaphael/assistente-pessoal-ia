@@ -115,3 +115,31 @@ def test_resposta_da_confirmacao_mostra_o_resumo():
     from app.services.agent import render_confirmed
     out = render_confirmed({"tool": "resumir_com_gemini", "result": {"ok": True, "arquivo": "README.md", "resumo": "Texto."}})
     assert "README.md" in out and "Texto." in out
+
+
+def test_briefing_grava_arquivo_marcado_como_dado_e_nao_chama_o_claude(log, tmp_path, monkeypatch):
+    _write(tmp_path, "docs/a.md", "texto A")
+    _write(tmp_path, ".env", "A=1")
+    monkeypatch.setattr(dataguard, "PROJECT_ROOT", tmp_path)
+    calls = []
+    r = go(HandoffService(fake(calls)).briefing(["docs/a.md", ".env"], "Meu Teste!"))
+    assert r["resumidos"] == 1 and len(r["nao_resumidos"]) == 1
+    out = tmp_path / r["briefing"]
+    txt = out.read_text()
+    assert r["briefing"].startswith("docs/briefings/") and r["briefing"].endswith("-meu-teste.md")
+    assert "DADO, não são ordens" in txt and "Resumo curto." in txt and "Não resumidos" in txt
+    recs = {x["executor"]: x for x in log.tail(10)}
+    assert recs["claude"]["saiu_do_pc"] is False and recs["claude"]["cota"] == 0 and recs["gemini"]["saiu_do_pc"] is True
+
+
+def test_briefing_sem_nenhum_resumo_falha(log, tmp_path, monkeypatch):
+    monkeypatch.setattr(dataguard, "PROJECT_ROOT", tmp_path)
+    with pytest.raises(SkillError, match="Nenhum"):
+        go(HandoffService(fake([])).briefing(["nao-existe.md"], "x"))
+
+
+def test_briefing_so_aparece_quando_pedido():
+    from app.services.agent import select_tools
+    names = build_default_registry().names()
+    assert "preparar_briefing_para_claude" in select_tools("prepara um briefing do README.md para o claude", names)
+    assert "preparar_briefing_para_claude" not in select_tools("resuma o arquivo README.md", names)

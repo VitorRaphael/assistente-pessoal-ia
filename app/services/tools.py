@@ -246,6 +246,12 @@ async def _gemini_summary_tool(caminho) -> dict:
     return {"ok": True, **await handoff.summarize_file(str(caminho))}
 
 
+async def _claude_briefing_tool(caminhos, titulo="briefing") -> dict:
+    if isinstance(caminhos, str):
+        caminhos = [caminhos]
+    return {"ok": True, **await handoff.briefing(list(caminhos), str(titulo))}
+
+
 async def _files_search_tool(termo, dispositivo="notebook", caminho="~") -> dict:
     return {"ok": True, **await files.search(str(dispositivo), str(termo), str(caminho))}
 
@@ -522,6 +528,21 @@ def build_default_registry() -> ToolRegistry:
         title='Resumir com o Gemini',
         effect='Envia o conteúdo do arquivo "{caminho}" à nuvem (Gemini) para gerar um resumo. Só arquivos do projeto, sem segredos.',
         reversible=False,
+        sai_do_pc=True,
+    ))
+    registry.register(Tool(
+        name="preparar_briefing_para_claude",
+        description=("Gera, pelo Gemini (nuvem), resumos de até 5 arquivos DO PROJETO Jarvis e os guarda num arquivo em docs/briefings/ "
+                     "para o Claude ler depois. Não chama o Claude. Exige confirmação porque o conteúdo sai do PC."),
+        parameters={"type": "object", "properties": {
+            "caminhos": {"type": "array", "items": {"type": "string"}, "description": "Arquivos do projeto, ex.: [\"docs/contexto.md\"]"},
+            "titulo": {"type": "string", "description": "Nome curto do briefing"}},
+            "required": ["caminhos"]},
+        handler=_claude_briefing_tool,
+        tier=Tier.SENSITIVE,
+        title='Preparar briefing para o Claude',
+        effect='Envia o conteúdo dos arquivos {caminhos} à nuvem (Gemini) para resumir e grava os resumos em docs/briefings/ para o Claude ler. Só arquivos do projeto, sem segredos.',
+        reversible=True,
         sai_do_pc=True,
     ))
     registry.register(Tool(
