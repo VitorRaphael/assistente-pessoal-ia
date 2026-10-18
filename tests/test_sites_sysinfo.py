@@ -19,7 +19,7 @@ def run(coro):
 def opened(monkeypatch):
     urls, remote = [], []
 
-    async def fake_open(url):
+    async def fake_open(url, browser=None):
         urls.append(url)
         return url
 
@@ -44,7 +44,11 @@ def test_atalhos_abrem_a_url_da_tabela(opened):
 def test_no_notebook_so_pede_o_nome_fixo_ao_script(opened):
     urls, remote = opened
     run(SitesService().open("whatsapp", "notebook"))
-    assert remote == ["open site whatsapp"] and urls == []
+    assert remote == ["open site whatsapp firefox"] and urls == []   # Firefox é o padrão; o notebook tem o Chrome como navegador do sistema
+    run(SitesService().open("whatsapp", "notebook", "chrome"))
+    assert remote[-1] == "open site whatsapp chrome"
+    with pytest.raises(SkillError):
+        run(SitesService().open("whatsapp", "notebook", "netscape"))
 
 
 @pytest.mark.parametrize("site", ["https://evil.com", "rm -rf /", "", "gmail-3"])

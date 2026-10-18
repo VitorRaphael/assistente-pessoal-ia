@@ -13,7 +13,7 @@ from app.services.skills.base import SkillError
 from app.services.skills.files import files
 from app.services.skills.handoff import handoff
 from app.services.skills.launcher import launcher
-from app.services.skills.shell import clean_command, shell
+from app.services.skills.shell import classify, clean_command, shell
 from app.services.skills.media import ACTIONS, media, spotify_search_url
 from app.services.skills.sexta_feira import sexta_feira
 from app.services.skills.sites import sites
@@ -23,7 +23,7 @@ from app.services.skills.sysinfo import sysinfo
 from app.services.skills.tablet_repair import repair as _repair_tablet
 from app.services.skills.system import APPS, system
 
-from app.core.passkey import gate_active, unlocks
+from app.core.passkey import current_device, gate_active, unlocks
 from app.services.push import push
 
 log = logging.getLogger(__name__)
@@ -44,6 +44,7 @@ class Tool:
     sai_do_pc: bool = False   # o conteúdo sai do PC (nuvem)? mostrado na tela de aprovação
     show_full: tuple = ()     # argumentos que a tela de aprovação mostra por inteiro (já validados e sem segredos)
     needs_unlock: bool = False  # só roda com a conversa destravada pela digital (docs/Plano-Comandos-pelo-Telefone.md)
+    auto: Callable[[dict], bool] | None = None  # roda SEM cartão nem "confirmo" quando o aparelho está destravado e esta função aprova os argumentos
 
     def explain(self, args: dict, session: str) -> dict:
         """Texto da tela de aprovação, montado em código a partir da própria ferramenta (nunca pelo LLM)."""
@@ -98,7 +99,10 @@ class ToolRegistry:
             if isinstance(arguments, str):  # alguns modelos mandam os argumentos como texto JSON
                 arguments = json.loads(arguments or "{}")
             args = arguments or {}
-            if tool.tier is Tier.SENSITIVE and not confirmed:
+            if tool.tier is Tier.SENSITIVE and not confirmed and self._auto_ok(tool, args, session):
+                audit.record(session=session, tool=name, auto_aprovado=True, args=args)   # o aparelho passou pela digital ao abrir o app
+                result = await tool.handler(**args)
+            elif tool.tier is Tier.SENSITIVE and not confirmed:
                 confirmations.request(session, name, args, tool.explain(args, session))
                 push.approval_pending()
                 what = f"{name}({redact(args)})"  # o usuário confirma sabendo EXATAMENTE o que vai rodar
@@ -118,6 +122,16 @@ class ToolRegistry:
                      ms=round((time.monotonic() - started) * 1000))
         return result
 
+    @staticmethod
+    def _auto_ok(tool: "Tool", args: dict, session: str) -> bool:
+        """Aprovação automática: só com digital cadastrada, aparelho destravado (digital ao abrir o app) e argumentos que a própria ferramenta
+        considera de baixo risco. O turno que leu arquivo/web já nem chega aqui (o agente bloqueia ferramentas de efeito)."""
+        try:
+            return bool(tool.auto and tool.auto(args) and gate_active() and unlocks.is_unlocked(session, current_device.get()))
+        except Exception:
+            log.exception("falha ao avaliar a aprovação automática de %s", getattr(tool, "name", "?"))   # na dúvida, pede cartão
+            return False
+
     def cancel_pending(self, session: str) -> bool:
         return confirmations.cancel(session)
 
@@ -126,6 +140,7 @@ class ToolRegistry:
 
     async def confirm(self, session: str, device: str | None = None) -> dict | None:
         """O usuário disse 'confirmo': executa a ação pendente da sessão (ou None se não há/expirou)."""
+        device = device or current_device.get()   # "confirmo" digitado/falado: o aparelho vem da conexão
         peeked = confirmations.peek(session)
         if peeked is None:
             return None
@@ -242,8 +257,8 @@ async def _sleep_status() -> dict:
     return {"ok": True, **sleep.status()}
 
 
-async def _open_site_tool(site, destino="pc") -> dict:
-    return {"ok": True, **await sites.open(str(site), str(destino))}
+async def _open_site_tool(site, destino="pc", navegador=None, browser=None, **_) -> dict:   # `browser`: o modelo às vezes usa o nome em inglês
+    return {"ok": True, **await sites.open(str(site), str(destino), navegador or browser)}
 
 
 async def _system_status_tool(alvo="todos") -> dict:
@@ -503,13 +518,15 @@ def build_default_registry() -> ToolRegistry:
         description=(
             "Abre um atalho de site pelo NOME, no PC (padrão) ou no notebook. Atalhos: youtube, youtube-renato-cariani (canal do "
             "Renato Cariani), spotify, gmail-1 (e-mail da conta 1), gmail-2 (conta 2), whatsapp (WhatsApp Web), linkedin, github, "
-            "gemini, claude. Prefira esta ferramenta a open_url para estes sites. Use destino=\"notebook\" só se o usuário pedir."
+            "gemini, claude. Prefira esta ferramenta a open_url para estes sites. Use destino=\"notebook\" só se o usuário pedir. "
+            "Abre no Firefox por padrão; passe navegador=\"chrome\" só se o usuário pedir outro."
         ),
         parameters={
             "type": "object",
             "properties": {
                 "site": {"type": "string", "description": "Nome do atalho, ex.: gmail-1, whatsapp, youtube-renato-cariani"},
                 "destino": {"type": "string", "enum": devices.with_capability(SITES), "description": "Onde abrir (padrão: pc)"},
+                "navegador": {"type": "string", "enum": ["firefox", "chrome", "padrao"], "description": "Navegador (padrão: firefox)"},
             },
             "required": ["site"],
         },
@@ -574,6 +591,7 @@ def build_default_registry() -> ToolRegistry:
         effect='Cria o arquivo novo "{nome}" na pasta ~/Jarvis com um texto curto. Nunca sobrescreve um arquivo existente.',
         reversible=True,
         needs_unlock=True,
+        auto=lambda a: True,
     ))
     registry.register(Tool(
         name="apagar_arquivo",
@@ -645,6 +663,7 @@ def build_default_registry() -> ToolRegistry:
         effect='Abre um terminal vazio na pasta ~/Jarvis, na tela do aparelho escolhido (PC por padrão; "{dispositivo}" = notebook). O Jarvis não digita nada nele.',
         reversible=True,
         needs_unlock=True,
+        auto=lambda a: True,
     ))
     registry.register(Tool(
         name="abrir_gemini_no_terminal",
@@ -680,6 +699,7 @@ def build_default_registry() -> ToolRegistry:
         reversible=False,
         needs_unlock=True,
         show_full=("comando",),
+        auto=lambda a: classify(str(a.get("comando", "")))["level"] == "normal",
     ))
     registry.register(Tool(
         name="energia",
@@ -708,6 +728,7 @@ def build_default_registry() -> ToolRegistry:
         title='Mostrar notificação',
         effect='Mostra na tela a mensagem: "{texto}".',
         reversible=True,
+        auto=lambda a: True,
     ))
     registry.register(Tool(
         name="abrir_app_no_aparelho",
@@ -721,6 +742,7 @@ def build_default_registry() -> ToolRegistry:
         title='Abrir aplicativo',
         effect='Abre o aplicativo "{app}" (da lista fixa).',
         reversible=True,
+        auto=lambda a: True,
     ))
     registry.register(Tool(
         name="ver_auditoria",

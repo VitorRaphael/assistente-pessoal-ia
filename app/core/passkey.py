@@ -11,6 +11,7 @@ import json
 import secrets
 import threading
 import time
+from contextvars import ContextVar
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -198,7 +199,7 @@ class SessionUnlocks:
     """Conversa destravada pela digital: vale enquanto houver uso (ociosidade) e até um teto absoluto; o Parar trava tudo.
     Em memória de propósito: reiniciar o Jarvis trava todas as sessões."""
 
-    def __init__(self, idle: float = 900.0, maximum: float = 3600.0, clock=time.monotonic) -> None:
+    def __init__(self, idle: float = 1800.0, maximum: float = 28800.0, clock=time.monotonic) -> None:
         self.idle, self.maximum, self._clock = idle, maximum, clock
         self._items: dict[str, dict] = {}
 
@@ -222,6 +223,27 @@ class SessionUnlocks:
         item = self._items.get(session)
         return bool(item) and self.is_unlocked(session, item["device"], touch=True)
 
+    def device_unlocked(self, device_id: str) -> bool:
+        """O aparelho passou pela digital (ao abrir o app) e ainda vale (ociosidade/teto)?"""
+        now = self._clock()
+        return any(it["device"] == device_id and now - it["last"] <= self.idle and now - it["start"] <= self.maximum for it in self._items.values())
+
+    def attach(self, session: str, device_id: str) -> bool:
+        """Conversa nova/aberta num aparelho já destravado: herda o desbloqueio SEM nova digital. Aparelho travado: não faz nada."""
+        if not self.device_unlocked(device_id):
+            return False
+        now = self._clock()
+        start = min((it["start"] for it in self._items.values() if it["device"] == device_id), default=now)   # o teto conta desde a digital
+        self._items[session] = {"device": device_id, "last": now, "start": start}
+        return True
+
+    def lock_device(self, device_id: str) -> int:
+        """O app saiu da tela: trava todas as conversas deste aparelho."""
+        gone = [s for s, it in self._items.items() if it["device"] == device_id]
+        for s in gone:
+            del self._items[s]
+        return len(gone)
+
     def lock(self, session: str) -> bool:
         return self._items.pop(session, None) is not None
 
@@ -243,3 +265,5 @@ def unlock_action(session: str) -> dict:
 
 passkeys = Passkeys()
 unlocks = SessionUnlocks()
+# Aparelho que fez o pedido atual (WebSocket/rota de chat): as ferramentas conferem o desbloqueio DELE, não de qualquer aparelho.
+current_device: ContextVar[str | None] = ContextVar("jarvis_current_device", default=None)

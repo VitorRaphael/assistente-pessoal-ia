@@ -313,13 +313,14 @@ declare -A SITE_URLS=(
 )
 
 open_site() {
-  need_args 1 1; local name="${REST[0]}"
+  need_args 1 2; local name="${REST[0]}" nav="${REST[1]:-padrao}" exe
   [[ "$name" =~ ^[a-z0-9-]{1,32}$ ]] || die "nome de site inválido"
   local url="${SITE_URLS[$name]:-}"
   [[ -n "$url" ]] || die "site não permitido: $name"
-  command -v xdg-open >/dev/null || die "xdg-open ausente"
-  nohup setsid xdg-open "$url" >/dev/null 2>&1 </dev/null &
-  echo "site: aberto $name"
+  case "$nav" in firefox) exe=firefox ;; chrome) exe=google-chrome ;; padrao) exe=xdg-open ;; *) die "navegador inválido" ;; esac
+  command -v "$exe" >/dev/null || { exe=xdg-open; command -v xdg-open >/dev/null || die "xdg-open ausente"; }   # sem o navegador pedido, usa o padrão
+  nohup setsid "$exe" "$url" >/dev/null 2>&1 </dev/null &
+  echo "site: aberto $name ($nav)"
 }
 
 # Estado da máquina, somente leitura (/proc e /sys), em linhas chave=valor para o Jarvis interpretar.

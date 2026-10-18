@@ -62,9 +62,13 @@ def test_url_invalida(raw):
         validate_url(raw)
 
 
-def test_open_url_usa_xdg_open(spawned):
-    assert run(SystemService().open_url("gemini.google.com")) == "https://gemini.google.com"
+def test_open_url_usa_o_navegador_pedido_e_cai_no_xdg_open(spawned):
+    assert run(SystemService().open_url("gemini.google.com", "padrao")) == "https://gemini.google.com"
     assert spawned[0][0] == ["xdg-open", "https://gemini.google.com"]
+    run(SystemService().open_url("gemini.google.com", "firefox"))   # o `which` do teste devolve caminho para tudo
+    assert spawned[1][0] == ["firefox", "https://gemini.google.com"]
+    run(SystemService().open_url("gemini.google.com"))              # sem pedido: o padrão do Jarvis é o Firefox (browser_preferido)
+    assert spawned[2][0][0] == "firefox"
 
 
 def test_ferramentas_via_registry_nunca_levantam(spawned):

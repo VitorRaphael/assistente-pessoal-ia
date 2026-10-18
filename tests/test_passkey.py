@@ -363,3 +363,66 @@ def test_supervisao_ligada_avisa_nas_maquinas(api, monkeypatch):
     assert c.post("/screens/on", json={}).json() == {"ligado": True}
     asyncio.run(asyncio.sleep(0))
     assert {d for d, _ in sent} <= {"pc", "notebook"}
+
+
+# ---- digital ao abrir o app (desbloqueio por aparelho) e aprovação automática ----
+def test_desbloqueio_por_aparelho_herdado_por_conversas_novas_e_travado_ao_sair():
+    t = [0.0]
+    u = SessionUnlocks(idle=1800, maximum=28800, clock=lambda: t[0])
+    assert u.attach("s2", "d1") is False                       # aparelho travado: nada herda
+    u.unlock("s1", "d1")
+    assert u.device_unlocked("d1") and not u.device_unlocked("d2")
+    assert u.attach("s2", "d1") and u.is_unlocked("s2", "d1")  # conversa nova herda, sem nova digital
+    assert not u.is_unlocked("s2", "d2")                       # outro aparelho continua de fora
+    assert u.lock_device("d1") == 2 and not u.device_unlocked("d1") and not u.is_unlocked("s1", "d1")
+    assert u.attach("s3", "d1") is False                       # app saiu da tela: precisa da digital de novo
+
+
+def test_rotas_attach_e_lock_device(api):
+    c, pk, routes, _ = api
+    phone = _cadastra(c, pk)
+    assert c.post("/passkey/attach", json={"session": "nova"}).json() == {"unlocked": False}   # travado: não herda
+    _destrava(c, pk, phone, "s1")
+    assert c.post("/passkey/attach", json={"session": "nova"}).json() == {"unlocked": True}
+    assert c.get("/passkey/status?session=nova").json()["unlocked"] is True
+    assert c.post("/passkey/lock-device").json() == {"locked": 2}
+    assert c.get("/passkey/status?session=nova").json()["unlocked"] is False and c.get("/passkey/status?session=s1").json()["unlocked"] is False
+
+
+def test_aprovacao_automatica_so_com_aparelho_destravado_e_comando_de_baixo_risco(api, monkeypatch):
+    import asyncio
+
+    from app.core.passkey import current_device
+    from app.services import tools as tools_mod
+    c, pk, routes, _ = api
+    monkeypatch.setattr(tools_mod, "unlocks", routes.unlocks)
+    monkeypatch.setattr(tools_mod, "gate_active", lambda: True)
+    reg = tools_mod.build_default_registry()
+    ran = []
+
+    async def fake(**kw):
+        ran.append(kw)
+        return {"ok": True}
+    originals = {n: reg.get(n).handler for n in ("executar_comando", "energia")}
+    for n in originals:
+        object.__setattr__(reg.get(n), "handler", fake)
+    try:
+        phone = _cadastra(c, pk)
+        current_device.set("dev1")
+        travado = asyncio.run(reg.execute("executar_comando", {"dispositivo": "pc", "comando": "ls -la"}, "auto1"))
+        assert travado["needs_confirmation"] and ran == []                       # app travado: nada roda sozinho
+        _destrava(c, pk, phone, "auto1")
+        ok = asyncio.run(reg.execute("executar_comando", {"dispositivo": "pc", "comando": "ls -la"}, "auto1"))
+        assert ok == {"ok": True} and len(ran) == 1                              # destravado + comando comum: roda direto, sem cartão
+        risco = asyncio.run(reg.execute("executar_comando", {"dispositivo": "pc", "comando": "sudo systemctl restart jarvis"}, "auto1"))
+        assert risco["needs_confirmation"] and len(ran) == 1                     # sudo continua pedindo confirmação
+        energia = asyncio.run(reg.execute("energia", {"dispositivo": "notebook", "acao": "desligar"}, "auto1"))
+        assert energia["needs_confirmation"] and len(ran) == 1                   # irreversível: só com "confirmo"
+        done = asyncio.run(reg.confirm("auto1"))                                 # "confirmo" falado: o aparelho vem da conexão (contextvar)
+        assert done["result"] == {"ok": True} and len(ran) == 2
+        current_device.set("outro-aparelho")
+        assert asyncio.run(reg.execute("executar_comando", {"dispositivo": "pc", "comando": "ls"}, "auto1"))["needs_confirmation"]   # outro aparelho não herda
+    finally:
+        for n, h in originals.items():
+            object.__setattr__(reg.get(n), "handler", h)
+        current_device.set(None)

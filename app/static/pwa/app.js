@@ -338,6 +338,7 @@ async function refreshTitle() {
 function switchTo(id) {
   if (busy) { add("note", "Aguarde a resposta terminar ou toque em parar antes de trocar de conversa."); return; }
   session = id; try { localStorage.setItem("jarvis.sid", id); } catch (e) {}
+  if (!DEMO && hasPasskey && !locked) jarvisPasskey.attach(id).catch(() => {});   // a conversa herda o desbloqueio do aparelho: sem nova digital
   closeDeck(); log.textContent = "";
   loadHistory();
   if (ws) ws.close(); else connect();   // reconecta já com a sessão escolhida
@@ -780,6 +781,7 @@ function demoBoot() {
   $("curTitle").textContent = "Demonstração";
   const q = new URLSearchParams(location.search);
   if (q.has("live")) { liveOn = true; paintLive(); setState("idle"); }
+  if (q.has("lock")) { lockEl.hidden = false; }   // só para ver a tela de bloqueio
   if (q.has("still")) document.body.classList.add("still");   // sem transições: captura de tela determinística
   if (q.get("state")) setState(q.get("state"));
   if (q.has("alert")) orb.alert(true), ($("hubBadge").hidden = false);
@@ -788,8 +790,46 @@ function demoBoot() {
   else if (open && MODS[open]) openModule(open);
 }
 
+// ---------------------------------------------------------------- bloqueio do app pela digital
+// A digital é pedida AO ABRIR o app e sempre que ele sai da tela (fechar e reabrir 2 s depois pede de novo). Destravado, as ações
+// comuns rodam direto pela voz ou texto, sem cartão nem digital no meio da conversa.
+const lockEl = $("lock");
+let locked = false, authBusy = false, hasPasskey = false;
+try { hasPasskey = localStorage.getItem("jarvis.haspk") === "1"; } catch (e) {}
+function showLock(msg) {
+  locked = true; lockEl.hidden = false; if (liveOn) stopLive();
+  $("lockMsg").textContent = msg || "Toque para desbloquear com a sua digital.";
+}
+async function tryUnlock() {
+  if (authBusy) return;
+  authBusy = true; $("lockBtn").disabled = true;
+  try { await jarvisPasskey.unlock(session); locked = false; lockEl.hidden = true; }
+  catch (e) { $("lockMsg").textContent = "Não consegui confirmar a digital. Toque para tentar de novo."; }
+  finally { authBusy = false; $("lockBtn").disabled = false; }
+}
+$("lockBtn").addEventListener("click", tryUnlock);
+function lockNow() {   // o app saiu da tela: trava aqui e no servidor (ao reabrir, a digital é pedida de novo)
+  if (!hasPasskey || authBusy || DEMO) return;
+  showLock();
+  fetch("/passkey/lock-device", { method: "POST", keepalive: true }).catch(() => {});
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden) lockNow(); else if (locked && !authBusy) tryUnlock(); });
+addEventListener("pagehide", lockNow);
+async function bootLock() {
+  if (DEMO) return;
+  if (hasPasskey) showLock("Verificando…");   // sem esperar a rede: nunca mostra o app aberto antes da digital
+  try {
+    const st = await jarvisPasskey.status(session);
+    hasPasskey = !!st.registered;
+    try { localStorage.setItem("jarvis.haspk", hasPasskey ? "1" : "0"); } catch (e) {}
+    if (hasPasskey && !st.unlocked) { showLock(); tryUnlock(); }
+    else { locked = false; lockEl.hidden = true; }
+  } catch (e) { if (hasPasskey) showLock("Sem conexão. Toque para tentar de novo."); }
+}
+
 // ---------------------------------------------------------------- partida
 refreshControls();
+bootLock();
 if (DEMO) demoBoot();
 else (async () => {
   const paired = await jarvisAuth.pairFromHash();   // abriu o link do PC? troca o código pela credencial deste aparelho

@@ -121,6 +121,16 @@ textarea::placeholder { color: var(--faint); }
 #stop { color: #1a0004; border-color: var(--crimson); background: var(--crimson); }
 #stop svg { fill: currentColor; stroke: none; }
 
+/* ---------- bloqueio por digital ---------- */
+.lock { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; text-align: center;
+        background: radial-gradient(ellipse at 50% 38%, rgba(10, 80, 150, .42), rgba(1, 5, 10, .985) 70%); backdrop-filter: blur(14px); }
+.lock-ring { width: 120px; height: 120px; fill: none; stroke: var(--arc); stroke-width: .9; stroke-linecap: round; filter: drop-shadow(0 0 14px rgba(31, 176, 255, .6)); animation: spin 14s linear infinite; }
+.lock-ring .core { fill: var(--arc); stroke: none; }
+.lock b { font: 600 15px/1 var(--mono); letter-spacing: .5em; text-indent: .5em; color: var(--arc); }
+.lock p { margin: 0; max-width: 280px; color: var(--dim); font: 13px/1.5 var(--mono); }
+.lock .btn { height: 50px; padding: 0 34px; font-size: 16px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
 /* ---------- painel do hub (único lugar dos comandos) ---------- */
 #deck { position: fixed; inset: 0; z-index: 30; display: flex; visibility: hidden; transition: visibility 0s .3s; }
 #deck.open { visibility: visible; transition: none; }

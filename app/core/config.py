@@ -76,6 +76,7 @@ class Settings(BaseSettings):
     screen_max_minutes: float = 30.0
     screen_min_interval: float = 0.15  # segundos entre capturas reais
     screen_width: int = 1280
+    browser_preferido: str = "firefox"  # navegador dos atalhos de site quando o usuário não pede outro (firefox | chrome | padrao)
     screen_notify: bool = True  # avisa no PC e no notebook quando a Supervisão liga (desligado nos testes)
     screen_nice: int = 10  # prioridade baixa do capturador (0 = normal)
     screen_persistent: bool = True  # PC: sessão do portal aberta enquanto alguém olha (scripts/screen_stream.py)

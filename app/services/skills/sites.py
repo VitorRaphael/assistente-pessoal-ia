@@ -9,6 +9,7 @@ import logging
 from pathlib import Path
 
 from app.services.devices import SITES as CAP_SITES, devices
+from app.core.config import settings
 from app.services.skills.base import SkillError
 from app.services.skills.system import system, validate_url
 from app.services.text import normalize
@@ -63,17 +64,21 @@ class SitesService:
             raise SkillError(f"Site desconhecido: {name!r}. Disponíveis: {', '.join(sorted(sites))}")
         return key, sites[key]
 
-    async def open(self, name: str, target: str = "pc") -> dict:
+    async def open(self, name: str, target: str = "pc", browser: str | None = None) -> dict:
         target = devices.target(target or "pc", CAP_SITES).id
         key, (url, label) = self.resolve(name)
+        nav = (browser or settings.browser_preferido or "padrao").lower().strip()
+        nav = {"google-chrome": "chrome", "padrão": "padrao", "default": "padrao"}.get(nav, nav)
+        if nav not in ("firefox", "chrome", "padrao"):
+            raise SkillError("Navegador inválido: use firefox, chrome ou padrao.")
         if target == "pc":
-            await system.open_url(url)
+            await system.open_url(url, nav)
         else:
             if key not in NOTEBOOK_SITES:
                 raise SkillError(f"{label} só está disponível no PC (o notebook só abre os atalhos fixos)")
-            await devices.run(devices.get(target), "open", "site", key)
-        log.info("site aberto: %s em %s", key, target)
-        return {"site": key, "label": label, "target": target}
+            await devices.run(devices.get(target), "open", "site", key, nav)
+        log.info("site aberto: %s em %s (%s)", key, target, nav)
+        return {"site": key, "label": label, "target": target, "navegador": nav}
 
 
 sites = SitesService()

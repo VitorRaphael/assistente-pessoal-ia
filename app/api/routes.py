@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 from app.core.config import origin_allowed, settings
 from app.core.dataguard import check_outbound
-from app.core.passkey import PasskeyError, passkeys, unlock_action, unlocks
+from app.core.passkey import PasskeyError, current_device, passkeys, unlock_action, unlocks
 from app.core.security import extract_token, token_valid
 from app.services.delegation import delegations
 from app.core.deviceauth import AuthLocked, device_auth
@@ -175,6 +175,18 @@ async def passkey_unlock_finish(req: PasskeyUnlockFinish, request: Request):
         raise HTTPException(403, str(exc)) from exc
     unlocks.unlock(req.session, device)
     return {"unlocked": True}
+
+
+@router.post("/passkey/attach")
+async def passkey_attach(req: PasskeySession, request: Request):
+    """Conversa nova ou aberta num aparelho que já está destravado: herda o desbloqueio, sem pedir a digital de novo."""
+    return {"unlocked": unlocks.attach(req.session, _device_of(request))}
+
+
+@router.post("/passkey/lock-device")
+async def passkey_lock_device(request: Request):
+    """O app saiu da tela (ou fechou): trava tudo deste aparelho. Ao reabrir, a digital é pedida de novo."""
+    return {"locked": unlocks.lock_device(_device_of(request))}
 
 
 @router.post("/passkey/lock")
@@ -424,7 +436,8 @@ async def _ask(message: str, session_id: str) -> str:
 
 
 @router.post("/chat", response_model=ChatResponse)
-async def chat(req: ChatRequest):
+async def chat(req: ChatRequest, request: Request):
+    current_device.set(device_auth.verify_token(extract_token(request.headers)))   # aparelho que pediu (desbloqueio por aparelho)
     async with lighting.activity(State.THINKING):
         return ChatResponse(response=await _ask(req.message, req.session_id))
 
@@ -635,6 +648,7 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = DEFAULT_SESSION, r
     if not token_valid(token):  # aceita e fecha: fechar antes do accept vira 403 e o navegador nunca vê o código 4401
         await ws.close(code=4401)
         return
+    current_device.set(device_auth.verify_token(token))  # as ferramentas desta conexão conferem o desbloqueio DESTE aparelho
     await ws.send_json({"type": "ready", "message": f"{settings.app_name} online"})
     live = {"on": False, "speaker": None}   # conversa ao vivo: a resposta também vem em áudio, frase por frase
     turn: asyncio.Task | None = None

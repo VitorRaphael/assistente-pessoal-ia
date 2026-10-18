@@ -10,6 +10,7 @@ import shutil
 import subprocess
 from urllib.parse import urlparse
 
+from app.core.config import settings
 from app.services.skills.base import SkillError, graphical_env
 
 log = logging.getLogger(__name__)
@@ -28,6 +29,7 @@ ALIASES: dict[str, str] = {
     "editor": "editor de texto", "bloco de notas": "editor de texto", "notas": "editor de texto",
     "calc": "calculadora",
 }
+BROWSERS = {"firefox": "firefox", "chrome": "google-chrome", "google-chrome": "google-chrome", "chromium": "chromium"}   # "padrao" não está aqui: usa o xdg-open
 URL_OPENER = "xdg-open"  # abre no navegador padrão da sessão (Firefox)
 ALLOWED_SCHEMES = {"http", "https"}
 _SCHEME_PREFIX = re.compile(r"^[a-z][a-z0-9+.-]*:(?!\d)", re.I)  # "esquema:" (mas não "host:8080")
@@ -76,12 +78,14 @@ class SystemService:
         log.info("aplicativo aberto: %s", canonical)
         return canonical
 
-    async def open_url(self, url: str) -> str:
+    async def open_url(self, url: str, browser: str | None = None) -> str:
         clean = validate_url(url)
-        if shutil.which(URL_OPENER) is None:
-            raise SkillError(f"'{URL_OPENER}' não está instalado nesta máquina")
+        exe = BROWSERS.get((browser or settings.browser_preferido or "padrao").lower().strip())
+        argv = [exe, clean] if exe and shutil.which(exe) else [URL_OPENER, clean]   # sem o navegador pedido, cai no padrão da sessão
+        if shutil.which(argv[0]) is None:
+            raise SkillError(f"'{argv[0]}' não está instalado nesta máquina")
         try:
-            await asyncio.to_thread(self._spawn, [URL_OPENER, clean])
+            await asyncio.to_thread(self._spawn, argv)
         except OSError as exc:
             raise SkillError(f"Não consegui abrir a URL: {exc}") from exc
         log.info("URL aberta: %s", clean)

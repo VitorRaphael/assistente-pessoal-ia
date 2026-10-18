@@ -66,5 +66,7 @@ const jarvisPasskey = (() => {
     return true;
   }
 
-  return { supported, sign, registerFromHash, registerFromText, unlock, status, lock: (session) => post("/passkey/lock", { session }) };
+  const attach = (session) => post("/passkey/attach", { session });   // conversa nova num aparelho já destravado: sem nova digital
+
+  return { supported, attach, sign, registerFromHash, registerFromText, unlock, status, lock: (session) => post("/passkey/lock", { session }) };
 })();
