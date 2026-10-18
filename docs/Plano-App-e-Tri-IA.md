@@ -41,8 +41,9 @@ Checklist vivo. Marcar `[x]` ao concluir (com commit) e registrar no [[Diario-de
 ## Etapa 4 — Ver o PC e o notebook no tablet
 Achados (2026-10-17): o PC roda GNOME 50 em Wayland; a captura direta do GNOME (`org.gnome.Shell.Screenshot`) é **negada** a programas comuns. Caminho viável: portal ScreenCast/PipeWire (há `pipewiresrc`, `jpegenc` e `python3-gi` no sistema), que pede **uma autorização única na tela do PC**. O monitor do PC é o virtual `DP-1` 3072x1920 (o mesmo que o tablet mostra pelo Moonlight). O notebook precisa de uma ação nova `screenshot` no script restrito (o usuário copia o script) e de saber se lá é Wayland ou X11. Regras: modo "Supervisão" ligado só por pedido do usuário, desliga sozinho, imagem só na memória, nunca vai ao LLM nem à nuvem, auditado.
 - [x] PC: serviço `app/services/screen.py` + capturador `scripts/screen_portal.py` (portal ScreenCast, 1 quadro por vez, permissão lembrada em `data/screen_token.json`); rotas `/screens`, `/screens/on|off`, `/screens/pc.jpg`; botão Parar também desliga; tela "Supervisão" no app (telefone e tablet). 6 testes (capturador falso).
-- [ ] PC: autorizar uma vez na tela do PC e validar a imagem de verdade (depende do usuário)
-- [ ] Notebook: ação `screenshot` no script restrito + nova imagem na mesma tela
+- [x] PC: autorizado e validado no S24+ (tela cheia, proporção, fluidez ~3 quadros/s)
+- [x] Notebook (código): ação `screen shot [largura]` no script restrito (capturador embutido, cópia idêntica a `scripts/screen_portal.py`, conferida por teste); serviço com fonte por aparelho; rota `/screens/notebook.jpg`; abas PC | Notebook no app; SSH reaproveitado (ControlMaster) para não refazer o handshake a cada quadro.
+- [ ] Notebook (usuário): copiar `scripts/sexta-feira` para `~/.local/bin/sexta-feira` no notebook; instalar `gstreamer1.0-tools gstreamer1.0-pipewire python3-gi` se faltar; clicar em "Compartilhar" na tela do notebook na 1ª vez; validar
 - [ ] (se o print não bastar) transmissão ao vivo
 
 ## Etapa 5 — Handoffs automáticos

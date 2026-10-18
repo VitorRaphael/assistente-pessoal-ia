@@ -1,16 +1,20 @@
-"""Supervisão: imagem da tela do PC para o telefone/tablet.
+"""Supervisão: imagem da tela do PC e do notebook para o telefone/tablet.
 
 Regras (acordadas com o usuário): o modo só liga a pedido, desliga sozinho, a imagem fica só
 na memória (o arquivo temporário é apagado na hora), nunca vai ao LLM nem à nuvem, e cada
-ligar/desligar/captura fica na auditoria. A captura em si é feita por `scripts/screen_portal.py`
-(portal ScreenCast; a 1ª vez pede um clique NA TELA DO PC).
+ligar/desligar/captura fica na auditoria. Só se captura o aparelho que alguém está olhando.
+- PC: `scripts/screen_portal.py` (portal ScreenCast; a 1ª vez pede um clique NA TELA DO PC).
+- Notebook: ação `screen shot` do script restrito, por SSH (idem, 1 clique na tela do notebook).
 """
 import asyncio
+import base64
+import binascii
 import json
 import logging
 import os
 import tempfile
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 from app.core.config import settings
@@ -19,17 +23,26 @@ from app.core.security import audit
 log = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[2]
+SOURCES = ("pc", "notebook")
+ERROR_BACKOFF = 3.0  # segundos antes de tentar de novo depois de um erro (não martelar o SSH)
+AUTH_HINT_AFTER = 4.0  # captura demorando mais que isso = provavelmente esperando o clique de autorização
+
+
+@dataclass
+class Source:
+    frame: bytes | None = None
+    ts: float = 0.0
+    seq: int = 0
+    state: str = "desligado"  # desligado | ocioso | capturando | autorizando | erro
+    error: str = ""
+    task: asyncio.Task | None = None
+    error_ts: float = 0.0
 
 
 class ScreenService:
     def __init__(self) -> None:
         self._until = 0.0
-        self._frame: bytes | None = None
-        self._frame_ts = 0.0
-        self._seq = 0
-        self._state = "desligado"  # desligado | ocioso | capturando | autorizando | erro
-        self._error = ""
-        self._task: asyncio.Task | None = None
+        self._src = {name: Source() for name in SOURCES}
         self._clock = time.monotonic
 
     # --- modo ---------------------------------------------------------
@@ -38,10 +51,15 @@ class ScreenService:
             self._expire("tempo")
         return self._until > 0
 
+    def _reset(self) -> None:
+        for s in self._src.values():
+            if s.task and not s.task.done():
+                s.task.cancel()
+        self._src = {name: Source() for name in SOURCES}
+
     def _expire(self, why: str) -> None:
         self._until = 0.0
-        self._frame = None
-        self._state = "desligado"
+        self._reset()
         audit.record(session="*", tool="supervisao_desligada", tier="action", ok=True, motivo=why)
 
     def enable(self, minutes: float | None = None) -> dict:
@@ -49,64 +67,96 @@ class ScreenService:
         was = self._active()
         self._until = self._clock() + m * 60
         if not was:
-            self._state, self._error = "ocioso", ""
+            for s in self._src.values():
+                s.state = "ocioso"
         audit.record(session="*", tool="supervisao_ligada", tier="action", ok=True, minutos=m)
         return self.status()
 
     def disable(self, why: str = "usuario") -> dict:
         if self._until:
-            if self._task and not self._task.done():
-                self._task.cancel()
             self._expire(why)
         return self.status()
 
     def status(self) -> dict:
         active = self._active()
-        return {
-            "ligado": active,
-            "expira_em": max(0, int(self._until - self._clock())) if active else 0,
-            "pc": {
-                "estado": self._state,
-                "tem_imagem": self._frame is not None,
-                "idade": round(self._clock() - self._frame_ts, 1) if self._frame else None,
-                "erro": self._error,
-            },
-        }
+        out = {"ligado": active, "expira_em": max(0, int(self._until - self._clock())) if active else 0}
+        for name, s in self._src.items():
+            out[name] = {
+                "estado": s.state,
+                "tem_imagem": s.frame is not None,
+                "idade": round(self._clock() - s.ts, 1) if s.frame else None,
+                "erro": s.error,
+            }
+        return out
 
     # --- captura ------------------------------------------------------
+    def seq_of(self, device: str = "pc") -> int:
+        return self._src[device].seq
+
     @property
     def seq(self) -> int:
-        return self._seq
+        return self._src["pc"].seq
 
-    async def fresh(self, after: int | None = None) -> bytes | None:
+    async def fresh(self, after: int | None = None, device: str = "pc") -> bytes | None:
         """Quadro mais novo que o `after` (número do último quadro que o cliente já tem). Se o cliente já está
         em dia, espera uma captura nova em vez de reenviar a mesma imagem."""
         if not self._active():
             return None
-        if self._frame is not None and after is not None and after != self._seq:
-            return self._frame  # já existe um quadro mais novo que o do cliente
-        if self._task is None or self._task.done():
-            wait = settings.screen_min_interval - (self._clock() - self._frame_ts)
-            if wait > 0 and self._frame is not None:
+        s = self._src[device]
+        if s.frame is not None and after is not None and after != s.seq:
+            return s.frame  # já existe um quadro mais novo que o do cliente
+        if s.task is None or s.task.done():
+            gap = ERROR_BACKOFF if s.state == "erro" else settings.screen_min_interval
+            last = s.error_ts if s.state == "erro" else s.ts
+            wait = gap - (self._clock() - last)
+            if wait > 0 and (s.frame is not None or s.state == "erro"):
                 await asyncio.sleep(wait)
-            if self._task is None or self._task.done():
-                self._task = asyncio.create_task(self._capture())
-        await asyncio.wait([self._task], timeout=160)
-        return self._frame
+            if (s.task is None or s.task.done()) and self._active():
+                s.task = asyncio.create_task(self._capture(device))
+        task = s.task
+        if task is not None and not task.done():
+            await asyncio.wait([task], timeout=160)
+        return s.frame
 
-    def latest(self) -> bytes | None:
+    def latest(self, device: str = "pc") -> bytes | None:
         """Devolve o último quadro e, se estiver velho, dispara uma captura nova em segundo plano."""
         if not self._active():
             return None
-        busy = self._task is not None and not self._task.done()
-        stale = self._clock() - self._frame_ts >= settings.screen_min_interval
-        if not busy and stale:
-            self._task = asyncio.create_task(self._capture())
-        return self._frame
+        s = self._src[device]
+        busy = s.task is not None and not s.task.done()
+        if not busy and self._clock() - s.ts >= settings.screen_min_interval:
+            s.task = asyncio.create_task(self._capture(device))
+        return s.frame
 
-    async def _capture(self) -> None:
+    async def _capture(self, device: str) -> None:
+        s = self._src[device]
+        s.state = "capturando"
+        hint = None
+        if device == "notebook":
+            hint = asyncio.get_running_loop().call_later(AUTH_HINT_AFTER, lambda: setattr(s, "state", "autorizando") if s.state == "capturando" else None)
+        try:
+            grab = self._grab_pc if device == "pc" else self._grab_notebook
+            jpeg, error = await grab(s)
+            if jpeg:
+                s.frame, s.ts, s.state, s.error = jpeg, self._clock(), "ocioso", ""
+                s.seq += 1
+                audit.record(session="*", tool=f"captura_tela_{device}", tier="read", ok=True, bytes=len(jpeg))
+            else:
+                s.state, s.error, s.error_ts = "erro", error or "falha na captura", self._clock()
+                audit.record(session="*", tool=f"captura_tela_{device}", tier="read", ok=False, erro=s.error)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # noqa: BLE001 - a captura nunca derruba a API
+            log.exception("falha ao capturar a tela (%s)", device)
+            s.state, s.error, s.error_ts = "erro", type(e).__name__, self._clock()
+        finally:
+            if hint:
+                hint.cancel()
+
+    async def _grab_pc(self, s: Source) -> tuple[bytes | None, str]:
         # sem permissão guardada, a 1ª captura espera um clique na tela do PC
-        self._state = "capturando" if Path(self._token_path()).exists() else "autorizando"
+        if not Path(self._token_path()).exists():
+            s.state = "autorizando"
         fd, tmp = tempfile.mkstemp(prefix="jarvis-tela-", suffix=".jpg", dir=os.environ.get("XDG_RUNTIME_DIR"))
         os.close(fd)
         os.unlink(tmp)
@@ -125,25 +175,30 @@ class ScreenService:
             except (ValueError, IndexError):
                 info = {"ok": False, "erro": "resposta inesperada do capturador"}
             if info.get("ok") and Path(tmp).exists():
-                self._frame = Path(tmp).read_bytes()
-                self._frame_ts = self._clock()
-                self._seq += 1
-                self._state, self._error = "ocioso", ""
-                audit.record(session="*", tool="captura_tela_pc", tier="read", ok=True, bytes=len(self._frame))
-            else:
-                self._state = "erro"
-                self._error = info.get("erro", "falha na captura")
-                audit.record(session="*", tool="captura_tela_pc", tier="read", ok=False, erro=self._error)
-        except asyncio.CancelledError:
-            raise
-        except Exception as e:  # noqa: BLE001 - a captura nunca derruba a API
-            log.exception("falha ao capturar a tela")
-            self._state, self._error = "erro", type(e).__name__
+                return Path(tmp).read_bytes(), ""
+            return None, info.get("erro", "falha na captura")
         finally:
             try:
                 os.unlink(tmp)
             except OSError:
                 pass
+
+    async def _grab_notebook(self, s: Source) -> tuple[bytes | None, str]:
+        """Ação `screen shot` do script restrito do notebook: devolve uma linha `JPEG <base64>`."""
+        from app.services.skills.base import SkillError  # import tardio: evita ciclo
+        from app.services.skills.sexta_feira import sexta_feira
+
+        try:
+            out = await sexta_feira._notebook("screen", "shot", str(settings.screen_width))
+        except SkillError as e:
+            return None, str(e)
+        for line in reversed(out.splitlines()):
+            if line.startswith("JPEG "):
+                try:
+                    return base64.b64decode(line[5:], validate=True), ""
+                except (binascii.Error, ValueError):
+                    return None, "imagem do notebook veio corrompida"
+        return None, out.strip()[-200:] or "o notebook não devolveu imagem"
 
     @staticmethod
     def _token_path() -> str:

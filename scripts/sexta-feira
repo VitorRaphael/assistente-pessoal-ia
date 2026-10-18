@@ -24,6 +24,7 @@
 #   screen night on|off                    modo sono: a tela apaga sozinha em 30 s (sem suspender o sistema); off = normal
 #   screen off                             apaga o monitor agora
 #   screen on                              acende o monitor (desfaz o "screen off")
+#   screen shot [largura]                  uma imagem da tela desta máquina como linha "JPEG <base64>" (Supervisão do app)
 #   keyboard led on|off                    liga/desliga o LED do teclado GK41 (auxiliar de root /usr/local/bin/gk41-led, regra
 #                                          sudoers /etc/sudoers.d/jarvis-gk41; "saindo de casa"/"voltei para casa")
 #   open site <nome>                       abre um site da lista fixa (youtube, gmail-1, gmail-2, whatsapp, ...) no navegador
@@ -784,6 +785,219 @@ open_app() {  # open app <nome>: lista fixa de aplicativos
   echo "app: aberto ${REST[0]}"
 }
 
+# Uma imagem JPEG da tela DESTA máquina, para a Supervisão do app (portal ScreenCast; Wayland/GNOME).
+# Imprime uma linha "JPEG <base64>"; a imagem nunca fica em disco além do instante da captura. Na 1ª vez o GNOME
+# mostra um aviso NA TELA desta máquina (clicar em Compartilhar); depois a permissão fica lembrada em $STATE.
+# O capturador abaixo é uma CÓPIA de scripts/screen_portal.py (um teste confere que são idênticos).
+screen_shot() {
+  local width="${REST[0]:-1280}" out tok res py=/usr/bin/python3  # o python do sistema tem o `gi`; o de um venv não
+  [[ "$width" =~ ^[0-9]{3,4}$ ]] && (( width >= 320 && width <= 1920 )) || die "largura inválida (320 a 1920)"
+  [[ -x "$py" ]] || py="$(command -v python3)" || die "python3 não instalado"
+  command -v gst-launch-1.0 >/dev/null || die "gst-launch-1.0 não instalado (sudo apt install gstreamer1.0-tools gstreamer1.0-pipewire)"
+  "$py" -c 'import gi' 2>/dev/null || die "python3-gi não instalado (sudo apt install python3-gi)"
+  out="$(mktemp --tmpdir="$XDG_RUNTIME_DIR" jarvis-tela-XXXXXX.jpg)"; rm -f "$out"
+  tok="$STATE/screen-token.json"
+  res="$("$py" - "$out" "$tok" "$width" <<'SHOTPY'
+#!/usr/bin/python3
+"""Captura UMA imagem da tela do PC pelo portal ScreenCast (Wayland/GNOME).
+
+Roda com o python do SISTEMA (precisa de `gi`, que o venv não tem).
+Uso: screen_portal.py SAIDA.jpg TOKEN.json [LARGURA_MAX]
+
+- Na primeira vez o GNOME mostra um diálogo NA TELA DO PC; depois de autorizado,
+  o portal devolve um `restore_token` (guardado em TOKEN.json, 0600) e as próximas
+  capturas não pedem nada.
+- A sessão é aberta, usada para 1 quadro e fechada: o indicador de
+  compartilhamento do GNOME só aparece durante a captura (transparente).
+- Saída: uma linha JSON no stdout. Código 0 = ok.
+"""
+import json
+import os
+import subprocess
+import sys
+
+import gi
+
+gi.require_version("Gio", "2.0")
+gi.require_version("GLib", "2.0")
+from gi.repository import Gio, GLib  # noqa: E402
+
+PORTAL = "org.freedesktop.portal.Desktop"
+PATH = "/org/freedesktop/portal/desktop"
+SC = "org.freedesktop.portal.ScreenCast"
+REQ = "org.freedesktop.portal.Request"
+DIALOG_TIMEOUT = 120  # o usuário precisa clicar na 1ª vez
+FRAME_TIMEOUT = 10
+
+
+def out(**kw):
+    print(json.dumps(kw, ensure_ascii=False))
+
+
+def main() -> int:
+    if len(sys.argv) < 3:
+        out(ok=False, erro="uso: screen_portal.py SAIDA.jpg TOKEN.json [LARGURA]")
+        return 2
+    dest, token_path = sys.argv[1], sys.argv[2]
+    max_w = int(sys.argv[3]) if len(sys.argv) > 3 else 1280
+
+    try:
+        with open(token_path) as f:
+            restore = json.load(f).get("restore_token")
+    except (OSError, ValueError):
+        restore = None
+
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    sender = bus.get_unique_name().lstrip(":").replace(".", "_")
+    loop = GLib.MainLoop()
+    counter = [0]
+
+    def call_request(method, params_fn, timeout_s):
+        """Chama um método do portal que responde via sinal Request.Response."""
+        counter[0] += 1
+        token = f"jarvis{os.getpid()}_{counter[0]}"
+        result = {}
+        req_path = f"/org/freedesktop/portal/desktop/request/{sender}/{token}"
+
+        def on_resp(_c, _s, _p, _i, _sig, params):
+            result["code"], result["data"] = params.unpack()
+            loop.quit()
+
+        sub = bus.signal_subscribe(PORTAL, REQ, "Response", req_path, None,
+                                   Gio.DBusSignalFlags.NONE, on_resp)
+        params_fn(token)
+        timer = GLib.timeout_add_seconds(timeout_s, lambda: (result.setdefault("timeout", True), loop.quit(), False)[2])
+        loop.run()
+        GLib.source_remove(timer) if "timeout" not in result else None
+        bus.signal_unsubscribe(sub)
+        return result
+
+    def portal_call(method, variant, fd_list=False):
+        return bus.call_sync(PORTAL, PATH, SC, method, variant, None,
+                             Gio.DBusCallFlags.NONE, 5000, None)
+
+    session = {}
+
+    # 1) CreateSession
+    def create(token):
+        opts = {"handle_token": GLib.Variant("s", token),
+                "session_handle_token": GLib.Variant("s", f"s{token}")}
+        portal_call("CreateSession", GLib.Variant("(a{sv})", (opts,)))
+    r = call_request("CreateSession", create, 10)
+    if r.get("code") != 0:
+        out(ok=False, erro="portal recusou CreateSession")
+        return 3
+    handle = r["data"]["session_handle"]
+
+    def close():
+        try:
+            bus.call_sync(PORTAL, handle, "org.freedesktop.portal.Session", "Close",
+                          None, None, Gio.DBusCallFlags.NONE, 2000, None)
+        except GLib.Error:
+            pass
+
+    # 2) SelectSources (monitor inteiro, cursor embutido, lembrar a permissão)
+    def select(token):
+        opts = {"handle_token": GLib.Variant("s", token),
+                "types": GLib.Variant("u", 1),
+                "multiple": GLib.Variant("b", False),
+                "cursor_mode": GLib.Variant("u", 2),
+                "persist_mode": GLib.Variant("u", 2)}
+        if restore:
+            opts["restore_token"] = GLib.Variant("s", restore)
+        portal_call("SelectSources", GLib.Variant("(oa{sv})", (handle, opts)))
+    r = call_request("SelectSources", select, 10)
+    if r.get("code") != 0:
+        close()
+        out(ok=False, erro="portal recusou SelectSources")
+        return 3
+
+    # 3) Start (aqui aparece o diálogo na 1ª vez)
+    def start(token):
+        opts = {"handle_token": GLib.Variant("s", token)}
+        portal_call("Start", GLib.Variant("(osa{sv})", (handle, "", opts)))
+    r = call_request("Start", start, DIALOG_TIMEOUT)
+    if r.get("timeout"):
+        close()
+        out(ok=False, erro="sem autorização na tela do PC (tempo esgotado)", precisa_autorizar=True)
+        return 4
+    if r.get("code") != 0:
+        close()
+        out(ok=False, erro="autorização negada ou cancelada na tela do PC", precisa_autorizar=True)
+        return 4
+    data = r["data"]
+    streams = data.get("streams") or []
+    if not streams:
+        close()
+        out(ok=False, erro="o portal não devolveu nenhuma tela")
+        return 5
+    node = streams[0][0]
+    # Mantém a proporção do monitor: fixa largura E altura (só a largura deforma a imagem).
+    size = (streams[0][1] or {}).get("size")
+    if size and size[0] > 0 and size[1] > 0:
+        out_w = min(max_w, size[0])
+        out_h = max(2, round(out_w * size[1] / size[0] / 2) * 2)
+        caps = f"video/x-raw,width={out_w},height={out_h}"
+    else:
+        caps = f"video/x-raw,width={max_w}"
+    new_token = data.get("restore_token")
+    if new_token:
+        fd_ = os.open(token_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd_, "w") as f:
+            json.dump({"restore_token": new_token}, f)
+
+    # 4) Remote PipeWire + 1 quadro
+    fd = None
+    for attempt in (1, 2):  # o portal às vezes demora a abrir o fluxo; uma 2ª tentativa resolve
+        try:
+            res, fds = bus.call_with_unix_fd_list_sync(
+                PORTAL, PATH, SC, "OpenPipeWireRemote",
+                GLib.Variant("(oa{sv})", (handle, {})), None,
+                Gio.DBusCallFlags.NONE, 10000, None, None)
+            fd = fds.get(res.unpack()[0])
+            break
+        except GLib.Error as e:
+            err_remote = e.message
+    if fd is None:
+        close()
+        out(ok=False, erro=f"o portal não abriu o fluxo de vídeo: {err_remote}")
+        return 6
+    tmp = dest + ".part"
+    cmd = ["gst-launch-1.0", "-q", "pipewiresrc", f"fd={fd}", f"path={node}",
+           "num-buffers=2", "!", "videoconvert", "!", "videoscale", "!",
+           caps, "!", "jpegenc", "quality=50", "!",
+           "multifilesink", f"location={tmp}", "max-files=1"]
+    try:
+        proc = subprocess.run(cmd, pass_fds=(fd,), timeout=FRAME_TIMEOUT,
+                              capture_output=True, text=True)
+        err = proc.stderr.strip()[-300:]
+    except subprocess.TimeoutExpired:
+        err = "tempo esgotado esperando o quadro"
+    finally:
+        os.close(fd)
+        close()
+    if os.path.exists(tmp) and os.path.getsize(tmp) > 0:
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, dest)
+        out(ok=True, bytes=os.path.getsize(dest))
+        return 0
+    out(ok=False, erro=err or "nenhum quadro capturado")
+    return 6
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except GLib.Error as exc:  # erro do D-Bus/portal: devolve JSON legível em vez de um traceback
+        out(ok=False, erro=f"falha no portal: {exc.message}")
+        sys.exit(7)
+SHOTPY
+)" || { rm -f "$out"; die "captura falhou: $(sed -n 's/.*"erro": "\([^"]*\)".*/\1/p' <<<"$res")"; }
+  [[ -s "$out" ]] || die "nenhuma imagem capturada"
+  printf 'JPEG %s\n' "$(base64 -w0 "$out")"
+  rm -f "$out"
+}
+
 case "$KEY" in
   "audio send on") audio_send_on ;;
   "audio send off") audio_send_off ;;
@@ -805,6 +1019,7 @@ case "$KEY" in
   "screen night off") screen_awake_off ;;
   "screen off") screen_off ;;
   "screen on") screen_on ;;
+  "screen shot") screen_shot ;;
   "keyboard led on") keyboard_led on ;;
   "keyboard led off") keyboard_led off ;;
   "audio status") audio_status ;;

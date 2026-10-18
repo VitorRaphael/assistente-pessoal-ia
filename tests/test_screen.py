@@ -30,15 +30,15 @@ def fake(tmp_path, monkeypatch):
     return make
 
 
-async def _settle(svc):
-    while svc._task and not svc._task.done():
+async def _settle(svc, device="pc"):
+    while svc._src[device].task and not svc._src[device].task.done():
         await asyncio.sleep(0.01)
 
 
 def test_desligado_nao_captura(fake):
     fake(FAKE_OK)
     svc = ScreenService()
-    assert svc.latest() is None and svc._task is None
+    assert svc.latest() is None and svc._src['pc'].task is None
     assert svc.status()["ligado"] is False
 
 
@@ -53,7 +53,7 @@ def test_captura_e_guarda_so_em_memoria(fake, tmp_path):
 
     svc, frame = asyncio.run(run())
     assert frame.startswith(b"\xff\xd8")
-    assert svc.status()["pc"]["tem_imagem"] is True
+    assert svc.status()["pc"]["tem_imagem"] is True and svc.status()["notebook"]["tem_imagem"] is False
     assert not list(tmp_path.glob("*.jpg"))  # nada em disco
 
 
@@ -87,7 +87,7 @@ def test_desliga_sozinho_e_apaga_imagem(fake):
 
     svc = asyncio.run(run())
     assert svc.latest() is None
-    assert svc.status()["ligado"] is False and svc._frame is None
+    assert svc.status()["ligado"] is False and svc._src["pc"].frame is None
 
 
 def test_limita_minutos():
@@ -122,3 +122,89 @@ def test_nao_reenvia_o_mesmo_quadro(fake):
 
     before, after = asyncio.run(run())
     assert after == before + 1
+
+
+def _fake_notebook(monkeypatch, handler):
+    from app.services.skills.sexta_feira import sexta_feira
+    calls = []
+
+    async def fake(*parts):
+        calls.append(parts)
+        return await handler(*parts)
+    monkeypatch.setattr(sexta_feira, "_notebook", fake)
+    return calls
+
+
+def test_notebook_decodifica_a_imagem(monkeypatch):
+    import base64
+
+    async def ok(*parts):
+        return "aviso qualquer\nJPEG " + base64.b64encode(b"\xff\xd8nb\xff\xd9").decode()
+    calls = _fake_notebook(monkeypatch, ok)
+
+    async def run():
+        svc = ScreenService()
+        svc.enable(5)
+        frame = await svc.fresh(device="notebook")
+        return svc, frame
+
+    svc, frame = asyncio.run(run())
+    assert frame == b"\xff\xd8nb\xff\xd9"
+    assert calls[0][:2] == ("screen", "shot") and calls[0][2].isdigit()
+    assert svc.status()["notebook"]["tem_imagem"] is True and svc.status()["pc"]["tem_imagem"] is False  # só captura quem é pedido
+
+
+def test_notebook_fora_do_ar_vira_erro_legivel(monkeypatch):
+    from app.services.skills.base import SkillError
+
+    async def down(*parts):
+        raise SkillError("Notebook não respondeu (screen shot)")
+    _fake_notebook(monkeypatch, down)
+
+    async def run():
+        svc = ScreenService()
+        svc.enable(5)
+        await svc.fresh(device="notebook")
+        return svc.status()["notebook"]
+
+    st = asyncio.run(run())
+    assert st["estado"] == "erro" and "Notebook" in st["erro"]
+
+
+def test_notebook_resposta_corrompida(monkeypatch):
+    async def bad(*parts):
+        return "JPEG @@@nao-e-base64@@@"
+    _fake_notebook(monkeypatch, bad)
+
+    async def run():
+        svc = ScreenService()
+        svc.enable(5)
+        await svc.fresh(device="notebook")
+        return svc.status()["notebook"]
+
+    assert "corrompida" in asyncio.run(run())["erro"]
+
+
+def test_rota_aparelho_desconhecido(fake):
+    c = TestClient(app)
+    c.post("/screens/on", json={"minutes": 1})
+    assert c.get("/screens/geladeira.jpg").status_code == 404
+    c.post("/screens/off")
+
+
+def test_capturador_embutido_no_script_e_identico_ao_arquivo():
+    """O script restrito (que roda no notebook) carrega uma cópia do capturador: as duas não podem divergir."""
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    script = (root / "scripts" / "sexta-feira").read_text()
+    inicio = script.index("<<'SHOTPY'\n") + len("<<'SHOTPY'\n")
+    embutido = script[inicio:script.index("SHOTPY\n)", inicio)]
+    assert embutido == (root / "scripts" / "screen_portal.py").read_text()
+
+
+def test_script_recusa_largura_invalida():
+    import subprocess
+    from pathlib import Path
+    script = Path(__file__).resolve().parents[1] / "scripts" / "sexta-feira"
+    r = subprocess.run([str(script), "screen", "shot", "99999"], capture_output=True, text=True)
+    assert r.returncode == 2 and "largura" in r.stderr

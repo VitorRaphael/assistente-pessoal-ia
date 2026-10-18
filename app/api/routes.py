@@ -8,7 +8,7 @@ from app.core.config import origin_allowed, settings
 from app.core.dataguard import check_outbound
 from app.core.security import token_valid
 from app.services.delegation import delegations
-from app.services.screen import screen
+from app.services.screen import SOURCES as SCREEN_SOURCES, screen
 from app.services.agent import AgentError, AgentStopped, AgentUnavailableError, agent
 from app.services.skills.presence import presence
 from app.services.assistant import DEFAULT_SESSION
@@ -63,13 +63,15 @@ async def screens_off():
     return screen.disable()
 
 
-@router.get("/screens/pc.jpg")
-async def screens_pc(after: int | None = None):
-    """Último quadro da tela do PC (dispara a próxima captura). 409 = modo desligado; 202 = ainda sem imagem."""
+@router.get("/screens/{device}.jpg")
+async def screens_frame(device: str, after: int | None = None):
+    """Último quadro da tela (pc ou notebook), sempre um quadro NOVO em relação a `after`. 409 = modo desligado; 202 = ainda sem imagem."""
+    if device not in SCREEN_SOURCES:
+        raise HTTPException(status_code=404, detail="Aparelho desconhecido (use pc ou notebook).")
     if not screen.status()["ligado"]:
         raise HTTPException(status_code=409, detail="A supervisão está desligada.")
-    frame = await screen.fresh(after)
-    headers = {"Cache-Control": "no-store", "X-Expira-Em": str(screen.status()["expira_em"]), "X-Frame-Seq": str(screen.seq),
+    frame = await screen.fresh(after, device)
+    headers = {"Cache-Control": "no-store", "X-Expira-Em": str(screen.status()["expira_em"]), "X-Frame-Seq": str(screen.seq_of(device)),
                "Access-Control-Expose-Headers": "X-Expira-Em, X-Frame-Seq"}
     if frame is None:
         return Response(status_code=202, headers=headers)

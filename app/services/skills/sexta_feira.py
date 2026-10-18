@@ -39,6 +39,7 @@ INPUT_SETTLE = 2.0  # espera o cliente Deskflow conectar antes de conferir se el
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "sexta-feira"
 USER_STATE = Path.home() / ".cache" / "sexta-feira"  # onde o script guarda pidfiles (PC e notebook)
 SSH_TIMEOUT = 20.0
+SHOT_SSH_TIMEOUT = 150
 ANDROID_SSH_TIMEOUT = 75.0   # achar a porta da depuração por Wi-Fi (mDNS + varredura) leva até ~40 s na 1ª vez
 LOCAL_TIMEOUT = 30.0
 PACKAGES = {"deskflow-core": "deskflow", "ssh": "openssh-client"}
@@ -249,19 +250,24 @@ class SextaFeiraService:
 
     # --- script restrito (PC: direto; notebook: SSH com comando forçado) -------------------------
 
-    def _ssh_argv(self, remote: str) -> list[str]:
+    def _ssh_argv(self, remote: str, reuse: bool = False) -> list[str]:
         host = settings.sexta_notebook_host
         target = f"{settings.sexta_notebook_user}@{host}" if settings.sexta_notebook_user else host
+        mux = []
+        if reuse:  # várias chamadas seguidas (supervisão) dividem uma conexão: sem refazer o handshake a cada quadro
+            sock = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "jarvis-ssh-%C")
+            mux = ["-o", "ControlMaster=auto", "-o", f"ControlPath={sock}", "-o", "ControlPersist=120"]
         return [
             "ssh", "-i", os.path.expanduser(settings.sexta_ssh_key), "-o", "BatchMode=yes", "-o", "ConnectTimeout=6",
-            "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=accept-new", target, remote,
+            "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=accept-new", *mux, target, remote,
         ]
 
     async def _notebook(self, *parts: str) -> str:
         """Ações fixas do script restrito do notebook; os argumentos já chegam validados."""
         _need("ssh")
         slow = parts[:1] == ("android",) and parts[1:2] != ("off",)
-        code, out = await _run(self._ssh_argv(" ".join(parts)), ANDROID_SSH_TIMEOUT if slow else SSH_TIMEOUT)
+        shot = parts[:2] == ("screen", "shot")  # a 1ª captura espera um clique de autorização na tela do notebook
+        code, out = await _run(self._ssh_argv(" ".join(parts), reuse=shot), SHOT_SSH_TIMEOUT if shot else ANDROID_SSH_TIMEOUT if slow else SSH_TIMEOUT)
         if code != 0:
             raise SkillError(f"Notebook não respondeu ({' '.join(parts[:3])}): {out or f'código {code}'}")
         return out or "ok"

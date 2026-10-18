@@ -130,6 +130,14 @@
   #watch .bar { display: flex; align-items: center; gap: 8px; }
   #watch h2 { margin: 0; font-size: 12px; letter-spacing: .25em; color: var(--dim); text-transform: uppercase; flex: 1; }
   #watch .bar button { width: auto; height: 38px; border-radius: 10px; padding: 0 14px; font-size: 14px; }
+  #watch .bar button[hidden] { display: none; }
+  #watch .bar #wClose, #watch .bar #wFull { width: 38px; padding: 0; }
+  #watch .bar #wSeg { flex: 1 1 auto; }
+  #watch .bar #wSeg button { flex: 1; }
+  #watch.full .bar { display: none; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  #watch .seg button { height: 38px; border: 0; border-radius: 0; background: var(--panel); color: var(--dim); padding: 0 12px; }
+  #watch .seg button.on { background: var(--accent); color: #00222e; font-weight: 600; }
   #wOff { color: var(--err); border-color: #6b2a33; }
   #wOn { background: var(--accent); color: #00222e; border-color: var(--accent); font-weight: 600; }
   #wStage { flex: 1; min-height: 0; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 12px; background: #000; overflow: hidden; }
@@ -163,13 +171,16 @@
 </div>
 <div id="watch" hidden>
   <div class="bar">
-    <h2>Supervisão · tela do PC</h2>
+    <h2 id="wTitle">Supervisão</h2>
+    <button type="button" id="wClose" aria-label="Fechar" title="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="bar">
+    <div class="seg" id="wSeg"><button type="button" data-dev="pc" class="on">PC</button><button type="button" data-dev="notebook">Notebook</button></div>
     <button type="button" id="wOn">Ligar 10 min</button>
     <button type="button" id="wOff">Desligar</button>
-    <button type="button" id="wFull">Tela cheia</button>
-    <button type="button" id="wClose">Fechar</button>
+    <button type="button" id="wFull" aria-label="Tela cheia" title="Tela cheia"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
   </div>
-  <div id="wStage"><img id="wBg" alt="" aria-hidden="true" hidden><img id="wImg" alt="Tela do PC" hidden><div id="wMsg">Supervisão desligada.</div>
+  <div id="wStage"><img id="wBg" alt="" aria-hidden="true" hidden><img id="wImg" alt="Tela remota" hidden><div id="wMsg">Supervisão desligada.</div>
     <div id="wFloat">
       <button type="button" id="wFill" title="Ajustar / preencher" aria-label="Ajustar ou preencher"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
       <button type="button" id="wRot" title="Girar" aria-label="Girar"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/></svg></button>
@@ -448,14 +459,14 @@ function showLeft() {
   watch.info.textContent = `Desliga sozinho em ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
 }
 setInterval(showLeft, 1000);
-const watch = { seq: null, endsAt: 0, el: $("watch"), img: $("wImg"), msg: $("wMsg"), info: $("wInfo"), timer: null, url: null, on: false };
+const watch = { dev: (() => { try { return localStorage.getItem("jarvis-watch-dev") === "notebook" ? "notebook" : "pc"; } catch (e) { return "pc"; } })(), seq: null, endsAt: 0, el: $("watch"), img: $("wImg"), msg: $("wMsg"), info: $("wInfo"), timer: null, url: null, on: false };
 function watchMsg(t) { watch.msg.textContent = t; watch.msg.hidden = !t; }
 async function watchTick() {
   clearTimeout(watch.timer);
   if (watch.el.hidden) return;
   let delay = 5000;
   try {
-    const r = await fetch("/screens/pc.jpg" + (watch.seq != null ? "?after=" + watch.seq : ""), { headers: authHeaders() });
+    const r = await fetch("/screens/" + watch.dev + ".jpg" + (watch.seq != null ? "?after=" + watch.seq : ""), { headers: authHeaders() });
     if (r.status === 409) {
       watch.on = false; $("wOn").hidden = false; $("wOff").hidden = true;
       watch.img.hidden = true; $("wBg").hidden = true; watch.seq = null; watchMsg("Supervisão desligada.\nToque em “Ligar” para ver a tela do PC.");
@@ -469,16 +480,28 @@ async function watchTick() {
         if (watch.url) URL.revokeObjectURL(watch.url);
         watch.url = u; delay = 0; watch.seq = parseInt(r.headers.get("X-Frame-Seq") || "0", 10);
       } else {
-        const st = await (await fetch("/screens", { headers: authHeaders() })).json();
-        watchMsg(st.pc.estado === "erro" ? "Não consegui capturar: " + st.pc.erro
-          : "Aguardando autorização na TELA DO PC.\nClique em “Compartilhar” no aviso do GNOME (só na primeira vez).");
+        const st = (await (await fetch("/screens", { headers: authHeaders() })).json())[watch.dev];
+        const nome = watch.dev === "pc" ? "PC" : "NOTEBOOK";
+        watchMsg(st.estado === "erro" ? "Não consegui capturar o " + nome.toLowerCase() + ": " + st.erro
+          : st.estado === "autorizando" ? `Aguardando autorização na TELA DO ${nome}.\nClique em “Compartilhar” no aviso do GNOME (só na primeira vez).`
+          : "Capturando…");
         delay = 1500;
       }
     }
   } catch (e) { watchMsg("Sem conexão com o Jarvis."); }
   watch.timer = setTimeout(watchTick, delay);
 }
-function watchOpen() { watch.el.hidden = false; watchTick(); }
+function watchSelect(dev) {
+  watch.dev = dev; watch.seq = null;
+  try { localStorage.setItem("jarvis-watch-dev", dev); } catch (e) {}
+  document.querySelectorAll("#wSeg button").forEach((b) => b.classList.toggle("on", b.dataset.dev === dev));
+  watch.img.hidden = true; $("wBg").hidden = true; watchMsg("Capturando…");
+  if (watch.url) { URL.revokeObjectURL(watch.url); watch.url = null; }
+  watchTick();
+}
+document.querySelectorAll("#wSeg button").forEach((b) => b.addEventListener("click", () => watchSelect(b.dataset.dev)));
+function watchOpen() {
+  document.querySelectorAll("#wSeg button").forEach((b) => b.classList.toggle("on", b.dataset.dev === watch.dev)); watch.el.hidden = false; watchTick(); }
 function watchClose() { watchFull(false); watch.el.hidden = true; clearTimeout(watch.timer); if (watch.url) { URL.revokeObjectURL(watch.url); watch.url = null; watch.img.hidden = true; } }
 
 function watchFull(on) {

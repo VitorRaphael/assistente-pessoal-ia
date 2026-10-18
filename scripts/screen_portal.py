@@ -147,11 +147,21 @@ def main() -> int:
             json.dump({"restore_token": new_token}, f)
 
     # 4) Remote PipeWire + 1 quadro
-    res, fds = bus.call_with_unix_fd_list_sync(
-        PORTAL, PATH, SC, "OpenPipeWireRemote",
-        GLib.Variant("(oa{sv})", (handle, {})), None,
-        Gio.DBusCallFlags.NONE, 5000, None, None)
-    fd = fds.get(res.unpack()[0])
+    fd = None
+    for attempt in (1, 2):  # o portal às vezes demora a abrir o fluxo; uma 2ª tentativa resolve
+        try:
+            res, fds = bus.call_with_unix_fd_list_sync(
+                PORTAL, PATH, SC, "OpenPipeWireRemote",
+                GLib.Variant("(oa{sv})", (handle, {})), None,
+                Gio.DBusCallFlags.NONE, 10000, None, None)
+            fd = fds.get(res.unpack()[0])
+            break
+        except GLib.Error as e:
+            err_remote = e.message
+    if fd is None:
+        close()
+        out(ok=False, erro=f"o portal não abriu o fluxo de vídeo: {err_remote}")
+        return 6
     tmp = dest + ".part"
     cmd = ["gst-launch-1.0", "-q", "pipewiresrc", f"fd={fd}", f"path={node}",
            "num-buffers=2", "!", "videoconvert", "!", "videoscale", "!",
@@ -176,4 +186,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except GLib.Error as exc:  # erro do D-Bus/portal: devolve JSON legível em vez de um traceback
+        out(ok=False, erro=f"falha no portal: {exc.message}")
+        sys.exit(7)
