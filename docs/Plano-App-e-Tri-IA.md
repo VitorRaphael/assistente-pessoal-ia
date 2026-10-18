@@ -16,7 +16,7 @@ Checklist vivo. Marcar `[x]` ao concluir (com commit) e registrar no [[Diario-de
 | 3 | Janelas de conversa | **Feita** |
 | 4 | Ver PC e notebook no celular/tablet (Supervisão) | **Feita** (PC e notebook funcionando; falta só você abrir a aba Notebook no S24+) |
 | 0 | Medir o Jarvis local (por que o LLM é lento) | Não começada |
-| 5 | Handoffs automáticos Jarvis → Gemini / Claude | **EM ANDAMENTO**: termos de uso verificados (ver Etapa 5); próximo: instalar/medir o Antigravity CLI e desenhar o 1º handoff |
+| 5 | Handoffs automáticos Jarvis → Gemini / Claude | **EM ANDAMENTO**: termos verificados, `agy` instalado e 1º handoff (Jarvis→Gemini, resumir arquivo) feito; faltam medir a cota real, Jarvis→Claude e o roteamento aprendido |
 | 6 | Modo estudo (professor + NotebookLM) | Depois da 5 |
 
 **Fora do plano, resolvido no caminho (2026-10-18):** PC travando = hubs raiz USB do A520 em laço (corrigido, regra udev gravada); "saindo/voltei da oficina" falhando = notebook fora da rede (suspenso/tampa), agora com mensagem clara; áudio picotando = Wi-Fi do notebook com economia de energia (no cabo está ótimo). Detalhes no [[Diario-de-Sessoes]] e em [[Pendencias-do-Usuario]].
@@ -71,7 +71,7 @@ Achados (2026-10-17): o PC roda GNOME 50 em Wayland; a captura direta do GNOME (
   - `agy models` lista Gemini 4 Argon, Gemini 3.8 Flash (barato, bom p/ trabalho braçal), e também Claude Opus/Sonnet 5.5 e GPT-OSS 120B dentro da mesma assinatura. Escolha por `--model`.
   - A saída NÃO informa cota restante, só tokens usados: o contador de cota do Jarvis precisa contar por chamada/tokens (`delegations`).
 - [ ] Medir a cota real do Antigravity no plano do usuário (ver [[Prompts-Pesquisa-Gemini]]); fazer N chamadas pequenas e olhar quando limita
-- [x] Jarvis → Gemini: tarefa braçal simples (resumir arquivo), medindo cota — feito 2026-10-18: ferramenta `resumir_com_gemini(caminho)` (SENSITIVE: pede "confirmo", a tela de aprovação mostra `sai_do_pc`), serviço `app/services/skills/handoff.py`. Fluxo: caminho dentro do projeto → `dataguard` (segredo/dado pessoal/.env barram) → cota → `agy -p` (modelo `gemini-3.8-flash-low`, pasta vazia temporária, conteúdo no prompt como dado) → resumo em texto → registro no painel (`delegations.record_cloud`, inclusive bloqueios e erros). Real: README.md 6,5 s/12 mil tokens; `.env` barrado. 580 testes. O LLM só recebe a ferramenta se o usuário citar o Gemini ("resume o README com o gemini").
+- [x] Jarvis → Gemini: tarefa braçal simples (resumir arquivo), medindo cota — feito 2026-10-18: ferramenta `resumir_com_gemini(caminho)` (SENSITIVE: pede "confirmo", a tela de aprovação mostra `sai_do_pc`), serviço `app/services/skills/handoff.py`. Fluxo: caminho dentro do projeto → `dataguard` (segredo/dado pessoal/.env barram) → cota → `agy -p` (modelo `gemini-3.8-flash-low`, pasta vazia temporária, conteúdo no prompt como dado) → resumo em texto → registro no painel (`delegations.record_cloud`, inclusive bloqueios e erros). Real: README.md 6,5 s/12 mil tokens; `.env` barrado. 580 testes. O LLM só recebe a ferramenta se o usuário citar o Gemini ("resume o README com o gemini"). **Validado ao vivo pelo /chat** (pedido → confirmação com `sai_do_pc` → "confirmo" → resumo mostrado, ~7 s; o texto do Gemini só é exibido, não volta ao LLM). 581 testes. Falta validar no celular real (tela de aprovação).
 - [ ] Jarvis → Claude: resumos prontos
 - [ ] Roteamento aprendido a partir dos dados do painel
 

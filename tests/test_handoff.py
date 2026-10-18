@@ -100,6 +100,7 @@ def test_delimitador_no_conteudo_nao_fecha_o_bloco(log, tmp_path, monkeypatch):
 def test_ferramenta_e_sensivel_e_avisa_que_sai_do_pc():
     t = build_default_registry().get("resumir_com_gemini")
     assert t.tier.value == "sensitive" and t.explain({"caminho": "docs/a.md"}, "s")["sai_do_pc"] is True
+    assert "Gemini" in t.explain({"caminho": "docs/a.md"}, "s")["onde"]
 
 
 def test_so_oferece_a_ferramenta_quando_o_usuario_pede_o_gemini():
@@ -108,3 +109,9 @@ def test_so_oferece_a_ferramenta_quando_o_usuario_pede_o_gemini():
     assert "resumir_com_gemini" in select_tools("pede pro gemini resumir o README.md", names)
     assert "resumir_com_gemini" in select_tools("resuma docs/contexto.md com o gemini", names)
     assert "resumir_com_gemini" not in select_tools("resuma o arquivo README.md", names)
+
+
+def test_resposta_da_confirmacao_mostra_o_resumo():
+    from app.services.agent import render_confirmed
+    out = render_confirmed({"tool": "resumir_com_gemini", "result": {"ok": True, "arquivo": "README.md", "resumo": "Texto."}})
+    assert "README.md" in out and "Texto." in out

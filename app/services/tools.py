@@ -46,7 +46,7 @@ class Tool:
             effect = self.effect.format_map(_Safe({k: redact(v, k) for k, v in args.items()})) if self.effect else self.description
         except (ValueError, IndexError):
             effect = self.description
-        return {"titulo": self.title or self.name, "efeito": effect, "onde": args.get("dispositivo") or "notebook",
+        return {"titulo": self.title or self.name, "efeito": effect, "onde": "PC → Gemini (nuvem)" if self.sai_do_pc else (args.get("dispositivo") or "notebook"),
                 "reversivel": self.reversible, "sai_do_pc": self.sai_do_pc, "origem": session}
 
     def schema(self) -> dict:

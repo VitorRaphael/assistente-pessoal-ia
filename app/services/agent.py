@@ -204,6 +204,8 @@ def claims_action(text: str) -> bool:
 
 def render_confirmed(done: dict) -> str:
     result = done["result"]
+    if result.get("ok") and result.get("resumo"):  # handoff: o texto da nuvem só é MOSTRADO, nunca volta ao LLM nem vira ordem
+        return f"Resumo de {result.get('arquivo', 'arquivo')} (pelo Gemini):\n{result['resumo']}"
     return f"Confirmado e executado: {done['tool']}." if result.get("ok") else f"Não consegui executar: {result.get('error', 'erro')}"
 
 
