@@ -51,6 +51,13 @@ class Settings(BaseSettings):
     sexta_deskflow_port: int = 24800
     # Segurança. api_token vazio = sem autenticação (como era; a proteção é só a tailnet). Com valor, a API exige o token.
     api_token: str = ""  # JARVIS_API_TOKEN
+    # Acesso por aparelho (docs/Seguranca-Acesso.md). auth_enforce=false: ainda aceita aparelhos sem pareamento (fase de pareamento).
+    auth_enforce: bool = False
+    auth_rotation_hour: int = 4  # o token de acesso vence todo dia nesta hora (local) e o aparelho renova sozinho
+    auth_devices_path: str = "data/auth_devices.json"
+    auth_key_path: str = "data/auth_key"
+    auth_local_token_path: str = "data/local_token"
+    public_url: str = "https://pc.tailnet-exemplo.ts.net"  # endereço que os aparelhos usam (tailscale serve); vai no QR do pareamento
     audit_path: str = "data/audit.jsonl"  # registro de toda execução de ferramenta (rotaciona em audit_max_bytes)
     audit_max_bytes: int = 5_000_000
     delegation_path: str = "data/delegations.jsonl"  # registro de quem recebeu cada tarefa (Jarvis/Gemini/Claude)

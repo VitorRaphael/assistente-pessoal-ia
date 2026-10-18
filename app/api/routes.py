@@ -8,6 +8,7 @@ from app.core.config import origin_allowed, settings
 from app.core.dataguard import check_outbound
 from app.core.security import token_valid
 from app.services.delegation import delegations
+from app.core.deviceauth import AuthLocked, device_auth
 from app.services.jobs import jobs
 from app.services.skills.launcher import launcher
 from app.services.screen import SOURCES as SCREEN_SOURCES, screen
@@ -46,6 +47,51 @@ async def stop():
     out = agent.stop_all()
     out["janelas_gemini_fechadas"] = launcher.close_gemini()
     return out
+
+
+class PairRequest(BaseModel):
+    code: str = Field(min_length=8, max_length=80)
+
+
+class RefreshRequest(BaseModel):
+    device_id: str = Field(min_length=4, max_length=40)
+    secret: str = Field(min_length=8, max_length=120)
+
+
+@router.post("/auth/pair")
+async def auth_pair(req: PairRequest):
+    """O aparelho troca o código de uso único (do QR) pela sua credencial. Público de propósito: o código é o segredo."""
+    try:
+        out = device_auth.pair(req.code)
+    except AuthLocked as exc:
+        raise HTTPException(429, str(exc))
+    if out is None:
+        raise HTTPException(401, "Código inválido ou vencido.")
+    return out
+
+
+@router.post("/auth/token")
+async def auth_token(req: RefreshRequest):
+    """Renovação automática: segredo do aparelho -> token novo (vence na próxima 04:00) + segredo novo."""
+    try:
+        out = device_auth.refresh(req.device_id, req.secret)
+    except AuthLocked as exc:
+        raise HTTPException(429, str(exc))
+    if out is None:
+        raise HTTPException(401, "Aparelho não reconhecido: pareie de novo.")
+    return out
+
+
+@router.get("/auth/devices")
+async def auth_devices():
+    return {"devices": device_auth.devices()}
+
+
+@router.post("/auth/devices/{device_id}/revoke")
+async def auth_revoke(device_id: str):
+    if not device_auth.revoke(device_id):
+        raise HTTPException(404, "Aparelho desconhecido.")
+    return {"revoked": device_id}
 
 
 class ScreenOn(BaseModel):

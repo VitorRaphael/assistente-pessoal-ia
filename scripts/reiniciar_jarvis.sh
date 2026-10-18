@@ -11,9 +11,11 @@ flock -w 30 9 || { echo "outra sessão está reiniciando; tente de novo"; exit 1
 if [[ -f "$MARK" && -z "${FORCE:-}" ]] && (( $(date +%s) - $(stat -c %Y "$MARK") < 900 )); then
   echo "RECUSADO: treino em andamento ($(cat "$MARK")). Espere terminar ou use FORCE=1."; exit 1
 fi
-before=$(curl -s -m 20 -X POST localhost:8000/chat -H 'Content-Type: application/json' -d '{"message":"status da sexta feira"}' || true)
+# segredo local do PC (data/local_token, 0600): vale mesmo com a exigência de acesso por aparelho ligada
+TK=""; [[ -f data/local_token ]] && TK=$(cat data/local_token)
+before=$(curl -s -m 20 -X POST localhost:8000/chat -H "X-Jarvis-Token: $TK" -H 'Content-Type: application/json' -d '{"message":"status da sexta feira"}' || true)
 systemctl --user restart jarvis
 for _ in $(seq 1 30); do curl -sf -m 2 localhost:8000/health >/dev/null && break; sleep 1; done
 curl -sf -m 5 localhost:8000/health >/dev/null || { echo "ERRO: o Jarvis não subiu (journalctl --user -u jarvis -n 30)"; exit 1; }
-after=$(curl -s -m 20 -X POST localhost:8000/chat -H 'Content-Type: application/json' -d '{"message":"status da sexta feira"}' || true)
+after=$(curl -s -m 20 -X POST localhost:8000/chat -H "X-Jarvis-Token: $TK" -H 'Content-Type: application/json' -d '{"message":"status da sexta feira"}' || true)
 echo "Jarvis reiniciado. Sexta Feira antes: $before | depois: $after"

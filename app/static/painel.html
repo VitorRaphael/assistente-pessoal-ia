@@ -61,14 +61,15 @@
     <div class="table" id="hist"></div>
   </section>
 </main>
+<script src="/pwa/auth.js?v=1"></script>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
 const NAMES = { "jarvis-roteador": ["Roteador", "nível 1 · código, sem IA"], "jarvis-llm": ["Jarvis (modelo)", "nível 1 · local"], claude: ["Claude", "nível 2 · nuvem"], gemini: ["Gemini", "nível 3 · nuvem"] };
 const tk = () => { try { return localStorage.getItem("jarvis-token") || ""; } catch (e) { return ""; } };
 async function api(path) {
-  const r = await fetch(path, { headers: tk() ? { "X-Jarvis-Token": tk() } : {} });
-  if (r.status === 401) { const t = prompt("Token do Jarvis:"); if (t) { try { localStorage.setItem("jarvis-token", t.trim()); } catch (e) {} } throw new Error("401"); }
+  const r = await fetch(path, { headers: tk() ? { "X-Jarvis-Token": tk() } : {} });   // fetch embrulhado: renova o token do aparelho pareado sozinho
+  if (r.status === 401 && !jarvisAuth.paired()) { const t = prompt("Token do Jarvis:"); if (t) { try { localStorage.setItem("jarvis-token", t.trim()); } catch (e) {} } throw new Error("401"); }
   return r.json();
 }
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };

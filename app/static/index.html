@@ -226,6 +226,7 @@
   </button>
 </form>
 
+<script src="/pwa/auth.js?v=1"></script>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
@@ -283,10 +284,15 @@ const tokenStore = { get() { try { return localStorage.getItem("jarvis-token") |
                      set(v) { try { localStorage.setItem("jarvis-token", v); } catch (e) {} } };
 const authHeaders = () => (tokenStore.get() ? { "X-Jarvis-Token": tokenStore.get() } : {});
 
-function connect() {
+let connecting = false;
+async function connect() {
+  if (connecting) return;
+  connecting = true;
   clearTimeout(reconnectTimer);
   setConn(false, retry ? `reconectando (${retry})…` : "conectando…");
   setState("offline");
+  try { await jarvisAuth.ensure(); } catch (e) {}   // token vencido (04:00)? renova antes de abrir
+  connecting = false;
   const proto = location.protocol === "https:" ? "wss" : "ws";
   // o token vai no subprotocolo (fora da URL, que aparece nos logs); o servidor responde "jarvis"
   const protocols = tokenStore.get() ? ["jarvis", "tk." + tokenStore.get()] : [];
@@ -296,8 +302,9 @@ function connect() {
   ws.onmessage = (ev) => handle(JSON.parse(ev.data));
   ws.onclose = (ev) => {
     if (ev.code === 4401 && !ready) {
-      const t = window.prompt("Este Jarvis exige um token de acesso. Cole o token:");
-      if (t) tokenStore.set(t.trim());
+      // aparelho pareado: renova sozinho e o recuo abaixo reconecta; sem pareamento, só o token fixo antigo pode ser digitado
+      if (jarvisAuth.paired()) jarvisAuth.refresh();
+      else if (!window.__askedToken) { window.__askedToken = true; const t = window.prompt("Este Jarvis exige acesso. Peça ao PC um link de pareamento (python -m app.pair --nome celular) ou cole o token fixo:"); if (t) tokenStore.set(t.trim()); }
     }
     // Caiu no meio de um pedido: NÃO é erro. A resposta continua no servidor; ao reconectar ela volta inteira ("resume").
     ready = false; ws = null;
@@ -622,8 +629,13 @@ document.addEventListener("visibilitychange", () => {
 });
 
 refreshControls();
-loadHistory();
-connect();
+(async () => {
+  const paired = await jarvisAuth.pairFromHash();   // abriu o link do PC? troca o código pela credencial deste aparelho
+  if (paired === true) add("note", "Aparelho pareado com o Jarvis. A partir de agora ele renova o acesso sozinho (todo dia às 04:00).");
+  else if (paired === false) add("err", "Código de pareamento inválido ou vencido. Gere outro no PC.");
+  loadHistory();
+  connect();
+})();
 </script>
 <script>
   if ("serviceWorker" in navigator && window.isSecureContext) {

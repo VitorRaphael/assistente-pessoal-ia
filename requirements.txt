@@ -10,3 +10,4 @@ av>=14,<17  # av>=17 quebra o faster-whisper (metadata_errors)
 piper-tts>=1.8
 python-multipart>=0.0.20
 sounddevice>=0.5
+segno>=1.6  # QR do pareamento de aparelhos (docs/Seguranca-Acesso.md)

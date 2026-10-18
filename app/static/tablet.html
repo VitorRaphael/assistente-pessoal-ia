@@ -53,6 +53,7 @@
 <div id="away"></div>
 <div id="start"><div><h1>JARVIS</h1><p>Toque para iniciar</p></div></div>
 
+<script src="/pwa/auth.js?v=1"></script>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
@@ -275,16 +276,24 @@ const authHeaders = () => (tokenStore.get() ? { "X-Jarvis-Token": tokenStore.get
 const session = (() => { try { return localStorage.getItem("jarvis.tablet.sid") || (() => { const id = "tablet-" + Math.random().toString(36).slice(2, 10); localStorage.setItem("jarvis.tablet.sid", id); return id; })(); } catch (e) { return "tablet-temp"; } })();
 
 function setLink(on, text) { $("link").dataset.on = String(on); $("linkText").textContent = text; }
-function connect() {
+let connecting = false;
+async function connect() {
+  if (connecting) return;
+  connecting = true;
   clearTimeout(reconnectTimer);
   setLink(false, retry ? `reconectando ${retry}` : "conectando"); setState("offline");
+  try { await jarvisAuth.ensure(); } catch (e) {}   // token vencido (04:00)? renova antes de abrir
+  connecting = false;
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const protocols = tokenStore.get() ? ["jarvis", "tk." + tokenStore.get()] : [];
   ws = new WebSocket(`${proto}://${location.host}/ws?session_id=${encodeURIComponent(session)}`, protocols);
   ws.binaryType = "arraybuffer";
   ws.onmessage = (ev) => handle(JSON.parse(ev.data));
   ws.onclose = (ev) => {
-    if (ev.code === 4401 && !ready) { const t = window.prompt("Token de acesso do Jarvis:"); if (t) tokenStore.set(t.trim()); }
+    if (ev.code === 4401 && !ready) {
+      if (jarvisAuth.paired()) jarvisAuth.refresh();
+      else if (!window.__askedToken) { window.__askedToken = true; const t = window.prompt("Este Jarvis exige acesso. Peça ao PC um link de pareamento (python -m app.pair --nome tablet) ou cole o token fixo:"); if (t) tokenStore.set(t.trim()); }
+    }
     ready = false; busy = false; ws = null; stopSpeech(); stopRecording(true);
     setLink(false, "offline"); setState("offline"); retry++;
     reconnectTimer = setTimeout(connect, Math.min(500 * 2 ** (retry - 1), 8000));
@@ -462,6 +471,7 @@ $("start").addEventListener("pointerdown", async () => {
   $("start").remove();
   connect();
 });
+jarvisAuth.pairFromHash().then((ok) => { if (ok === false) $("heard").textContent = "Código de pareamento inválido ou vencido. Gere outro no PC."; });
 </script>
 <script>
   if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});

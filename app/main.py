@@ -36,7 +36,8 @@ app.include_router(router)
 
 # Só o painel (HTML/PWA) e o /health são públicos; o resto da API exige o token quando JARVIS_API_TOKEN está definido.
 # (O WebSocket confere o token na própria rota: este middleware não vê conexões WebSocket.)
-PUBLIC_PATHS = {"/", "/ui", "/tablet", "/painel", "/health", "/manifest.webmanifest", "/tablet.webmanifest", "/sw.js"}
+PUBLIC_PATHS = {"/", "/ui", "/tablet", "/painel", "/health", "/manifest.webmanifest", "/tablet.webmanifest", "/sw.js",
+                "/auth/pair", "/auth/token"}  # as duas últimas se protegem sozinhas (código de uso único / segredo do aparelho)
 
 
 @app.middleware("http")

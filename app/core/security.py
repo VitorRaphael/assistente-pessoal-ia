@@ -139,15 +139,21 @@ class Confirmations:
 
 
 def token_required() -> bool:
-    return bool(settings.api_token)
+    return bool(settings.api_token) or settings.auth_enforce
 
 
 def token_valid(candidate: str | None) -> bool:
-    """Comparação em tempo constante. Sem token configurado, tudo é aceito (comportamento anterior)."""
-    if not settings.api_token:
+    """Aceita: o token fixo (JARVIS_API_TOKEN), o segredo local dos scripts do PC ou o token de acesso de um aparelho pareado
+    (vence todo dia às 04:00). Sem nenhum exigido, tudo é aceito (fase de pareamento)."""
+    if not token_required():
         return True
+    if not candidate:
+        return False
     # em bytes: compare_digest levanta TypeError com str não-ASCII (cabeçalho "X-Jarvis-Token: é" viraria erro 500)
-    return bool(candidate) and hmac.compare_digest(str(candidate).encode(), settings.api_token.encode())
+    if settings.api_token and hmac.compare_digest(str(candidate).encode(), settings.api_token.encode()):
+        return True
+    from app.core.deviceauth import device_auth  # import tardio: deviceauth lê as settings
+    return device_auth.local_valid(candidate) or device_auth.verify_token(candidate) is not None
 
 
 def extract_token(headers, query_token: str | None = None) -> str | None:
