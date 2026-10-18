@@ -292,7 +292,7 @@ async function connect() {
   ws.onclose = (ev) => {
     if (ev.code === 4401 && !ready) {
       if (jarvisAuth.paired()) jarvisAuth.refresh();
-      else if (!window.__askedToken) { window.__askedToken = true; const t = window.prompt("Este Jarvis exige acesso. Peça ao PC um link de pareamento (python -m app.pair --nome tablet) ou cole o token fixo:"); if (t) tokenStore.set(t.trim()); }
+      else if (!window.__askedToken) { window.__askedToken = true; const t = window.prompt("Este Jarvis exige acesso. COLE aqui o link de pareamento gerado no PC (scripts/parear.sh tablet) ou o token fixo:"); if (t) jarvisAuth.pairFromText(t).then((ok) => { if (ok === null) tokenStore.set(t.trim()); location.reload(); }); }
     }
     ready = false; busy = false; ws = null; stopSpeech(); stopRecording(true);
     setLink(false, "offline"); setState("offline"); retry++;

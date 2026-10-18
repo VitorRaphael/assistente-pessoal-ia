@@ -45,6 +45,20 @@ const jarvisAuth = (() => {
     } catch (e) { return false; }
   }
 
+  // Pareamento por texto colado (app instalado, que não recebe o #pair= do link): aceita o link inteiro ou só o código.
+  // true (ok) | false (código ruim) | null (o texto não parece um código de pareamento: trate como token fixo)
+  async function pairFromText(text) {
+    const t = String(text || "").trim();
+    const m = /pair=([A-Za-z0-9_-]{8,80})/.exec(t) || /^([A-Za-z0-9_-]{16,80})$/.exec(t);
+    if (!m) return null;
+    try {
+      const r = await fetch("/auth/pair", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: m[1] }) });
+      if (!r.ok) return false;
+      store(await r.json());
+      return true;
+    } catch (e) { return false; }
+  }
+
   // fetch embrulhado: só para o próprio servidor, fora de /auth/. Põe o token vigente e, se vier 401, renova e repete uma vez.
   const rawFetch = window.fetch.bind(window);
   const withToken = (init) => {
@@ -65,5 +79,5 @@ const jarvisAuth = (() => {
   setInterval(() => { if (device() && !document.hidden) ensure(); }, 30000);   // página aberta de madrugada: renova perto das 04:00
   document.addEventListener("visibilitychange", () => { if (!document.hidden) ensure(); });
 
-  return { device, refresh, ensure, pairFromHash, paired: () => !!device() };
+  return { device, refresh, ensure, pairFromHash, pairFromText, paired: () => !!device() };
 })();

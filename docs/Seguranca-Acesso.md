@@ -30,3 +30,6 @@ Pedido do usuário (2026-10-18): uma camada a mais de segurança em que os apare
 
 ## Estado (2026-10-18)
 Implementado e testado (18 testes de acesso; WebSocket e navegador simulados contra uma cópia isolada do servidor). Pareamento dos aparelhos reais e `AUTH_ENFORCE=true` dependem do usuário abrir os links (ver [[Pendencias-do-Usuario]]).
+
+## App instalado x navegador (2026-10-18)
+O app instalado na tela inicial (PWA) guarda a credencial num armazenamento **separado** do navegador onde o link `#pair=` foi aberto; por isso ele pedia pareamento mesmo com o aparelho pareado. Agora o pedido de acesso do app aceita o **link de pareamento colado** (ou só o código): `jarvisAuth.pairFromText`. Cada armazenamento vira um aparelho próprio na lista (`celular`, `celular app`).
