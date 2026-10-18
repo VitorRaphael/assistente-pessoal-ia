@@ -154,8 +154,8 @@
   #watch .bar #wSeg button { flex: 1; }
   #watch.full .bar { display: none; }
   .seg { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-  #watch .seg button { height: 38px; border: 0; border-radius: 0; background: var(--panel); color: var(--dim); padding: 0 12px; }
-  #watch .seg button.on { background: var(--accent); color: #00222e; font-weight: 600; }
+  #watch .seg button, #term .seg button { height: 38px; border: 0; border-radius: 0; background: var(--panel); color: var(--dim); padding: 0 12px; }
+  #watch .seg button.on, #term .seg button.on { background: var(--accent); color: #00222e; font-weight: 600; }
   #wOff { color: var(--err); border-color: #6b2a33; }
   #wOn { background: var(--accent); color: #00222e; border-color: var(--accent); font-weight: 600; }
   #wStage { flex: 1; min-height: 0; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 12px; background: #000; overflow: hidden; }
@@ -631,7 +631,9 @@ $("tForm").addEventListener("submit", async (e) => {
   term.ctrl = null; $("tRun").disabled = false; $("tCmd").focus();
 });
 $("tSeg").addEventListener("click", (e) => { const b = e.target.closest("button[data-dev]"); if (!b) return; term.dev = b.dataset.dev;
-  [...$("tSeg").children].forEach((x) => x.classList.toggle("on", x === b)); tAdd("— destino: " + (term.dev === "pc" ? "PC" : "notebook") + " —\n"); });
+  [...$("tSeg").children].forEach((x) => x.classList.toggle("on", x === b)); tDest(); tAdd("— destino: " + (term.dev === "pc" ? "PC" : "notebook") + " —\n"); });
+function tDest() { $("tCmd").placeholder = "comando no " + (term.dev === "pc" ? "PC" : "NOTEBOOK") + "…"; $("tRun").textContent = "Rodar no " + (term.dev === "pc" ? "PC" : "notebook"); }
+tDest();
 $("tStop").addEventListener("click", async () => { if (term.ctrl) term.ctrl.abort(); await fetch("/stop", { method: "POST" }).catch(() => {}); tAdd("\n[parado; a conversa foi travada]\n"); });
 $("termLink").addEventListener("click", (e) => { e.preventDefault(); $("term").hidden = false; $("tCmd").focus(); });
 $("tClose").addEventListener("click", () => { $("term").hidden = true; });
