@@ -228,3 +228,17 @@ def test_terminal_bloqueado_nem_com_digital(api):
     _destrava(c, pk, phone)
     r = c.post("/terminal/run", json={"session": "s1", "target": "pc", "command": "rm -rf /"})
     assert r.status_code == 400 and "barrado" in r.json()["detail"]
+
+
+def test_terminal_gemini_exige_digital_e_devolve_so_texto(api, monkeypatch):
+    c, pk, routes, _ = api
+    phone = _cadastra(c, pk)
+
+    async def fake_ask(prompt, session="*"):
+        return {"resposta": "um loop repete", "tokens": 3}
+    monkeypatch.setattr(routes.handoff, "ask", fake_ask)
+    body = {"session": "s1", "prompt": "o que é um loop?"}
+    assert c.post("/terminal/gemini", json=body).status_code == 403  # travada
+    _destrava(c, pk, phone)
+    r = c.post("/terminal/gemini", json=body)
+    assert r.status_code == 200 and r.json()["resposta"] == "um loop repete"

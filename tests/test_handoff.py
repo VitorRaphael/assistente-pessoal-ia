@@ -202,3 +202,23 @@ def test_fontes_notebooklm_copia_so_o_permitido(tmp_path, monkeypatch):
     assert "notebooklm.google.com" in (tmp_path / r["pasta"] / "LEIA-ME.md").read_text()
     with pytest.raises(SkillError, match="Nenhum"):
         HandoffService().prepare_sources([".env"], "x")
+
+
+def test_ask_prompt_livre_passa_pelo_filtro_cota_e_registro(tmp_path, monkeypatch):
+    from app.services import delegation as dg
+    from app.services.skills import handoff as hm
+    lg = dg.DelegationLog(str(tmp_path / "d.jsonl"))
+    monkeypatch.setattr(hm, "delegations", lg)
+    seen = []
+
+    async def fake(prompt):
+        seen.append(prompt)
+        return {"response": " resposta ", "usage": {"total_tokens": 5}}
+    svc = hm.HandoffService(runner=fake)
+    out = asyncio.run(svc.ask("o que é um loop?", "s1"))
+    assert out["resposta"] == "resposta" and seen[0].startswith(hm.ASK_PREFIX) and lg.tail(1)[0]["executor"] == "gemini"
+    with pytest.raises(SkillError):
+        asyncio.run(svc.ask("meu e-mail é fulano@exemplo.com e a senha: abc123456", "s1"))  # dado pessoal/segredo não sai
+    assert len(seen) == 1 and lg.tail(1)[0]["status"] == "bloqueado"
+    with pytest.raises(SkillError):
+        asyncio.run(svc.ask("x" * (hm.ASK_MAX + 1), "s1"))

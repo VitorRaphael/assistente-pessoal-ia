@@ -11,6 +11,7 @@ from app.core.security import extract_token, token_valid
 from app.services.delegation import delegations
 from app.core.deviceauth import AuthLocked, device_auth
 from app.services.jobs import jobs
+from app.services.skills.handoff import handoff
 from app.services.skills.launcher import launcher
 from app.services.skills.shell import classify, clean_command, shell
 from app.services.skills.base import SkillError
@@ -219,6 +220,23 @@ async def terminal_run(req: TerminalRun, request: Request):
         async for chunk in stream:
             yield chunk
     return StreamingResponse(body(), media_type="text/plain; charset=utf-8", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+class TerminalGemini(PasskeySession):
+    prompt: str = Field(min_length=1, max_length=1600)
+
+
+@router.post("/terminal/gemini")
+async def terminal_gemini(req: TerminalGemini, request: Request):
+    """Prompt do USUÁRIO ao Gemini pela tela Terminal: exige a conversa destravada pela digital; passa pelo filtro de saída e pela
+    cota; a resposta é texto só para o celular (não volta ao LLM local)."""
+    device = _device_of(request)
+    if not unlocks.is_unlocked(req.session, device):
+        return JSONResponse({"needs": "unlock", "detail": "Libere esta conversa com a digital."}, status_code=403)
+    try:
+        return await handoff.ask(req.prompt, req.session)
+    except SkillError as exc:
+        raise HTTPException(400, str(exc))
 
 
 class ScreenOn(BaseModel):

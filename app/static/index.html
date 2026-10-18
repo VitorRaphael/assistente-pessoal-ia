@@ -195,7 +195,7 @@
     <button type="button" id="tClose" aria-label="Fechar" title="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
   <div class="bar">
-    <div class="seg" id="tSeg"><button type="button" data-dev="pc" class="on">PC</button><button type="button" data-dev="notebook">Notebook</button></div>
+    <div class="seg" id="tSeg"><button type="button" data-dev="pc" class="on">PC</button><button type="button" data-dev="notebook">Notebook</button><button type="button" data-dev="gemini">Gemini</button></div>
     <button type="button" id="tStop">Parar</button>
   </div>
   <pre id="tOut" aria-live="polite">Digite um comando. A digital é pedida uma vez por conversa; comandos de risco (sudo, rm -r, etc.) pedem de novo.</pre>
@@ -627,12 +627,30 @@ $("tForm").addEventListener("submit", async (e) => {
   const cmd = $("tCmd").value.trim();
   if (!cmd || term.ctrl) return;
   $("tCmd").value = ""; term.ctrl = new AbortController(); $("tRun").disabled = true;
-  try { await termRun(cmd); } catch (err) { if (err.name !== "AbortError") tAdd("✖ " + (err.message || err) + "\n"); }
+  try { if (term.dev === "gemini") { tAdd("✦ " + cmd + "\n…aguardando o Gemini\n"); await termGemini(cmd); } else await termRun(cmd); } catch (err) { if (err.name !== "AbortError") tAdd("✖ " + (err.message || err) + "\n"); }
   term.ctrl = null; $("tRun").disabled = false; $("tCmd").focus();
 });
 $("tSeg").addEventListener("click", (e) => { const b = e.target.closest("button[data-dev]"); if (!b) return; term.dev = b.dataset.dev;
-  [...$("tSeg").children].forEach((x) => x.classList.toggle("on", x === b)); tDest(); tAdd("— destino: " + (term.dev === "pc" ? "PC" : "notebook") + " —\n"); });
-function tDest() { $("tCmd").placeholder = "comando no " + (term.dev === "pc" ? "PC" : "NOTEBOOK") + "…"; $("tRun").textContent = "Rodar no " + (term.dev === "pc" ? "PC" : "notebook"); }
+  [...$("tSeg").children].forEach((x) => x.classList.toggle("on", x === b)); tDest(); tAdd("— destino: " + ({ pc: "PC", notebook: "notebook", gemini: "Gemini" })[term.dev] + " —\n"); });
+function tDest() {
+  const g = term.dev === "gemini";
+  $("tCmd").placeholder = g ? "pergunta ao Gemini (vai à nuvem)…" : "comando no " + (term.dev === "pc" ? "PC" : "NOTEBOOK") + "…";
+  $("tRun").textContent = g ? "Enviar ao Gemini" : "Rodar no " + (term.dev === "pc" ? "PC" : "notebook");
+  $("tNote").textContent = g ? "Gemini: o texto sai do PC (nuvem), sem dados pessoais/segredos, modo plan + sandbox. A resposta só aparece aqui."
+                             : "A saída só aparece aqui: não vai ao Jarvis (LLM) nem à nuvem.";
+}
+async function termGemini(prompt, depth = 0) {
+  const r = await fetch("/terminal/gemini", { method: "POST", headers: { "Content-Type": "application/json" }, signal: term.ctrl.signal,
+    body: JSON.stringify({ session: sid(), prompt }) });
+  if (r.status === 403 && depth < 2) {
+    const j = await r.json().catch(() => ({}));
+    if (j.needs === "unlock") { tAdd("🔒 Libere esta conversa com a digital…\n"); await jarvisPasskey.unlock(sid()); return termGemini(prompt, depth + 1); }
+    throw new Error(j.detail || "negado");
+  }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.detail || ("erro " + r.status));
+  tAdd(j.resposta + "\n");
+}
 tDest();
 $("tStop").addEventListener("click", async () => { if (term.ctrl) term.ctrl.abort(); await fetch("/stop", { method: "POST" }).catch(() => {}); tAdd("\n[parado; a conversa foi travada]\n"); });
 $("termLink").addEventListener("click", (e) => { e.preventDefault(); $("term").hidden = false; $("tCmd").focus(); });
