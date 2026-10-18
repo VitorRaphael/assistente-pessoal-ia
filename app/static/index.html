@@ -252,7 +252,15 @@ let session = sid();
   $("route").textContent = label;
 })();
 
-let ws = null, ready = false, busy = false, bot = null, retry = 0, reconnectTimer = null, recorder = null;
+let ws = null, ready = false, busy = false, bot = null, retry = 0, reconnectTimer = null, recorder = null, hiddenAt = 0;
+// Pedido em andamento: guardado para sobreviver a sair do app (o navegador suspende a página e a conexão cai; o servidor
+// continua a resposta em segundo plano e o app a recebe de volta ao reconectar com ?resume=1).
+const pendingStore = {
+  get() { try { const p = JSON.parse(localStorage.getItem("jarvis.pending") || "null"); return p && p.sid === session && Date.now() - p.t < 20 * 60 * 1000 ? p : null; } catch (e) { return null; } },
+  set(q) { try { localStorage.setItem("jarvis.pending", JSON.stringify({ sid: session, q: q.slice(0, 200), t: Date.now() })); } catch (e) {} },
+  clear() { try { localStorage.removeItem("jarvis.pending"); } catch (e) {} },
+};
+if (pendingStore.get()) busy = true;
 
 function setState(s) { document.body.dataset.state = s; $("stateLabel").textContent = LABELS[s] || s; }
 function setConn(on, label) { $("conn").dataset.on = String(on); $("connText").textContent = label; }
@@ -282,7 +290,8 @@ function connect() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   // o token vai no subprotocolo (fora da URL, que aparece nos logs); o servidor responde "jarvis"
   const protocols = tokenStore.get() ? ["jarvis", "tk." + tokenStore.get()] : [];
-  ws = new WebSocket(`${proto}://${location.host}/ws?session_id=${encodeURIComponent(session)}`, protocols);
+  const resume = pendingStore.get() ? "&resume=1" : "";
+  ws = new WebSocket(`${proto}://${location.host}/ws?session_id=${encodeURIComponent(session)}${resume}`, protocols);
   ws.binaryType = "arraybuffer";
   ws.onmessage = (ev) => handle(JSON.parse(ev.data));
   ws.onclose = (ev) => {
@@ -290,10 +299,9 @@ function connect() {
       const t = window.prompt("Este Jarvis exige um token de acesso. Cole o token:");
       if (t) tokenStore.set(t.trim());
     }
-    const wasBusy = busy;
-    ready = false; busy = false; ws = null;
-    if (bot) { bot.classList.remove("live"); if (wasBusy) bot.textContent += "  [conexão interrompida]"; bot = null; }
-    setConn(false, "offline"); setState("offline"); refreshControls();
+    // Caiu no meio de um pedido: NÃO é erro. A resposta continua no servidor; ao reconectar ela volta inteira ("resume").
+    ready = false; ws = null;
+    setConn(false, busy ? "reconectando (a resposta continua)…" : "offline"); setState("offline"); refreshControls();
     retry++;
     reconnectTimer = setTimeout(connect, Math.min(500 * 2 ** (retry - 1), 8000));   // recuo exponencial até 8 s
   };
@@ -303,7 +311,12 @@ function connect() {
 let userBubble = null, answer = "";
 function handle(m) {
   switch (m.type) {
-    case "ready": ready = true; retry = 0; setConn(true, "online"); setState("idle"); refreshControls(); break;
+    case "ready": ready = true; retry = 0; setConn(true, "online"); setState(busy ? "thinking" : "idle"); refreshControls(); break;
+    case "resume":
+      if (!m.found) { add("note", "Perdi a resposta desse pedido (o Jarvis pode ter reiniciado). Pode repetir?"); finishTurn("idle"); break; }
+      if (!userBubble) userBubble = add("user", m.question || "");
+      if (bot) { bot.remove(); bot = null; }   // a resposta é reenviada desde o começo
+      answer = ""; busy = true; setState("thinking"); refreshControls(); break;
     case "transcript": if (userBubble) userBubble.textContent = m.message; setState("thinking"); break;
     case "token":
       if (!bot) { bot = add("bot live", ""); }
@@ -324,8 +337,9 @@ function handle(m) {
       finishTurn(m.code === "no_speech" ? "idle" : "error"); break;
   }
 }
-function finishTurn(state) { if (!$("curTitle").textContent) setTimeout(refreshTitle, 300); busy = false; bot = null; userBubble = null; answer = ""; setState(state); refreshControls(); }
+function finishTurn(state) { pendingStore.clear(); if (!$("curTitle").textContent) setTimeout(refreshTitle, 300); busy = false; bot = null; userBubble = null; answer = ""; setState(state); refreshControls(); }
 function beginTurn(userText) {
+  pendingStore.set(userText);
   busy = true; answer = ""; bot = null;
   userBubble = add("user", userText);
   setState("thinking"); refreshControls();
@@ -599,6 +613,13 @@ async function pollApprovals() {
 }
 apprTimer = setInterval(pollApprovals, 2000);
 document.addEventListener("visibilitychange", pollApprovals);
+// Voltou ao app: se estava esperando uma resposta, refaz a conexão agora (uma conexão "aberta" de antes de suspender pode estar morta).
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  const away = hiddenAt ? Date.now() - hiddenAt : 0; hiddenAt = 0;
+  if (ws && ws.readyState <= 1) { if (busy && away > 3000) ws.close(); return; }   // aberta: se estava ocupada, reabre com resume
+  if (!ws) { retry = 0; connect(); }
+});
 
 refreshControls();
 loadHistory();

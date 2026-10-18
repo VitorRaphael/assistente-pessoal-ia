@@ -8,6 +8,7 @@ from app.core.config import origin_allowed, settings
 from app.core.dataguard import check_outbound
 from app.core.security import token_valid
 from app.services.delegation import delegations
+from app.services.jobs import jobs
 from app.services.screen import SOURCES as SCREEN_SOURCES, screen
 from app.services.agent import AgentError, AgentStopped, AgentUnavailableError, agent
 from app.services.skills.presence import presence
@@ -290,27 +291,47 @@ async def voice_chat(audio: UploadFile = File(...), session_id: str = DEFAULT_SE
     )
 
 
-async def _ws_answer(ws: WebSocket, text: str, session_id: str) -> None:
-    """Roda o agente e envia `token` por pedaço e `done` no fim (ou `error`)."""
+async def _answer_job(job, text: str, session_id: str) -> None:
+    """Trabalho de fundo: roda o agente e publica `token` por pedaço e `done` no fim (ou `error`/`stopped`)."""
     try:
         parts = []
         async with lighting.activity(State.THINKING):
-            # aclosing: se o cliente cair no meio, o gerador do agente é fechado na hora.
             try:
                 async with aclosing(agent.stream(text, session_id)) as pieces:
                     async for piece in pieces:  # só a resposta final; a fase de ferramentas é silenciosa
                         parts.append(piece)
-                        await ws.send_json({"type": "token", "message": piece})
+                        await job.publish({"type": "token", "message": piece})
             except AgentStopped:  # dentro do bloco de iluminação: parar não pisca vermelho
-                await ws.send_json({"type": "stopped", "message": STOPPED_TEXT})
+                await job.publish({"type": "stopped", "message": STOPPED_TEXT})
                 return
-        await ws.send_json({"type": "done", "message": "".join(parts).strip()})
+        await job.publish({"type": "done", "message": "".join(parts).strip()})
     except AgentError as exc:
-        await ws.send_json({"type": "error", "message": str(exc)})
+        await job.publish({"type": "error", "message": str(exc)})
+
+
+async def _ws_answer(ws: WebSocket, text: str, session_id: str) -> None:
+    """Inicia a resposta em segundo plano e a repassa a esta conexão. Se a conexão cair, a resposta continua."""
+    job = jobs.start(session_id, text, lambda j: _answer_job(j, text, session_id))
+    if job is None:
+        await ws.send_json({"type": "error", "message": "Ainda estou respondendo ao pedido anterior desta conversa."})
+        return
+    async for ev in job.follow():
+        await ws.send_json(ev)
+
+
+async def _ws_resume(ws: WebSocket, session_id: str) -> None:
+    """O app voltou depois de cair no meio de um pedido: reenvia a resposta (em andamento ou já pronta) desde o começo."""
+    job = jobs.get(session_id)
+    if job is None:
+        await ws.send_json({"type": "resume", "found": False})
+        return
+    await ws.send_json({"type": "resume", "found": True, "question": job.question})
+    async for ev in job.follow():
+        await ws.send_json(ev)
 
 
 @router.websocket("/ws")
-async def websocket_endpoint(ws: WebSocket, session_id: str = DEFAULT_SESSION):
+async def websocket_endpoint(ws: WebSocket, session_id: str = DEFAULT_SESSION, resume: int = 0):
     """Quadro de texto = pergunta; quadro binário = áudio (WAV) a transcrever antes de perguntar.
 
     Resposta: `ready`; (só para áudio) `transcript` ou `error` com `code: "no_speech"`/`"stt"`;
@@ -329,6 +350,8 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = DEFAULT_SESSION):
         return
     await ws.send_json({"type": "ready", "message": f"{settings.app_name} online"})
     try:
+        if resume:
+            await _ws_resume(ws, session_id)
         while True:
             frame = await ws.receive()
             if frame["type"] == "websocket.disconnect":
@@ -347,5 +370,5 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = DEFAULT_SESSION):
             else:
                 text = frame.get("text") or ""
             await _ws_answer(ws, text, session_id)
-    except WebSocketDisconnect:
+    except (WebSocketDisconnect, RuntimeError):  # cliente saiu (a resposta em andamento continua em segundo plano)
         pass
