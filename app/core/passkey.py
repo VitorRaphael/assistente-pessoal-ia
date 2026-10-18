@@ -29,6 +29,7 @@ from app.core.config import settings
 
 CODE_TTL = 600.0       # código de cadastro (gerado no PC)
 CHALLENGE_TTL = 60.0   # desafio de aprovação / de cadastro
+MAX_TICKETS = 50       # desafios pendentes ao mesmo tempo (memória)
 MAX_CODES = 5
 
 
@@ -85,6 +86,8 @@ class Passkeys:
     def _sweep(self) -> None:
         now = self._clock()
         self._tickets = {k: v for k, v in self._tickets.items() if v["exp"] > now}
+        if len(self._tickets) >= MAX_TICKETS:
+            raise PasskeyError("Desafios demais pendentes; espere um minuto.")
 
     # ---- consulta ----
     def credentials(self, device_id: str | None = None) -> list[dict]:

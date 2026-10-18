@@ -178,3 +178,14 @@ def test_script_de_acesso_e_servido_publicamente(api):
     assert api.get("/pwa/outro.js").status_code == 404   # continua sendo uma lista fixa
     for page in ("/", "/tablet", "/painel"):
         assert '/pwa/auth.js' in api.get(page).text
+
+
+def test_token_forjado_com_validade_eterna_e_recusado(tmp_path):
+    from app.core.deviceauth import DeviceAuth
+    t = [1_000_000.0]
+    da = DeviceAuth(path=str(tmp_path / "d.json"), key_path=str(tmp_path / "k"), local_path=str(tmp_path / "l"), clock=lambda: t[0])
+    out = da.pair(da.create_pairing_code("celular"))
+    dev = out["device_id"]
+    assert da.verify_token(out["token"]) == dev
+    forged_exp = int(t[0] + 100 * 365 * 86400)  # mesmo com a assinatura certa (chave vazada), o teto de 26 h recusa
+    assert da.verify_token(f"v1.{dev}.{forged_exp}.{da._sign(dev, forged_exp)}") is None

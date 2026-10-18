@@ -269,9 +269,9 @@ class Agent:
         """Ações sensíveis esperando o seu OK (todas as sessões), com a explicação para a tela de aprovação."""
         return confirmations.listing()
 
-    async def approve(self, session: str) -> dict | None:
-        """Aprovação pela tela (equivale ao "confirmo" falado). None = não há pedido ou ele expirou."""
-        done = await self._tools.confirm(session)
+    async def approve(self, session: str, device: str | None = None) -> dict | None:
+        """Aprovação pela tela (equivale ao "confirmo" falado). None = não há pedido ou ele expirou. `device` = aparelho que aprova."""
+        done = await self._tools.confirm(session, device)
         if done:
             audit.record(session=session, tool="aprovar_pela_tela", tier="action", ok=bool(done["result"].get("ok")), approved=done["tool"])
         return done

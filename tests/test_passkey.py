@@ -272,7 +272,9 @@ def test_acao_sensivel_com_digital_cadastrada_so_roda_em_conversa_destravada(api
     assert reg.has_pending("chat1")                                   # continua pendente, nada foi consumido
     phone = _cadastra(c, pk)
     _destrava(c, pk, phone, "chat1")
-    done = asyncio.run(reg.confirm("chat1"))
+    other = asyncio.run(reg.confirm("chat1", "outro-aparelho"))       # outro aparelho (sem digital nesta conversa) não aprova
+    assert other["result"]["needs_unlock"] and ran == []
+    done = asyncio.run(reg.confirm("chat1", "dev1"))
     assert done["result"]["ok"] and ran == ["oi"]
 
 
@@ -306,3 +308,58 @@ def test_aprovacao_pela_rota_pede_digital_e_depois_aprova(api, monkeypatch):
 def test_sem_digital_cadastrada_o_confirmo_continua_valendo(monkeypatch):
     from app.core import passkey
     assert passkey.gate_active() is False  # conftest: arquivo de digitais vazio => ninguém ficaria sem acesso
+
+
+def test_aparelho_so_revoga_a_si_mesmo(api, monkeypatch):
+    c, _, routes, who = api
+    revoked = []
+    monkeypatch.setattr(routes.device_auth, "revoke", lambda d: revoked.append(d) or True)
+    assert c.post("/auth/devices/outro-aparelho/revoke").status_code == 403 and revoked == []
+    assert c.post("/auth/devices/dev1/revoke").status_code == 200 and revoked == ["dev1"]
+    who["id"] = None  # segredo local do PC / CLI: revoga qualquer um
+    assert c.post("/auth/devices/outro-aparelho/revoke").status_code == 200
+
+
+def test_outro_aparelho_nao_aprova_acao_que_exige_digital_de_conversa_destravada_por_um_terceiro(api, monkeypatch):
+    from app.core.security import confirmations
+    from app.services import tools as tools_mod
+    from app.services.agent import agent
+    c, pk, routes, who = api
+    monkeypatch.setattr(tools_mod, "unlocks", routes.unlocks)
+    monkeypatch.setattr(tools_mod, "gate_active", lambda: True)
+    phone = _cadastra(c, pk)
+    _destrava(c, pk, phone, "chat3")           # o aparelho dev1 destrava
+    ran = []
+
+    async def fake_handler(**kw):
+        ran.append(kw)
+        return {"ok": True}
+    tool = agent._tools.get("apagar_arquivo")
+    original = tool.handler
+    object.__setattr__(tool, "handler", fake_handler)
+    try:
+        confirmations.request("chat3", "apagar_arquivo", {"nome": "x.txt"}, {})
+        who["id"] = "tablet-sem-digital"       # outro aparelho tenta aprovar na mesma conversa
+        r = c.post("/approvals/chat3/approve")
+        assert r.status_code == 403 and ran == []
+        who["id"] = "dev1"
+        assert c.post("/approvals/chat3/approve").status_code == 200 and ran
+    finally:
+        object.__setattr__(tool, "handler", original)
+
+
+def test_supervisao_ligada_avisa_nas_maquinas(api, monkeypatch):
+    import asyncio
+
+    from app.services.screen import screen
+    c, _, routes, _ = api
+    sent = []
+
+    async def fake_notify(device, text):
+        sent.append((device, text))
+    monkeypatch.setattr(routes.files, "notify", fake_notify)
+    monkeypatch.setattr(screen, "enable", lambda minutes=None: {"ligado": True})
+    monkeypatch.setattr(routes.device_auth, "devices", lambda: [{"id": "dev1", "name": "celular app"}])
+    assert c.post("/screens/on", json={}).json() == {"ligado": True}
+    asyncio.run(asyncio.sleep(0))
+    assert {d for d, _ in sent} <= {"pc", "notebook"}

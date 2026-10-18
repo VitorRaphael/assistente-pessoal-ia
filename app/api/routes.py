@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import aclosing
 from urllib.parse import quote
 
@@ -12,6 +13,7 @@ from app.services.delegation import delegations
 from app.core.deviceauth import AuthLocked, device_auth
 from app.services.jobs import jobs
 from app.services.push import push
+from app.services.skills.files import files
 from app.services.skills.handoff import handoff
 from app.services.skills.launcher import launcher
 from app.services.skills.shell import classify, clean_command, shell
@@ -96,7 +98,10 @@ async def auth_devices():
 
 
 @router.post("/auth/devices/{device_id}/revoke")
-async def auth_revoke(device_id: str):
+async def auth_revoke(device_id: str, request: Request):
+    caller = device_auth.verify_token(extract_token(request.headers))
+    if caller is not None and caller != device_id:  # aparelho pareado só revoga a si mesmo; os demais, só o PC (segredo local)
+        raise HTTPException(403, "Só o PC revoga outros aparelhos (scripts/parear.sh --revogar).")
     if not device_auth.revoke(device_id):
         raise HTTPException(404, "Aparelho desconhecido.")
     passkeys.revoke_device(device_id)
@@ -282,9 +287,21 @@ async def screens_status():
     return screen.status()
 
 
+async def _notify_quiet(device: str, text: str) -> None:
+    try:
+        await files.notify(device, text)
+    except Exception:  # aviso é cortesia: a Supervisão não pode falhar por causa dele (notebook dormindo, sem notify-send...)
+        pass
+
+
 @router.post("/screens/on")
-async def screens_on(body: ScreenOn | None = None):
-    return screen.enable(body.minutes if body else None)
+async def screens_on(request: Request, body: ScreenOn | None = None):
+    out = screen.enable(body.minutes if body else None)
+    # a Supervisão mostra as telas ao vivo: avisa NAS máquinas, para ninguém ser observado sem saber
+    who = next((d["name"] for d in device_auth.devices() if d["id"] == device_auth.verify_token(extract_token(request.headers))), "o PC")
+    for dev in ("pc", "notebook"):
+        asyncio.create_task(_notify_quiet(dev, f"Supervisão da tela ligada por {who}"))
+    return out
 
 
 @router.post("/screens/off")
@@ -314,8 +331,9 @@ async def approvals():
 
 
 @router.post("/approvals/{session_id}/approve")
-async def approve(session_id: str):
-    done = await agent.approve(session_id)
+async def approve(session_id: str, request: Request):
+    # só o aparelho que destravou a conversa com a digital aprova ações que exigem digital (o PC/segredo local não tem digital)
+    done = await agent.approve(session_id, device_auth.verify_token(extract_token(request.headers)))
     if done is None:
         raise HTTPException(status_code=404, detail="Não há pedido pendente (ele pode ter expirado ou já foi decidido).")
     if done["result"].get("needs_unlock"):  # o app pede a digital e repete; o pedido segue pendente

@@ -732,6 +732,7 @@ files_safe_path() {  # imprime o caminho real se estiver em $HOME e fora da list
   [[ "$real" == "$home" || "$real" == "$home/"* ]] || die "fora da pasta pessoal"
   local rel="${real#"$home"}" part
   case "$rel/" in
+    */.*/*|*/Projeto\ Jarvis/data/*) die "pasta protegida (oculta ou dados do Jarvis)" ;;   # qualquer pasta oculta (.config, .gemini, navegadores...) e data/ do Jarvis
     */.ssh/*|*/.gnupg/*|*/.password-store/*|*/.aws/*|*/.kube/*|*/.docker/*|*/.netrc/*|*/.claude/*|\
     */.local/share/keyrings/*|*/.config/gh/*|*/.config/rclone/*|*/.config/google-chrome/*|*/.config/chromium/*|\
     */.mozilla/*|*/snap/firefox/*|*/.config/BraveSoftware/*|*/.config/Bitwarden/*|*/.config/1Password/*|\
@@ -739,7 +740,7 @@ files_safe_path() {  # imprime o caminho real se estiver em $HOME e fora da list
   esac
   part="${real##*/}"
   case "${part,,}" in
-    .env|.env.*|*.pem|*.key|*.p12|*.pfx|*.kdbx|id_rsa*|id_ed25519*|id_ecdsa*|.netrc|*token*|*secret*|*senha*|*password*|*credential*)
+    .*|auth_key|*.db|*.sqlite*|*.pem|*.key|*.p12|*.pfx|*.kdbx|id_rsa*|id_ed25519*|id_ecdsa*|*token*|*secret*|*senha*|*password*|*credential*)
       die "arquivo protegido (segredos)" ;;
   esac
   printf '%s' "$real"
@@ -804,8 +805,8 @@ files_write() {  # files write <nome64> <conteudo64>: cria arquivo NOVO na caixa
   (( ${#content} <= WRITE_MAX_BYTES )) || die "conteúdo grande demais"
   mkdir -p -- "$SANDBOX"
   [[ ! -L "$SANDBOX" ]] || die "pasta Jarvis inválida"
-  [[ ! -e "$SANDBOX/$name" ]] || die "já existe: $name (não sobrescrevo)"
-  printf '%s\n' "$content" > "$SANDBOX/$name"
+  [[ ! -e "$SANDBOX/$name" && ! -L "$SANDBOX/$name" ]] || die "já existe: $name (não sobrescrevo)"
+  ( set -C; printf '%s\n' "$content" > "$SANDBOX/$name" ) 2>/dev/null || die "já existe: $name (não sobrescrevo)"  # noclobber = O_EXCL: sem corrida nem escrita por link
   echo "arquivo criado: ~/Jarvis/$name"
 }
 
@@ -1137,11 +1138,11 @@ exec_run() {
   [[ "$exp" =~ ^[0-9]{10}$ && "$nonce" =~ ^[0-9a-f]{16}$ && "$mac" =~ ^[0-9a-f]{64}$ && "$b64" =~ ^[A-Za-z0-9_-]{1,3200}$ ]] || die "selo malformado"
   [[ -f "$secret_file" && "$(stat -c %a "$secret_file")" == "600" ]] || die "exec não configurado neste aparelho (falta o segredo 0600)"
   now=$(date +%s); (( exp >= now && exp <= now + 120 )) || die "selo vencido"
-  local expected; expected="$(printf '%s' "$exp.$nonce.$b64" | openssl dgst -sha256 -hmac "$(tr -d '\n' <"$secret_file")" | awk '{print $NF}')"
-  [[ "$expected" == "$mac" ]] || die "selo inválido"
-  local used="$STATE/exec-nonces"
-  grep -qx "$nonce" "$used" 2>/dev/null && die "selo já usado"
-  echo "$nonce" >>"$used"; tail -n 200 "$used" >"$used.tmp" && mv "$used.tmp" "$used"
+  # HMAC em python: o segredo vem do ARQUIVO (não aparece em `ps`/cmdline) e a comparação é em tempo constante
+  printf '%s' "$exp.$nonce.$b64" | python3 -c 'import hmac,hashlib,sys; k=open(sys.argv[1],"rb").read().strip(); sys.exit(0 if hmac.compare_digest(hmac.new(k,sys.stdin.buffer.read(),hashlib.sha256).hexdigest(),sys.argv[2]) else 1)' "$secret_file" "$mac" || die "selo inválido"
+  local used="$STATE/exec-nonces" rc=0
+  ( flock -x 9; grep -qx "$nonce" "$used" 2>/dev/null && exit 3; echo "$nonce" >>"$used"; tail -n 200 "$used" >"$used.tmp" && mv "$used.tmp" "$used" ) 9>>"$used.lock" || rc=$?
+  (( rc == 0 )) || die "selo já usado"   # a trava (flock) impede dois pedidos com o mesmo selo ao mesmo tempo
   local pad="" cmd
   case $(( ${#b64} % 4 )) in 2) pad="==" ;; 3) pad="=" ;; 1) die "comando ilegível" ;; esac
   cmd="$(printf '%s%s' "$b64" "$pad" | tr '_-' '/+' | base64 -d)" || die "comando ilegível"

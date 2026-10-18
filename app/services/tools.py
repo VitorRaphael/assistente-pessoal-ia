@@ -122,17 +122,17 @@ class ToolRegistry:
     def has_pending(self, session: str) -> bool:
         return confirmations.pending(session)
 
-    async def confirm(self, session: str) -> dict | None:
+    async def confirm(self, session: str, device: str | None = None) -> dict | None:
         """O usuário disse 'confirmo': executa a ação pendente da sessão (ou None se não há/expirou)."""
         peeked = confirmations.peek(session)
         if peeked is None:
             return None
         tool = self._tools.get(peeked.tool)
-        if tool is not None and tool.needs_unlock and gate_active() and not unlocks.is_session_unlocked(session):
+        if tool is not None and tool.needs_unlock and gate_active() and not (device and unlocks.is_unlocked(session, device)):
             # o pedido continua pendente: nada foi consumido nem executado
             audit.record(session=session, tool=peeked.tool, tier=tool.tier.value, ok=False, error="digital necessária", needs_unlock=True)
             return {"tool": peeked.tool, "result": {"ok": False, "needs_unlock": True,
-                    "error": "Esta ação precisa da sua digital. Toque em Aprovar no cartão do app: o celular pede a digital."}}
+                    "error": "Esta ação precisa da sua digital. Toque em Aprovar no cartão do app, no aparelho que tem a digital."}}
         pending = confirmations.take(session)
         if pending is None:
             return None

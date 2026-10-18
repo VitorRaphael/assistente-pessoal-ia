@@ -7,7 +7,7 @@ from app.core.config import settings
 from app.services import push as push_mod
 from app.services.push import PushService
 
-SUB = {"endpoint": "https://push.exemplo.test/abc", "keys": {"p256dh": "k" * 20, "auth": "a" * 10}}
+SUB = {"endpoint": "https://fcm.googleapis.com/fcm/send/abc", "keys": {"p256dh": "k" * 20, "auth": "a" * 10}}
 
 
 def run(c):
@@ -109,3 +109,10 @@ def test_rotas_exigem_aparelho_e_guardam_a_inscricao(tmp_path, monkeypatch):
     assert c.post("/push/unsubscribe").json() == {"unsubscribed": True}
     who["id"] = None
     assert c.get("/push/key").status_code == 403
+
+
+def test_inscricao_so_aceita_servicos_de_push_conhecidos(svc):
+    for bad in ("https://127.0.0.1:47990/x", "https://sunshine.local/api", "https://exemplo.test/push", "https://fcm.googleapis.com.evil.test/x"):
+        with pytest.raises(ValueError):
+            svc.subscribe("d1", {"endpoint": bad, "keys": SUB["keys"]})
+    svc.subscribe("d1", {"endpoint": "https://updates.push.services.mozilla.com/wpush/v2/abc", "keys": SUB["keys"]})

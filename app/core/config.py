@@ -10,7 +10,7 @@ class Settings(BaseSettings):
     version: str = "0.1.0"
     host: str = "127.0.0.1"  # o serviço systemd sobe com 0.0.0.0 (LAN); aqui fica o padrão seguro para `python -m app.main`
     port: int = 8000
-    debug: bool = True
+    debug: bool = False  # True devolve traceback ao cliente em erro 500
     # CORS/WebSocket: só origens locais, da rede privada e da tailnet (localhost, 10/8, 172.16/12, 192.168/16, *.local,
     # Tailscale 100.64/10). O nome MagicDNS da tailnet entra por `tailnet_domain`; `*.ts.net` inteiro NÃO é aceito,
     # pois sites públicos (Tailscale Funnel) também vivem em ts.net.

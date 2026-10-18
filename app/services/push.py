@@ -10,6 +10,7 @@ import logging
 import os
 import time
 from pathlib import Path
+from urllib.parse import urlparse
 
 from app.core.config import settings
 
@@ -17,6 +18,7 @@ log = logging.getLogger(__name__)
 
 POLL_FRESH = 6.0        # o app aberto consulta /approvals a cada 2 s: sem consulta recente = app fechado ou em segundo plano
 DONE_GRACE = 3.0        # espera um pouco antes de avisar "pronta": o app pode reconectar na hora
+PUSH_HOSTS = (".googleapis.com", ".push.services.mozilla.com", ".push.apple.com", ".notify.windows.com", "web.push.apple.com")
 MIN_GAP = 10.0          # no máximo um aviso do mesmo tipo a cada 10 s
 
 
@@ -68,8 +70,9 @@ class PushService:
 
     def subscribe(self, device_id: str, sub: dict) -> None:
         keys = sub.get("keys") or {}
-        if not str(sub.get("endpoint", "")).startswith("https://") or not keys.get("p256dh") or not keys.get("auth"):
-            raise ValueError("Inscrição inválida.")
+        host = (urlparse(str(sub.get("endpoint", ""))).hostname or "").lower()
+        if not str(sub.get("endpoint", "")).startswith("https://") or not host.endswith(PUSH_HOSTS) or not keys.get("p256dh") or not keys.get("auth"):
+            raise ValueError("Inscrição inválida.")  # só serviços de push conhecidos: evita usar o PC para chamar a rede interna (SSRF)
         data = self._load()
         data[device_id] = {"endpoint": sub["endpoint"], "keys": {"p256dh": keys["p256dh"], "auth": keys["auth"]}, "ts": time.time()}
         self._save(data)

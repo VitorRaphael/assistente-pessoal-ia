@@ -27,38 +27,56 @@ COMMAND_MAX = 2000
 SEAL_TTL = 60
 
 # NUNCA roda (mesmo com digital): destrói o sistema ou baixa-e-executa sem ver.
+_HOME = r"(?:/|~/?|\$HOME/?|\$\{HOME\}/?|/\*|~/\*)"
 BLOCKED = [
-    (r"\brm\s+(-\w*\s+)*-\w*[rf]\w*\s+(--no-preserve-root\s+)?(/|~|\$HOME|/\*|~/\*)(\s|$)", "apagar a raiz ou a pasta pessoal inteira"),
+    (rf"\brm\s+(?:-\S+\s+)*(?:-\w*[rR]\w*|--recursive)\s+(?:-\S+\s+)*{_HOME}(\s|$)", "apagar a raiz ou a pasta pessoal inteira"),
     (r"\bmkfs(\.\w+)?\b", "formatar disco"),
     (r"\bdd\b[^|;&]*\bof=/dev/", "gravar direto em disco"),
     (r">\s*/dev/(sd|nvme|mmcblk|vd)\w*", "gravar direto em disco"),
     (r":\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:", "fork bomb"),
     (r"\b(curl|wget)\b[^|;&]*\|\s*(sudo\s+)?(ba|z|da)?sh\b", "baixar e executar sem ler (curl | sh)"),
+    (r"\b(curl|wget)\b[^|;&]*\|\s*(sudo\s+)?(python3?|perl|ruby|node|php)\b", "baixar e executar sem ler"),
+    (r"\b(ba|z|da)?sh\s+<\(\s*(curl|wget)\b|\bsource\s+<\(\s*(curl|wget)\b", "baixar e executar sem ler"),
     (r"\b(shred|wipefs)\b", "destruir dados"),
 ]
-# Pede a digital de novo (step-up): mexe em privilégio, apaga em lote, desliga, ou toca em chaves/segredos.
+# Pede a digital de novo (step-up): mexe em privilégio, apaga em lote, desliga, toca em chaves/segredos, ou está ofuscado.
+# Heurística por texto: o comando é testado como veio E sem aspas/barras (pega s''udo, r\m, 'rm'); o que não dá para analisar sobe de nível.
 STEPUP = [
     (r"\bsudo\b|\bsu\b\s|\bdoas\b|\bpkexec\b", "usa privilégio de administrador"),
-    (r"\brm\s+(-\w*\s+)*-\w*r", "apaga pastas inteiras (rm -r)"),
+    (r"\brm\s+(-\w*\s+)*(-\w*r|--recursive)", "apaga pastas inteiras (rm -r)"),
     (r"\b(shutdown|reboot|poweroff|halt)\b|\bsystemctl\s+(\S+\s+)*(poweroff|reboot|halt|suspend)\b", "desliga ou reinicia a máquina"),
-    (r"\bsystemctl\s+(\S+\s+)*(stop|disable|mask|kill)\b|\bkillall\b|\bpkill\b|\bkill\s+-9\b", "para serviços ou processos"),
-    (r"\b(chmod|chown)\s+(-\w*\s+)*-\w*R", "muda permissões em lote"),
-    (r"\bdd\b|\btruncate\b", "grava bytes direto em arquivos"),
-    (r"\.ssh\b|\.gnupg\b|(^|[\s/])\.env\b|\bauthorized_keys\b|\bid_(rsa|ed25519)\b|\bdata/(auth|passkeys|exec)", "toca em chaves ou segredos"),
+    (r"\bsystemctl\s+(\S+\s+)*(stop|disable|mask|kill)\b|\bkillall\b|\bpkill\b|\bkill\b", "para serviços ou processos"),
+    (r"\b(chmod|chown)\s+(\S+\s+)*(-\w*R|--recursive)", "muda permissões em lote"),
+    (r"\bdd\b|\btruncate\b|\bfind\b.*\s-(delete|exec)\b", "grava ou apaga em lote"),
+    (r"\.ssh|\.gnupg|\.env\b|authorized_keys|id_(rsa|ed25519)|\bdata\b|auth_key|exec[-_]secret|local_token|passkeys|sexta-feira",
+     "toca em chaves ou segredos"),
+    (r"[~/]\.\S*[?*\[]", "caminho oculto com curinga (pode alcançar chaves)"),
     (r"\bgit\s+(push\s+.*(--force|-f\b)|reset\s+--hard|clean\s+-\w*[fd])", "reescreve ou apaga histórico/arquivos do git"),
     (r"\b(apt|apt-get|dpkg|snap|flatpak|pip3?)\s+(\S+\s+)*(install|remove|purge|uninstall)\b", "instala ou remove software"),
-    (r"\bcrontab\b|\bat\s+\S|/etc/", "agenda tarefas ou mexe em /etc"),
+    (r"\bcrontab\b|\bcron\b|\bat\s+\S|/etc/", "agenda tarefas ou mexe em /etc"),
     (r"\b(nc|ncat|socat)\b.*\s-\w*e\b|/dev/tcp/", "abre conexão remota"),
+]
+# Texto que o analisador não consegue ler com segurança: comando montado em tempo de execução. Testado só no texto ORIGINAL.
+OBFUSCATED = [
+    (r"\$\(|`|<\(|\beval\b|\bbase64\b|\bxxd\b", "comando montado em tempo de execução"),
+    (r"\b(?:ba|z|da)?sh\s+-\w*c\b|\b(?:python3?|perl|ruby|node|php)\s+-\w*[ce]\b", "código embutido em outro interpretador"),
+    (r"\w(?:''|\"\")\w|[A-Za-z]\\[A-Za-z]", "palavra partida por aspas ou barra"),
+    (r"(?:^|[;&|(]\s*)\$\{?\w+\}?(\s|$)", "executa o conteúdo de uma variável"),
 ]
 
 
 def classify(command: str) -> dict:
     """{'level': 'blocked'|'stepup'|'normal', 'reason': str}. Heurística de segurança por texto: ajuda a evitar erro e abuso casual,
     não substitui a digital nem o limite de usuário do sistema."""
+    plain = re.sub(r"[\\'\"]", "", command)  # "s''udo", "r\\m", "'rm'" viram "sudo", "rm", "rm"
+    texts = (command, plain)
     for pattern, why in BLOCKED:
-        if re.search(pattern, command):
+        if any(re.search(pattern, t) for t in texts):
             return {"level": "blocked", "reason": why}
     for pattern, why in STEPUP:
+        if any(re.search(pattern, t) for t in texts):
+            return {"level": "stepup", "reason": why}
+    for pattern, why in OBFUSCATED:
         if re.search(pattern, command):
             return {"level": "stepup", "reason": why}
     return {"level": "normal", "reason": ""}

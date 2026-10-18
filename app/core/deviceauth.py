@@ -24,6 +24,7 @@ CODE_TTL = 600.0
 MAX_CODES = 5
 MAX_FAILS = 5          # tentativas erradas por janela
 FAIL_WINDOW = 60.0
+MAX_TOKEN_AGE = 26 * 3600.0  # validade máxima aceita de um token de acesso (a rotação diária sorteia de 1 h a 25 h)
 
 
 class AuthLocked(Exception):
@@ -179,7 +180,9 @@ class DeviceAuth:
         if len(parts) != 4 or parts[0] != "v1" or not parts[2].isdigit():
             return None
         _, device_id, exp, sig = parts
-        if int(exp) < self._clock() or not hmac.compare_digest(sig, self._sign(device_id, int(exp))):
+        now = self._clock()
+        # teto: a próxima rotação fica a no máximo ~25 h; token "eterno" forjado com uma chave vazada nunca vale
+        if not (now <= int(exp) <= now + MAX_TOKEN_AGE) or not hmac.compare_digest(sig, self._sign(device_id, int(exp))):
             return None
         dev = self._load()["devices"].get(device_id)
         return device_id if dev and not dev["revoked"] else None
