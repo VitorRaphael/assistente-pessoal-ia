@@ -11,6 +11,7 @@
 #   audio recv on <porta>                  recebe áudio RTP pela tailscale0 (fonte "sexta-feira-rtp-in")
 #   audio recv off
 #   audio status                           diagnóstico: saída padrão, envio RTP e para onde cada app toca
+#   audio diag                             diagnóstico (só leitura) de áudio picotando: Wi-Fi, Bluetooth e PipeWire
 #   audio test                             toca um tom de 2 s na saída padrão
 #   input server on <IP-tailnet-desta-máquina> <porta> <left|right>
 #                                          sobe o servidor Deskflow DESTA máquina (a outra, "pc", é o cliente); o
@@ -998,6 +999,34 @@ SHOTPY
   rm -f "$out"
 }
 
+# Diagnóstico de áudio picotando (SÓ LEITURA): Wi-Fi (banda, sinal, economia de energia), Bluetooth (codec) e a latência até o
+# roteador. Áudio em tempo real quebra quando o Wi-Fi oscila; o Bluetooth divide o rádio com o Wi-Fi em muitas placas.
+audio_diag() {
+  need_args 0 0
+  local dev gw
+  echo "--- Wi-Fi"
+  if command -v nmcli >/dev/null; then
+    nmcli -t -f ACTIVE,SSID,CHAN,FREQ,RATE,SIGNAL dev wifi 2>/dev/null | awk -F: '$1=="yes"{printf "rede=%s canal=%s freq=%s taxa=%s sinal=%s%%\n",$2,$3,$4,$5,$6}'
+    dev="$(nmcli -t -f DEVICE,TYPE dev 2>/dev/null | awk -F: '$2=="wifi"{print $1; exit}')"
+    if [[ -n "$dev" ]]; then
+      echo "interface=$dev"
+      { command -v iw >/dev/null && { iw dev "$dev" get power_save 2>/dev/null; iw dev "$dev" link 2>/dev/null | grep -E 'signal|tx bitrate|rx bitrate'; }; } || true
+      local con; con="$(nmcli -t -f NAME,TYPE con show --active 2>/dev/null | awk -F: '$2=="802-11-wireless"{print $1; exit}')"
+      [[ -z "$con" ]] || echo "nm powersave (3=ligado, 2=desligado): $(nmcli -g 802-11-wireless.powersave con show "$con" 2>/dev/null)"
+    fi
+    gw="$(ip route 2>/dev/null | awk '/^default/{print $3; exit}')"
+    [[ -z "$gw" ]] || { echo "--- ping ao roteador ($gw), 20 pacotes"; ping -c 20 -i 0.2 -q "$gw" 2>&1 | tail -2; }
+  else
+    echo "nmcli ausente"
+  fi
+  echo "--- Bluetooth"
+  { command -v bluetoothctl >/dev/null && timeout 4 bluetoothctl devices Connected 2>/dev/null; } || true
+  # codec e perfil do fone (A2DP = música; HFP/HSP = chamada, bem pior): vêm das propriedades dos nós do PipeWire
+  timeout 5 pw-dump 2>/dev/null | grep -oE '"(api.bluez5.codec|api.bluez5.profile|device.profile.name)": "[^"]*"' | sort -u | head -6 || true
+  echo "--- PipeWire (ERR = falhas de entrega de áudio / xruns)"
+  { command -v pw-top >/dev/null && timeout 4 pw-top -b -n 2 2>/dev/null | tail -12; } || true
+}
+
 case "$KEY" in
   "audio send on") audio_send_on ;;
   "audio send off") audio_send_off ;;
@@ -1023,6 +1052,7 @@ case "$KEY" in
   "keyboard led on") keyboard_led on ;;
   "keyboard led off") keyboard_led off ;;
   "audio status") audio_status ;;
+  "audio diag") audio_diag ;;
   "audio test") audio_test ;;
   "input server on") input_server_on ;;
   "input server off") input_server_off ;;

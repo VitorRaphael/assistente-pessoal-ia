@@ -83,6 +83,13 @@ def _wifi_debug_target() -> str | None:
     return f"{host}:{port}"
 
 
+def _log_failures(what: str, components: dict) -> None:
+    """O resumo 'ok=False' não diz por quê; o motivo vai ao log (era a peça que faltava para diagnosticar)."""
+    for name, r in components.items():
+        if not r.get("ok"):
+            log.warning("%s: %s falhou: %s", what, name, r.get("error"))
+
+
 def _tablet_target() -> tuple[str | None, str]:
     """Acha por onde falar com o tablet: depuração por Wi-Fi na LAN, Tailscale :5555 ou cabo USB. Devolve (alvo, via)."""
     target = _wifi_debug_target()
@@ -202,6 +209,7 @@ class PresenceService:
         lights = await lighting.sleep_mode(True)
         screens["components"]["tablet"] = await asyncio.to_thread(_tablet_key, KEY_SLEEP)
         log.info("saindo de casa: telas %s", {n: r["ok"] for n, r in screens["components"].items()})
+        _log_failures("saindo de casa", screens["components"])
         return {"away": True, "screens": screens["components"], "lights_off": lights}
 
     async def come_back(self) -> dict:
@@ -214,6 +222,7 @@ class PresenceService:
         if not sleep.status().get("active"):  # dormindo: a luz continua apagada
             lights = await lighting.sleep_mode(False)
         log.info("voltei para casa: telas %s", {n: r["ok"] for n, r in screens["components"].items()})
+        _log_failures("voltei para casa", screens["components"])
         return {"away": False, "was_away": was_away, "screens": screens["components"], "lights_restored": lights}
 
 

@@ -341,6 +341,14 @@ def _failed_components(result: dict) -> list[str]:
     return [name for name, r in comps.items() if not r.get("ok")]
 
 
+def _notebook_hint(result: dict) -> str:
+    """Se o notebook (e o teclado, que depende dele) falharam por falta de rede, diz isso em vez de só listar nomes."""
+    comps = result.get("components") or {}
+    if any("inacessível pela rede" in str(comps.get(n, {}).get("error", "")) for n in ("notebook", "teclado")):
+        return " O notebook está inacessível pela rede (provavelmente suspenso); o teclado depende dele. Mexa no notebook para acordá-lo."
+    return ""
+
+
 def _tablet_hint(bad: list[str]) -> str:
     return " Tablet: ligue e desligue a Depuração por Wi-Fi nele." if "tablet" in bad else ""
 
@@ -409,14 +417,15 @@ def render(route: Route, result: dict) -> str:
     if tool == "saindo_de_casa":
         bad = _failed_components({"components": result.get("screens", {})})
         base = "Até logo, senhor. Telas e luzes apagadas."
-        return base if not bad else f"{base} Não consegui apagar: {', '.join(bad)}.{_tablet_hint(bad)}"
+        return base if not bad else f"{base} Não consegui apagar: {', '.join(bad)}.{_notebook_hint({'components': result.get('screens', {})})}{_tablet_hint(bad)}"
     if tool == "voltei_para_casa":
         bad = _failed_components({"components": result.get("screens", {})})
         base = "Bem-vindo de volta, senhor. Telas e luzes acesas."
-        return base if not bad else f"Bem-vindo de volta, senhor. Não consegui acender: {', '.join(bad)} (mexa no mouse ou teclado).{_tablet_hint(bad)}"
+        hint = _notebook_hint({"components": result.get("screens", {})})
+        return base if not bad else f"Bem-vindo de volta, senhor. Não consegui acender: {', '.join(bad)}.{hint or ' (mexa no mouse ou teclado)'}{_tablet_hint(bad)}"
     if tool == "desligar_telas":
         bad = _failed_components(result)
-        return "Telas apagadas." if not bad else f"Não consegui apagar: {', '.join(bad)}."
+        return "Telas apagadas." if not bad else f"Não consegui apagar: {', '.join(bad)}.{_notebook_hint(result)}"
     if tool == "abrir_site":
         where = " no notebook" if result.get("target") == "notebook" else ""
         return f"Abrindo {result.get('label', route.label)}{where}."

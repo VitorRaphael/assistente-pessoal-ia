@@ -39,6 +39,9 @@ INPUT_SETTLE = 2.0  # espera o cliente Deskflow conectar antes de conferir se el
 SCRIPT = Path(__file__).resolve().parents[3] / "scripts" / "sexta-feira"
 USER_STATE = Path.home() / ".cache" / "sexta-feira"  # onde o script guarda pidfiles (PC e notebook)
 SSH_TIMEOUT = 20.0
+# O notebook suspende (ou perde o Wi-Fi) e some da tailnet: nenhum comando o acorda de longe.
+UNREACHABLE_SIGNS = ("timed out", "No route to host", "Connection refused", "Network is unreachable", "Could not resolve")
+NOTEBOOK_UNREACHABLE = "notebook inacessível pela rede (suspenso ou sem Wi-Fi)"
 SHOT_SSH_TIMEOUT = 150
 ANDROID_SSH_TIMEOUT = 75.0   # achar a porta da depuração por Wi-Fi (mDNS + varredura) leva até ~40 s na 1ª vez
 LOCAL_TIMEOUT = 30.0
@@ -269,6 +272,8 @@ class SextaFeiraService:
         shot = parts[:2] == ("screen", "shot")  # a 1ª captura espera um clique de autorização na tela do notebook
         code, out = await _run(self._ssh_argv(" ".join(parts), reuse=shot), SHOT_SSH_TIMEOUT if shot else ANDROID_SSH_TIMEOUT if slow else SSH_TIMEOUT)
         if code != 0:
+            if code == 255 and any(t in out for t in UNREACHABLE_SIGNS):  # o SSH nem chegou lá: a máquina está fora da rede
+                raise SkillError(NOTEBOOK_UNREACHABLE)
             raise SkillError(f"Notebook não respondeu ({' '.join(parts[:3])}): {out or f'código {code}'}")
         return out or "ok"
 

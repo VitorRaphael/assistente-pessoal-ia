@@ -208,3 +208,23 @@ def test_script_recusa_largura_invalida():
     script = Path(__file__).resolve().parents[1] / "scripts" / "sexta-feira"
     r = subprocess.run([str(script), "screen", "shot", "99999"], capture_output=True, text=True)
     assert r.returncode == 2 and "largura" in r.stderr
+
+
+def test_notebook_fora_da_rede_tem_mensagem_propria(monkeypatch):
+    from app.services import router
+    comps = {"pc": {"ok": True}, "notebook": {"ok": False, "error": "notebook inacessível pela rede (suspenso ou sem Wi-Fi)"},
+             "teclado": {"ok": False, "error": "notebook inacessível pela rede (suspenso ou sem Wi-Fi)"}}
+    assert "suspenso" in router._notebook_hint({"components": comps})
+    assert router._notebook_hint({"components": {"notebook": {"ok": False, "error": "outro erro"}}}) == ""
+
+
+def test_ssh_timeout_vira_notebook_inacessivel(monkeypatch):
+    from app.services.skills import sexta_feira as sf
+    from app.services.skills.base import SkillError
+
+    async def fake_run(argv, timeout):
+        return 255, "ssh: connect to host notebook-vitor port 22: Connection timed out"
+    monkeypatch.setattr(sf, "_run", fake_run)
+    monkeypatch.setattr(sf, "_need", lambda exe: None)
+    with pytest.raises(SkillError, match="inacessível pela rede"):
+        asyncio.run(sf.sexta_feira._notebook("screen", "off"))
