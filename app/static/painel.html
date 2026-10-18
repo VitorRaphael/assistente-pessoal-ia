@@ -53,6 +53,7 @@
 <main>
   <section><h2>Quem está trabalhando agora</h2><div class="lanes" id="lanes"></div></section>
   <section><h2>Últimas 24 horas</h2><div class="tiles" id="tiles"></div></section>
+  <section><h2>O que o histórico sugere (7 dias · só consultivo)</h2><div id="insights"></div></section>
   <section>
     <h2>Histórico</h2>
     <div class="bar">
@@ -103,6 +104,12 @@ function renderTiles() {
                  ["na nuvem", ((stats.por_executor.gemini || {}).tarefas || 0) + ((stats.por_executor.claude || {}).tarefas || 0)]];
   for (const [label, v] of tiles) { const t = el("div", "tile"); t.append(el("b", "", String(v)), el("span", "", label)); box.append(t); }
 }
+function renderInsights(d) {
+  const box = $("insights"); box.textContent = "";
+  for (const t of d.por_tipo) box.append(el("div", "why", `${t.tipo}: ${t.n} (${t.ok} ok${t.erros ? ", " + t.erros + " erro(s)" : ""}) · mediana ${fmtMs(t.p50_ms)} · 90%: ${fmtMs(t.p90_ms)}${t.cota ? " · cota " + t.cota : ""}`));
+  for (const s of d.sugestoes) box.append(el("div", "", "→ " + s));
+  if (!d.sugestoes.length) box.append(el("div", "why", "Sem sugestões agora."));
+}
 function renderHist() {
   const box = $("hist"); box.textContent = "";
   const head = el("div", "row"); for (const h of ["hora", "quem", "tarefa / por quê", "tempo", "resultado"]) head.append(el("div", "c" + (head.children.length + 1), h)); box.append(head);
@@ -121,7 +128,7 @@ async function tick(full) {
   try {
     const f = $("flt").value, q = f ? "&executor=" + f : "";
     const d = await api("/delegations?limit=60" + q); live = d.active; items = d.items;
-    if (full) stats = await api("/delegations/stats?hours=24");
+    if (full) { stats = await api("/delegations/stats?hours=24"); renderInsights(await api("/delegations/insights")); }
     renderLanes(); renderHist(); renderTiles();
   } catch (e) {}
 }

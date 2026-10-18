@@ -56,9 +56,13 @@ def test_websocket():
         assert ws.receive_json() == {"type": "done", "message": "Recebi: oi"}
 
 
-def test_chat_ollama_offline(monkeypatch):
+def test_chat_ollama_offline(monkeypatch, tmp_path):
     monkeypatch.undo()  # remove o fake_llm
     from app.core.config import settings
+
+    # o undo() também desfez o isolamento do conftest: sem isto o teste gravava na auditoria e no painel REAIS
+    monkeypatch.setattr(settings, "audit_path", str(tmp_path / "audit.jsonl"))
+    monkeypatch.setattr(settings, "delegation_path", str(tmp_path / "delegations.jsonl"))
 
     monkeypatch.setattr(settings, "ollama_url", "http://127.0.0.1:1")
     monkeypatch.setattr(settings, "auth_enforce", False)  # o undo() acima também desfez o isolamento do conftest

@@ -117,6 +117,58 @@ class DelegationLog:
         return {"janela_horas": hours, "total": len(recs), "por_executor": by,
                 "lentas_10s": sum(1 for r in recs if r.get("executor") == "jarvis-llm" and r.get("ms", 0) > 10_000)}
 
+    @staticmethod
+    def kind(r: dict) -> str:
+        ex, why = r.get("executor", "?"), (r.get("motivo") or "").lower()
+        if ex == "jarvis-roteador":
+            return "regra do roteador (sem IA)"
+        if ex == "jarvis-llm":
+            return "conversa ou pedido livre (modelo local)"
+        if ex == "gemini":
+            return ("resumo de arquivo" if "braçal" in why or "resumo" in why else "pergunta no Terminal" if "terminal" in why
+                    else "aula (modo estudo)" if "estudo" in why or "professor" in why else "outro (Gemini)")
+        return "briefing para o Claude" if ex == "claude" else "outro"
+
+    def insights(self, hours: float = 24.0 * 7) -> dict:
+        """Roteamento aprendido, só CONSULTIVO: tempo e resultado por tipo de tarefa e sugestões (quem delega continua sendo o usuário).
+        As sugestões saem das regras abaixo sobre o histórico; nada muda sozinho."""
+        since = self._clock() - hours * 3600
+        recs = [r for r in self.tail(100_000) if r.get("ts", 0) >= since and r.get("status") != "interrompido"]
+        by: dict[str, list[dict]] = {}
+        for r in recs:
+            by.setdefault(self.kind(r), []).append(r)
+
+        def pct(values: list[int], q: float) -> int:
+            return sorted(values)[min(len(values) - 1, int(q * len(values)))] if values else 0
+        table = []
+        for k, rs in sorted(by.items(), key=lambda kv: -len(kv[1])):
+            ms = [r.get("ms", 0) for r in rs if r.get("status") == "ok"]
+            table.append({"tipo": k, "n": len(rs), "ok": sum(r.get("status") == "ok" for r in rs), "erros": sum(r.get("status") == "erro" for r in rs),
+                          "p50_ms": pct(ms, 0.5), "p90_ms": pct(ms, 0.9), "cota": sum(r.get("cota", 0) for r in rs)})
+        tips: list[str] = []
+        local = [r for r in by.get("conversa ou pedido livre (modelo local)", []) if r.get("status") == "ok"]
+        slow = [r for r in local if r.get("ms", 0) > 10_000]
+        if len(local) >= 5 and len(slow) / len(local) > 0.25:
+            tips.append(f"{round(100 * len(slow) / len(local))}% dos pedidos livres no modelo local passaram de 10 s (mediana {pct([r['ms'] for r in local], 0.5) // 1000} s). "
+                        "Perguntas gerais, sem dados pessoais, podem ir ao Gemini pela aba Gemini do Terminal; quem decide é você.")
+        repeated: dict[tuple, list[int]] = {}
+        for r in local:
+            if r.get("ferramentas") and len(r["ferramentas"]) == 1:
+                repeated.setdefault((" ".join(str(r.get("tarefa", "")).lower().split())[:80], r["ferramentas"][0]), []).append(r.get("ms", 0))
+        for (text, tool), ms in sorted(repeated.items(), key=lambda kv: -len(kv[1])):
+            if len(ms) >= 3:
+                tips.append(f"“{text}” foi ao modelo local {len(ms)} vezes (mediana {pct(ms, 0.5) // 1000} s) e sempre acabou em {tool}: candidato a regra do roteador (ficaria em ~10 ms).")
+        router = by.get("regra do roteador (sem IA)", [])
+        if recs and len(router) / len(recs) >= 0.4:
+            tips.append(f"{round(100 * len(router) / len(recs))}% das tarefas já são resolvidas pelo roteador sem IA: bom, manter regras novas por esse caminho.")
+        q = self.quota("gemini")
+        if q.get("limite") and q["usado"] / q["limite"] > 0.6:
+            tips.append(f"Cota estimada do Gemini em {round(100 * q['usado'] / q['limite'])}%: segure tarefas não urgentes.")
+        errs = sum(t["erros"] for t in table)
+        if recs and errs / len(recs) > 0.1:
+            tips.append(f"{errs} de {len(recs)} tarefas deram erro nesta janela: veja o histórico filtrando por status.")
+        return {"janela_horas": hours, "total": len(recs), "por_tipo": table, "sugestoes": tips, "consultivo": True}
+
     def quota(self, executor: str = "gemini") -> dict:
         """Cota usada na janela móvel. O limite é uma ESTIMATIVA configurável (ver config); meça e ajuste."""
         if executor != "gemini":
