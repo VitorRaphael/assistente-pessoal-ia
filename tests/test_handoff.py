@@ -222,3 +222,15 @@ def test_ask_prompt_livre_passa_pelo_filtro_cota_e_registro(tmp_path, monkeypatc
     assert len(seen) == 1 and lg.tail(1)[0]["status"] == "bloqueado"
     with pytest.raises(SkillError):
         asyncio.run(svc.ask("x" * (hm.ASK_MAX + 1), "s1"))
+
+
+def test_resumo_aceita_maiusculas_diferentes_na_mesma_pasta(tmp_path, monkeypatch):
+    monkeypatch.setattr(dataguard, "PROJECT_ROOT", tmp_path)
+    (tmp_path / "README.md").write_text("# Projeto\nTexto simples.")
+    lg = DelegationLog(str(tmp_path / "d.jsonl"))
+    monkeypatch.setattr(handoff_mod, "delegations", lg)
+
+    async def fake(prompt):
+        return {"response": "ok", "usage": {}}
+    out = asyncio.run(HandoffService(runner=fake).summarize_file("readme.md"))
+    assert out["arquivo"] == "README.md"

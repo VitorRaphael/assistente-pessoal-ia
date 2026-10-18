@@ -35,6 +35,11 @@ _FILE_LIST = re.compile(r"^(?:list\w*|mostr\w*|o que (?:tem|há|ha)|quais (?:s[a
                         r"(?:\s+(?:d?[oa]|n[oa])\s+(?P<dev>notebook|pc|computador))?\s*[?.!]?$", re.I)
 _FILE_SEARCH = re.compile(r"^(?:procur\w*|busc\w*|ach[ae]\w*|encontr\w*)\s+(?:por\s+)?(?:o\s+|um\s+)?(?:arquivo\s+)?(?:chamado\s+|com nome\s+)?"
                           r"(?P<t>[^\s\"']{1,64}|\"[^\"]{1,64}\")(?:\s+(?:n?[oa]|d[oa])\s+(?P<dev>notebook|pc|computador))?\s*[.!]?$", re.I)
+# Resumir um arquivo do projeto pelo Gemini: "pede pro gemini resumir o readme.md" / "resume o readme.md com o gemini". A rota só escolhe a
+# ferramenta SENSITIVE (pede "confirmo" e mostra que sai do PC); o caminho é validado pelo dataguard no handoff.
+_GEMINI_FILE = r"(?:o\s+)?(?:arquivo\s+)?(?P<p>[\w./-]{1,120}\.\w{1,6})"
+_GEMINI_SUMMARY = (re.compile(rf"^(?:pede|pe[cç]a|manda|mande)\s+(?:pr[oa]|para\s+o|ao)\s+gemini\s+(?:resumir|resume)\s+{_GEMINI_FILE}\s*[.!]?$", re.I),
+                   re.compile(rf"^(?:resumir|resume|resuma)\s+{_GEMINI_FILE}\s+(?:com|pelo|no|usando)\s+(?:o\s+)?gemini\s*[.!]?$", re.I))
 _AUDIT = r"\b(o que (voce )?(fez|executou)|ultimas acoes|auditoria|historico de acoes|acoes recentes)\b"
 _TASK_SPLIT = re.compile(r"\s+(?=(?:e\s+)?(?:me\s+)?(?:diz\w*|fal\w*|cont\w*|resum\w*|explic\w*|qual\b|quais\b|quant\w*|o que\b))", re.I)
 _TASK_FORBIDDEN = re.compile(r"\b(apag\w*|delet\w*|remov\w*|cri[ea]\w*|escrev\w*|mud\w*|alter\w*|edit\w*|renome\w*|mov\w*|copi\w*|"
@@ -121,6 +126,9 @@ class IntentRouter:
             return None
         if (route := self._files(message)) is not None or (route := self._search(message)) is not None:
             return route
+        for pattern in _GEMINI_SUMMARY:
+            if m := pattern.match(message.strip()):
+                return Route("resumir_com_gemini", {"caminho": m.group("p")}, label=m.group("p"))
         n = normalize(message)
         if not n or len(_words(n)) > MAX_WORDS or re.search(_QUESTION, n):
             return None

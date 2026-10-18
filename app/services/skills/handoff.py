@@ -81,6 +81,10 @@ class HandoffService:
         p = Path(str(path)).expanduser()
         if not p.is_absolute():
             p = dataguard.PROJECT_ROOT / p
+        if not p.exists() and p.parent.is_dir():  # "readme.md" por voz/teclado do celular: aceita maiúsculas diferentes na MESMA pasta
+            same = [q for q in p.parent.iterdir() if q.name.lower() == p.name.lower()]
+            if len(same) == 1:
+                p = same[0]
         ok, why = dataguard.path_allowed(p, dataguard.PROJECT_ROOT)
         if not ok:
             raise blocked(f"Não enviei: {why}. Só arquivos do próprio projeto podem ir ao Gemini.")

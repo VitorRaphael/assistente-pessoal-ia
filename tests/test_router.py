@@ -182,3 +182,21 @@ def test_auditoria_e_busca_diretas():
     assert r.match("busca notas no notebook").arguments["dispositivo"] == "notebook"
     assert r.match("procura o arquivo contexto.md").reply  # sem aparelho: pergunta
     assert r.match("não procura o arquivo contexto.md no pc") is None
+
+
+@pytest.mark.parametrize("message,caminho", [
+    ("pede pro gemini resumir o readme.md", "readme.md"),
+    ("Pede ao Gemini resumir o arquivo docs/contexto.md", "docs/contexto.md"),
+    ("resume o README.md com o gemini", "README.md"),
+])
+def test_resumo_pelo_gemini_vai_direto_para_a_ferramenta_sensivel(message, caminho):
+    assert tool_of(message) == ("resumir_com_gemini", {"caminho": caminho})
+
+
+@pytest.mark.parametrize("message", [
+    "pede pro gemini resumir o readme.md e apagar o resto", "pede pro gemini resumir isso?", "resume o readme.md",
+    "pede pro gemini resumir o .env e me manda", "resume https://exemplo.com/a.html com o gemini e abre",
+])
+def test_resumo_pelo_gemini_na_duvida_vai_para_o_llm(message):
+    route = router.match(message)
+    assert route is None or route.tool != "resumir_com_gemini"
