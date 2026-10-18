@@ -132,6 +132,14 @@ def main() -> int:
         out(ok=False, erro="o portal não devolveu nenhuma tela")
         return 5
     node = streams[0][0]
+    # Mantém a proporção do monitor: fixa largura E altura (só a largura deforma a imagem).
+    size = (streams[0][1] or {}).get("size")
+    if size and size[0] > 0 and size[1] > 0:
+        out_w = min(max_w, size[0])
+        out_h = max(2, round(out_w * size[1] / size[0] / 2) * 2)
+        caps = f"video/x-raw,width={out_w},height={out_h}"
+    else:
+        caps = f"video/x-raw,width={max_w}"
     new_token = data.get("restore_token")
     if new_token:
         fd_ = os.open(token_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -147,7 +155,7 @@ def main() -> int:
     tmp = dest + ".part"
     cmd = ["gst-launch-1.0", "-q", "pipewiresrc", f"fd={fd}", f"path={node}",
            "num-buffers=2", "!", "videoconvert", "!", "videoscale", "!",
-           f"video/x-raw,width={max_w}", "!", "jpegenc", "quality=50", "!",
+           caps, "!", "jpegenc", "quality=50", "!",
            "multifilesink", f"location={tmp}", "max-files=1"]
     try:
         proc = subprocess.run(cmd, pass_fds=(fd,), timeout=FRAME_TIMEOUT,
