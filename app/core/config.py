@@ -61,7 +61,7 @@ class Settings(BaseSettings):
     screen_token_path: str = "data/screen_token.json"  # permissão lembrada pelo portal (0600)
     screen_default_minutes: float = 10.0
     screen_max_minutes: float = 30.0
-    screen_min_interval: float = 2.0  # segundos entre capturas reais
+    screen_min_interval: float = 0.25  # segundos entre capturas reais
     screen_width: int = 1280
     gemini_quota_limit: int = 200  # estimativa (relatos de fórum: CLI com login pessoal, 24 h móveis); MEDIR e ajustar
     gemini_quota_window_hours: float = 24.0

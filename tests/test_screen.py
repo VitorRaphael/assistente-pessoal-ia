@@ -48,10 +48,7 @@ def test_captura_e_guarda_so_em_memoria(fake, tmp_path):
     async def run():
         svc = ScreenService()
         svc.enable(5)
-        assert svc.latest() is None  # ainda não tem quadro; dispara a captura
-        await _settle(svc)
-        frame = svc.latest()
-        await _settle(svc)
+        frame = await svc.fresh()  # espera a captura e já devolve o quadro novo
         return svc, frame
 
     svc, frame = asyncio.run(run())

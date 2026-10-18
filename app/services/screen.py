@@ -73,6 +73,17 @@ class ScreenService:
         }
 
     # --- captura ------------------------------------------------------
+    async def fresh(self) -> bytes | None:
+        """Quadro novo: espera a captura em andamento (ou dispara uma, se o último estiver velho) e devolve o resultado."""
+        if not self._active():
+            return None
+        if self._task is None or self._task.done():
+            if self._clock() - self._frame_ts >= settings.screen_min_interval:
+                self._task = asyncio.create_task(self._capture())
+        if self._task is not None and not self._task.done():
+            await asyncio.wait([self._task], timeout=160)
+        return self._frame
+
     def latest(self) -> bytes | None:
         """Devolve o último quadro e, se estiver velho, dispara uma captura nova em segundo plano."""
         if not self._active():

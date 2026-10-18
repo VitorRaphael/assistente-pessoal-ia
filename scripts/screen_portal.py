@@ -147,7 +147,7 @@ def main() -> int:
     tmp = dest + ".part"
     cmd = ["gst-launch-1.0", "-q", "pipewiresrc", f"fd={fd}", f"path={node}",
            "num-buffers=2", "!", "videoconvert", "!", "videoscale", "!",
-           f"video/x-raw,width={max_w}", "!", "jpegenc", "quality=70", "!",
+           f"video/x-raw,width={max_w}", "!", "jpegenc", "quality=60", "!",
            "multifilesink", f"location={tmp}", "max-files=1"]
     try:
         proc = subprocess.run(cmd, pass_fds=(fd,), timeout=FRAME_TIMEOUT,
