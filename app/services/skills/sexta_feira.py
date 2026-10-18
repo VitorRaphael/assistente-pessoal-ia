@@ -274,7 +274,7 @@ class SextaFeiraService:
         """Ações fixas do script restrito do notebook; os argumentos já chegam validados."""
         _need("ssh")
         slow = parts[:1] == ("android",) and parts[1:2] != ("off",)
-        shot = parts[:2] == ("screen", "shot")  # a 1ª captura espera um clique de autorização na tela do notebook
+        shot = parts[:2] == ("screen", "shot") or parts[:1] == ("keys",)  # a 1ª captura espera um clique de autorização na tela do notebook
         timeout = SHOT_SSH_TIMEOUT if shot else ANDROID_SSH_TIMEOUT if slow else SSH_TIMEOUT
         code, out = await _run(self._ssh_argv(" ".join(parts)), timeout)
         if code == 255 and not shot and any(t in out for t in UNREACHABLE_SIGNS):

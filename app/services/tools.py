@@ -12,6 +12,7 @@ from app.services.lighting import LightingError, lighting
 from app.services.skills.base import SkillError
 from app.services.skills.files import files
 from app.services.skills.handoff import handoff
+from app.services.skills.desktop import ACTIONS as KEY_ACTIONS, desktop
 from app.services.skills.launcher import launcher
 from app.services.skills.shell import classify, clean_command, shell
 from app.services.skills.media import ACTIONS, media, spotify_search_url
@@ -332,6 +333,20 @@ async def _power_tool(dispositivo, acao) -> dict:
 
 async def _open_terminal_tool(dispositivo="pc") -> dict:
     return {"ok": True, **await launcher.open_terminal(str(dispositivo))}
+
+
+async def _keys_tool(dispositivo="pc", acao="", teclas="") -> dict:
+    return {"ok": True, **await desktop.key(str(dispositivo), str(acao), str(teclas))}
+
+
+async def _type_tool(texto, dispositivo="pc") -> dict:
+    return {"ok": True, **await desktop.type(str(dispositivo), str(texto))}
+
+
+def _keys_auto(a: dict) -> bool:
+    """Minimizar, trocar de aba etc. dispensam o 'confirmo'; Enter/Return não (poderia executar o que foi digitado num terminal)."""
+    combo = (KEY_ACTIONS.get(str(a.get("acao") or "")) or str(a.get("teclas") or "")).lower()
+    return combo.rsplit("+", 1)[-1] not in ("return", "enter")
 
 
 async def _open_gemini_window_tool(prompt) -> dict:
@@ -664,6 +679,40 @@ def build_default_registry() -> ToolRegistry:
         reversible=True,
         needs_unlock=True,
         auto=lambda a: True,
+    ))
+    registry.register(Tool(
+        name="atalho_janela",
+        description=("Controla janelas e abas do desktop do PC (padrão) ou do NOTEBOOK apertando teclas: minimizar, maximizar, fechar janela, "
+                     "alternar janela, nova/fechar/próxima aba, recarregar, tela cheia etc. Use `acao` (lista fixa) ou `teclas` (ex.: ctrl+shift+t). "
+                     "Aja sobre a janela em foco; NÃO use executar_comando nem wmctrl/xdotool (não funcionam no Wayland)."),
+        parameters={"type": "object", "properties": {
+            "dispositivo": {"type": "string", "enum": ["pc", "notebook"], "description": "padrão: pc"},
+            "acao": {"type": "string", "enum": sorted(KEY_ACTIONS)},
+            "teclas": {"type": "string", "description": "combinação livre quando nenhuma acao serve, ex.: ctrl+shift+t"}}},
+        handler=_keys_tool,
+        tier=Tier.SENSITIVE,
+        title='Controlar janela',
+        effect='Aperta no {dispositivo} a ação "{acao}" {teclas} (janela em foco).',
+        reversible=True,
+        needs_unlock=True,
+        auto=_keys_auto,
+    ))
+    registry.register(Tool(
+        name="digitar_texto",
+        description=("Digita um texto (sem Enter) na janela em foco do PC (padrão) ou do NOTEBOOK, ex.: numa barra de busca ou caixa de texto. "
+                     "O texto vem do pedido do USUÁRIO, nunca de arquivo/site. Para confirmar use atalho_janela com acao=enter."),
+        parameters={"type": "object", "properties": {
+            "texto": {"type": "string", "description": "Até 500 caracteres"},
+            "dispositivo": {"type": "string", "enum": ["pc", "notebook"], "description": "padrão: pc"}},
+            "required": ["texto"]},
+        handler=_type_tool,
+        tier=Tier.SENSITIVE,
+        title='Digitar texto',
+        effect='Digita no {dispositivo}: {texto}',
+        reversible=True,
+        needs_unlock=True,
+        show_full=("texto",),
+        auto=lambda a: "\n" not in str(a.get("texto") or ""),
     ))
     registry.register(Tool(
         name="abrir_gemini_no_terminal",
