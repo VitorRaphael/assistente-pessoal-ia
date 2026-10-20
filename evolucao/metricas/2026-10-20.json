@@ -1,0 +1,109 @@
+{
+ "ultimas_24h": {
+  "janela_horas": 24,
+  "total": 57,
+  "por_executor": {
+   "jarvis-roteador": {
+    "tarefas": 32,
+    "erros": 0,
+    "parados": 0,
+    "cota": 0,
+    "ms_medio": 1837
+   },
+   "jarvis-llm": {
+    "tarefas": 25,
+    "erros": 0,
+    "parados": 2,
+    "cota": 0,
+    "ms_medio": 14231
+   }
+  },
+  "lentas_10s": 16
+ },
+ "ultimos_7_dias": {
+  "janela_horas": 168,
+  "total": 243,
+  "por_tipo": [
+   {
+    "tipo": "regra do roteador (sem IA)",
+    "n": 158,
+    "ok": 157,
+    "erros": 0,
+    "p50_ms": 9,
+    "p90_ms": 2538,
+    "cota": 0
+   },
+   {
+    "tipo": "conversa ou pedido livre (modelo local)",
+    "n": 73,
+    "ok": 71,
+    "erros": 0,
+    "p50_ms": 12215,
+    "p90_ms": 37505,
+    "cota": 0
+   },
+   {
+    "tipo": "resumo de arquivo",
+    "n": 7,
+    "ok": 6,
+    "erros": 0,
+    "p50_ms": 6456,
+    "p90_ms": 6678,
+    "cota": 6
+   },
+   {
+    "tipo": "pergunta no Terminal",
+    "n": 3,
+    "ok": 3,
+    "erros": 0,
+    "p50_ms": 8438,
+    "p90_ms": 10237,
+    "cota": 3
+   },
+   {
+    "tipo": "aula (modo estudo)",
+    "n": 1,
+    "ok": 1,
+    "erros": 0,
+    "p50_ms": 8269,
+    "p90_ms": 8269,
+    "cota": 1
+   },
+   {
+    "tipo": "briefing para o Claude",
+    "n": 1,
+    "ok": 1,
+    "erros": 0,
+    "p50_ms": 12539,
+    "p90_ms": 12539,
+    "cota": 0
+   }
+  ],
+  "sugestoes": [
+   "56% dos pedidos livres no modelo local passaram de 10 s (mediana 12 s). Perguntas gerais, sem dados pessoais, podem ir ao Gemini pela aba Gemini do Terminal; quem decide é você.",
+   "“pede pro gemini resumir o readme.md” foi ao modelo local 3 vezes (mediana 9 s) e sempre acabou em resumir_com_gemini: candidato a regra do roteador (ficaria em ~10 ms).",
+   "65% das tarefas já são resolvidas pelo roteador sem IA: bom, manter regras novas por esse caminho."
+  ],
+  "consultivo": true
+ },
+ "auditoria_24h": {
+  "chamadas_por_ferramenta": {
+   "sexta_feira_status": 16,
+   "sexta_feira_on": 7,
+   "atalho_janela": 5,
+   "sexta_feira_off": 4,
+   "parar": 2,
+   "voltei_para_casa": 2,
+   "aprovar_pela_tela": 2,
+   "turn_off_ram_lights": 1,
+   "reparar_tablet": 1,
+   "set_ram_color": 1,
+   "saindo_de_casa": 1,
+   "supervisao_ligada": 1,
+   "supervisao_desligada": 1,
+   "abrir_app_no_aparelho": 1
+  },
+  "pedidos_de_confirmacao": 1,
+  "falhas_de_ferramenta": 2
+ }
+}

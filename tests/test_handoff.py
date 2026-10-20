@@ -290,3 +290,28 @@ def test_mesmo_resumo_nao_gasta_cota_de_novo(tmp_path, monkeypatch):
     b = asyncio.run(svc.summarize_file("A.md"))
     assert len(calls) == 1 and b["cache"] is True and b["resumo"] == a["resumo"]
     assert lg.quota()["tokens_sessao"] == 11_800                                # só a 1ª chamada contou
+
+
+def test_pesquisa_da_evolucao_usa_esforco_maximo_filtro_e_cota(tmp_path, monkeypatch):
+    import asyncio
+    from app.services.skills.handoff import HandoffService, RESEARCH_PREFIX
+    from app.services.skills.base import SkillError
+    vistos = []
+
+    async def runner(prompt, *a):
+        vistos.append(prompt)
+        return {"response": "achados", "usage": {"total_tokens": 10}}
+
+    h = HandoffService(runner=runner)
+    out = asyncio.run(h.research("Compare motores de inferência locais para CPU."))
+    assert out["resposta"] == "achados" and vistos[0].startswith(RESEARCH_PREFIX)
+    try:
+        asyncio.run(h.research("minha senha: hunter2abc e o token sk-abcdefghijklmnopqrstuvwxyz123456"))
+        assert False, "dado sensível não pode sair"
+    except SkillError:
+        pass
+    try:
+        asyncio.run(h.research("x" * 7000))
+        assert False
+    except SkillError:
+        pass

@@ -1,0 +1,10 @@
+[Unit]
+Description=Laço diário de evolução do Jarvis (Claude Haiku + Gemini Argon), em ramo próprio
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Projeto Jarvis
+ExecStart=%h/Projeto\x20Jarvis/scripts/evolucao_diaria.sh
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=3h

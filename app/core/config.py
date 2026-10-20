@@ -95,6 +95,8 @@ class Settings(BaseSettings):
     gemini_quota_window_hours: float = 24.0
     agy_bin: str = "~/.local/bin/agy"  # Antigravity CLI (Etapa 5); só o binário oficial
     agy_model: str = "gemini-3.8-flash-low"  # barato: tarefa braçal
+    agy_research_model: str = "gemini-4-argon-high"  # pesquisa do laço de evolução (esforço máximo, ver HandoffService.research)
+    agy_research_timeout: float = 900.0
     agy_timeout: float = 120.0
     terminal_enabled: bool = True  # chave geral das ferramentas de terminal/Gemini em janela (docs/Seguranca-Terminal.md)
     terminal_launches_per_hour: int = 6
