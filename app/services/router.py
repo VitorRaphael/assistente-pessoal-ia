@@ -138,7 +138,7 @@ class IntentRouter:
             # Pergunta ou negação ("a sexta feira ativou?", "não desliga") NUNCA executa ação: só consultas.
             steps = (self._commands, self._audit, self._tablet_down, self._system, self._sexta_question, self._sleep_question)
         else:
-            steps = (self._commands, self._audit, self._tablet_fix, self._presence, self._sleep, self._screens, self._sexta, self._system, self._site, self._lights, self._media)
+            steps = (self._commands, self._audit, self._tablet_fix, self._presence, self._night, self._windows, self._sleep, self._screens, self._sexta, self._system, self._site, self._lights, self._media)
         for step in steps:
             route = step(n)
             if route:
@@ -237,6 +237,17 @@ class IntentRouter:
             return Route("sexta_feira_status")
         if re.search(_SEXTA_ON, n):
             return Route("sexta_feira_on")
+        return None
+
+    def _night(self, n: str) -> Route | None:
+        """"estou indo dormir", "vou dormir", "boa noite": apaga tudo e reinicia PC e notebook (substitui o antigo modo sono por frase)."""
+        if re.search(r"\b(estou indo dormir|to indo dormir|indo dormir|vou dormir|vou la dormir|bora dormir|boa noite)\b", n):
+            return Route("boa_noite")
+        return None
+
+    def _windows(self, n: str) -> Route | None:
+        if re.search(r"\b(reinici\w*|abr\w*|inici\w*|lig\w*|bot\w*|mand\w*|entr\w*)\b.*\bwindows\b", n):
+            return Route("reiniciar_no_windows")
         return None
 
     def _sleep(self, n: str) -> Route | None:
@@ -402,6 +413,10 @@ def render(route: Route, result: dict) -> str:
         return "Sexta Feira desativada."
     if tool == "sexta_feira_status":
         return ("Sexta Feira ativa: " + " → ".join(result.get("order", []))) if result.get("active") else "A Sexta Feira está desativada."
+    if tool == "boa_noite":
+        return "Boa noite, senhor. Telas e luzes apagadas; reiniciando o notebook e o PC para amanhecer limpo. Diga \"cheguei na oficina\" de manhã."
+    if tool == "reiniciar_no_windows":
+        return "Reiniciando o PC no Windows em instantes. Eu fico fora do ar até ele voltar ao Ubuntu (reiniciar pelo Windows)."
     if tool == "modo_dormir_on":
         if result.get("outside_window"):
             return ("Telas e luzes apagadas agora. O modo noite (telas apagando sozinhas se você esbarrar) só vale se for pedido "

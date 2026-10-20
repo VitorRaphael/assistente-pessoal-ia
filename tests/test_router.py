@@ -120,7 +120,8 @@ def test_cancelar_so_com_a_palavra_exata():
 
 @pytest.mark.parametrize("message,tool", [
     ("dormir", "modo_dormir_on"), ("Soneca", "modo_dormir_on"), ("iniciar soneca", "modo_dormir_on"),
-    ("iniciar modo sono", "modo_dormir_on"), ("iniciar hora de dormir", "modo_dormir_on"), ("vou dormir", "modo_dormir_on"),
+    ("iniciar modo sono", "modo_dormir_on"), ("iniciar hora de dormir", "modo_dormir_on"), ("vou dormir", "boa_noite"),
+    ("estou indo dormir", "boa_noite"), ("reinicia o pc no windows", "reiniciar_no_windows"), ("abre o windows", "reiniciar_no_windows"),
     ("acordar", "modo_dormir_off"), ("sair do modo sono", "modo_dormir_off"), ("encerrar soneca", "modo_dormir_off"),
     ("o modo sono está ativo?", "modo_dormir_status"),
 ])

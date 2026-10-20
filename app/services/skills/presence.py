@@ -218,9 +218,19 @@ class PresenceService:
         lights = None
         if not sleep.status().get("active"):  # dormindo: a luz continua apagada
             lights = await lighting.sleep_mode(False)
+        woke = None
+        flag = Path(settings.night_flag_path)
+        if flag.exists():   # amanheceu depois do "boa noite": o setup foi reiniciado, então reativa tudo como estava
+            try:
+                await sleep.stop()
+                lights = await lighting.sleep_mode(False)
+                woke = await sexta_feira.activate()
+            except Exception as exc:  # noqa: BLE001
+                log.warning("cheguei: reativação da manhã falhou: %s", exc)
+            flag.unlink(missing_ok=True)
         log.info("voltei para casa: telas %s", {n: r["ok"] for n, r in screens["components"].items()})
         _log_failures("voltei para casa", screens["components"])
-        return {"away": False, "was_away": was_away, "screens": screens["components"], "lights_restored": lights}
+        return {"away": False, "was_away": was_away, "screens": screens["components"], "lights_restored": lights, "sexta_feira": woke}
 
 
 WATCH_SECONDS = 300

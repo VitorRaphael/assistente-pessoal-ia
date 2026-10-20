@@ -1,12 +1,15 @@
 """Ferramentas que o LLM pode invocar (function calling) e o registro que as executa."""
+import asyncio
 import json
 import re
 import logging
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 from app.core.config import settings
+from app.core.jsonfile import write_json
 from app.core.security import Tier, audit, confirmations, redact
 from app.services.devices import APPS as CAP_APPS, FILES, NOTIFY, SITES, STATUS, WRITE, devices
 from app.services.lighting import LightingError, lighting
@@ -334,6 +337,56 @@ async def _power_tool(dispositivo, acao) -> dict:
     out["ok"] = out["codigo"] in (0, None)
     out["acao"] = action
     return out
+
+
+_BG: set = set()
+BOOT_WINDOWS = "/usr/local/bin/jarvis-boot-windows"   # ajudante root (scripts/instalar-boot-windows.sh): só faz `efibootmgr --bootnext` do Windows
+
+
+def _later(coro) -> None:
+    task = asyncio.get_running_loop().create_task(coro)
+    _BG.add(task)
+    task.add_done_callback(_BG.discard)
+
+
+async def _reboot_both(pc_delay: float, nb_delay: float) -> None:
+    """Reinício em segundo plano, DEPOIS da resposta chegar ao celular: primeiro o notebook (o PC ainda comanda), depois o PC."""
+    await asyncio.sleep(nb_delay)
+    try:
+        await _power_tool("notebook", "reiniciar")
+    except Exception as exc:  # noqa: BLE001  notebook fora do ar não impede o PC de reiniciar
+        log.warning("boa noite: notebook não reiniciou: %s", exc)
+    await asyncio.sleep(pc_delay)
+    await _power_tool("pc", "reiniciar")
+
+
+async def _good_night() -> dict:
+    """"Estou indo dormir": apaga telas/luzes (modo sono), marca a manhã para o 'cheguei' religar tudo e reinicia o notebook e o PC (limpa
+    cache, memória e swap). Decisão do usuário (2026-10-20): sem suspender (o PC é o servidor) e sem confirmação."""
+    try:
+        sleeping = await sleep.start()
+    except Exception as exc:  # noqa: BLE001
+        log.warning("boa noite: modo sono falhou: %s", exc)
+        sleeping = {"ok": False, "error": str(exc)}
+    write_json(Path(settings.night_flag_path), {"since": time.strftime("%Y-%m-%dT%H:%M:%S")}, private=False)
+    _later(_reboot_both(pc_delay=15, nb_delay=8))
+    return {"ok": True, "sono": sleeping, "reinicia_em_s": 8}
+
+
+async def _reboot_windows() -> dict:
+    """Próxima inicialização no Windows (uma vez só; depois o PC volta ao Ubuntu) e reinicia. O Jarvis fica fora do ar enquanto o Windows roda."""
+    if not Path(BOOT_WINDOWS).exists():
+        raise SkillError("Falta instalar o ajudante de boot: rode scripts/instalar-boot-windows.sh (uma vez, com a sua senha).")
+    proc = await asyncio.create_subprocess_exec("sudo", "-n", BOOT_WINDOWS, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+    out = (await proc.communicate())[0].decode(errors="replace").strip()
+    if proc.returncode != 0:
+        raise SkillError(f"Não consegui marcar o Windows para o próximo boot: {out or proc.returncode}")
+
+    async def go():
+        await asyncio.sleep(8)
+        await _power_tool("pc", "reiniciar")
+    _later(go())
+    return {"ok": True, "reinicia_em_s": 8}
 
 
 async def _open_terminal_tool(dispositivo="pc") -> dict:
@@ -831,6 +884,31 @@ def build_default_registry() -> ToolRegistry:
         ),
         parameters={"type": "object", "properties": {}},
         handler=_back_home,
+    ))
+    registry.register(Tool(
+        name="boa_noite",
+        description=("Protocolo 'Estou indo dormir': apaga telas e luzes, REINICIA o notebook e o PC para limpar cache e memória, e deixa tudo pronto "
+                     "para o 'cheguei na oficina' da manhã. Não suspende. Use para 'estou indo dormir', 'vou dormir', 'boa noite'."),
+        parameters={"type": "object", "properties": {}},
+        handler=_good_night,
+        tier=Tier.SENSITIVE,
+        title='Boa noite',
+        effect='Apaga telas e luzes e reinicia o notebook e o PC.',
+        reversible=False,
+        needs_unlock=True,
+        auto=lambda a: True,
+    ))
+    registry.register(Tool(
+        name="reiniciar_no_windows",
+        description="Reinicia o PC e abre o Windows (só nesta vez; depois volta ao Ubuntu). O Jarvis fica fora do ar enquanto o Windows roda.",
+        parameters={"type": "object", "properties": {}},
+        handler=_reboot_windows,
+        tier=Tier.SENSITIVE,
+        title='Reiniciar no Windows',
+        effect='Reinicia o PC e abre o Windows.',
+        reversible=False,
+        needs_unlock=True,
+        auto=lambda a: True,
     ))
     registry.register(Tool(
         name="modo_dormir_on",
