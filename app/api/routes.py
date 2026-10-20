@@ -64,7 +64,6 @@ async def stop():
     out = agent.stop_all()
     out["janelas_gemini_fechadas"] = launcher.close_gemini()
     out["comandos_interrompidos"] = shell.stop_all()
-    out["sessoes_travadas"] = unlocks.lock_all()  # o Parar também tira a digital de todas as conversas
     return out
 
 

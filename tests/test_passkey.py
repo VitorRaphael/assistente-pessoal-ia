@@ -151,7 +151,7 @@ def _cadastra(c, pk):
     return phone
 
 
-def test_rota_fluxo_completo_cadastro_destrava_e_parar_trava(api):
+def test_rota_fluxo_completo_cadastro_destrava_e_parar_nao_trava(api):
     c, pk, routes, _ = api
     assert c.get("/passkey/status?session=s1").json() == {"registered": False, "unlocked": False}
     phone = _cadastra(c, pk)
@@ -161,7 +161,7 @@ def test_rota_fluxo_completo_cadastro_destrava_e_parar_trava(api):
     assert r.status_code == 200 and c.get("/passkey/status?session=s1").json()["unlocked"] is True
     assert c.get("/passkey/status?session=outra").json()["unlocked"] is False  # só a conversa destravada
     c.post("/stop")
-    assert c.get("/passkey/status?session=s1").json()["unlocked"] is False  # Parar trava tudo
+    assert c.get("/passkey/status?session=s1").json()["unlocked"] is True  # decisão do usuário (2026-10-20): Parar não pede digital de novo
 
 
 def test_rota_nao_destrava_com_assinatura_de_outra_conversa(api):
