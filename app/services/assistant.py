@@ -43,6 +43,25 @@ def _log_usage(chunk: dict, session_id: str) -> None:
         )
 
 
+KEEP_TRACE_LAST = 8      # só as últimas mensagens carregam o trace de ferramentas (serve de exemplo ao modelo); o resto é texto
+OLD_REPLY_CHARS = 400    # resposta antiga maior que isso é encurtada no prompt (o texto inteiro continua no histórico/banco)
+
+
+def prune_history(kept: list[dict]) -> list[dict]:
+    """Poda DETERMINÍSTICA (sem LLM, ideia do Hermes Agent) das mensagens antigas que vão ao prompt: remove traces de ferramenta antigos
+    (44% das mensagens guardadas são trace) e encurta respostas longas antigas. Menos tokens = menos prefill (83 tok/s) e sem gastar a vaga do modelo."""
+    cut = max(len(kept) - KEEP_TRACE_LAST, 0)
+    out: list[dict] = []
+    for i, m in enumerate(kept):
+        if i < cut:
+            if m["role"] == "tool" or "tool_calls" in m:
+                continue
+            if len(m["content"]) > OLD_REPLY_CHARS:
+                m = {**m, "content": m["content"][:OLD_REPLY_CHARS].rstrip() + " […]"}
+        out.append(m)
+    return out
+
+
 class AssistantError(Exception):
     """Falha ao obter resposta do LLM local."""
 
@@ -81,6 +100,7 @@ class Assistant:
                 break
             kept.append(m)
         kept.reverse()
+        kept = prune_history(kept)
         # O corte (orçamento/teto) não pode deixar um trace de ferramenta órfão no começo do histórico.
         while kept and (kept[0]["role"] == "tool" or "tool_calls" in kept[0]):
             kept.pop(0)

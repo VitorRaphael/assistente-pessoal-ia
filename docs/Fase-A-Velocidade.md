@@ -27,7 +27,19 @@ Em saída com temperatura 0 houve pequenas diferenças de texto em 2 casos do te
 **Desfazer**: apagar `spec.conf` e `systemctl --user daemon-reload && systemctl --user restart ollama`.
 **Onde ajuda na prática**: resumos, leitura de arquivo e respostas que citam o histórico; quase nada em conversa nova. Ganho esperado no uso do dia a dia: pequeno em média, grande em tarefas de cópia.
 
-## Não feito / pendente (ver `evolucao/backlog.md`)
-- **Modelo-rascunho** (ex.: um Qwen2.5 pequeno): precisa baixar um modelo e iniciar o `llama-server` por fora do Ollama; só se o ganho em texto livre (onde o n-gram não ajuda) justificar. Pendente.
-- **Triagem com `llama3.2:3b`**: com o 7B carregado sobram ~5,5 GB; cabe, mas não medi swap nem latência. Pendente de medição.
-- **Poda determinística do histórico** e **saída restrita (JSON Schema)**: abertos no backlog.
+## Fase A/B: itens decididos com dados (2026-10-20)
+| Item | Evidência medida | Decisão |
+|---|---|---|
+| **Poda determinística do histórico** (`prune_history` em `assistant.py`) | 44% das mensagens guardadas (564 de 1286) são trace de ferramenta; nas 8 conversas longas reais, as 20 últimas mensagens caem de 7.673 para 4.010 tokens estimados (**-48%**) | **Feito.** Trace só nas últimas 8 mensagens; respostas antigas > 400 caracteres encurtadas no prompt (o banco guarda tudo) |
+| **Freio contra loops** (`loopguard.py`) | Hoje o teto é 5 rodadas (até ~1-2 min no CPU); nenhum estouro nos últimos 7 dias, então é seguro e barato | **Feito.** 3ª chamada idêntica ou ciclo A-B-A-B é barrada; após 2 bloqueios o modelo perde as ferramentas e responde em texto. Duas iguais são permitidas ("pula duas músicas") |
+| **Reflexão após falha** | Falhas de ferramenta são raras (poucas em 7 dias) | **Feito de forma mínima:** o resultado com erro volta ao modelo com uma dica ("corrija o argumento UMA vez ou explique; não repita") |
+| **Saída restrita (JSON Schema)** | Só **2** reenvios por "correção" em 7 dias para 31 chamadas pelo modelo | **Descartado por ora:** o problema quase não ocorre |
+| **Plano para pedidos de vários passos** | Só **1,4%** dos 361 pedidos têm sinal de vários passos | **Adiado:** custo de gerar plano (~10 s) maior que o ganho |
+| **Agir x perguntar (utilidade)** | **0** perguntas de esclarecimento no registro de delegações | **Descartado:** sem evidência de problema |
+| **Triagem com `llama3.2:3b`** | 3B: **20 tok/s** vs 7B 10 tok/s (2x). Mas com os dois carregados a RAM disponível caiu de 5,2 GB para 2,4 GB e o swap de 4 GB encheu (já havia 2,8 GB em uso antes do teste). Qualidade: ignorou "curto" em 3 de 5 respostas e errou a expansão de REST | **Não adotar agora.** Reabrir se a RAM aumentar ou se surgir um modelo de ~1-2 B que siga instruções |
+
+**Achado colateral:** o PC já usa ~2,8 GB de swap com só o 7B carregado; qualquer modelo extra pressiona a memória. Candidatos a investigar: fechar o que consome RAM em segundo plano, quantizar o cache KV (`-ctk q8_0 -ctv q8_0`) para liberar memória.
+
+## Ainda pendente (ver `evolucao/backlog.md`)
+- **Modelo-rascunho** para ajudar também em texto livre (precisa baixar um modelo pequeno e testar fora do Ollama).
+- Quantização do cache KV e medição de qualidade.

@@ -120,7 +120,7 @@ def test_erro_da_ferramenta_volta_ao_llm(session, fake_lighting):
     ])
     asyncio.run(Agent(brain).run("arco-íris", session))
     result = json.loads(brain.calls[1][-1]["content"])
-    assert result == {"ok": False, "error": "OpenRGB fora do ar"}
+    assert result["ok"] is False and result["error"] == "OpenRGB fora do ar" and "Não repita a mesma chamada" in result["dica"]   # falha volta com dica de correção
 
 
 @pytest.mark.parametrize("args", [{"r": 300, "g": 0, "b": 0}, {"r": 1}, {"r": "x", "g": 0, "b": 0}])

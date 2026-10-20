@@ -11,6 +11,7 @@ from app.services.brain import BrainError, OllamaBrain, brain as default_brain
 from app.core.security import Tier, audit, confirmations, redact
 from app.services.delegation import delegations
 from app.services.history import history
+from app.services.loopguard import LoopGuard
 from app.services.profile import SOBRE_MIM, ProfileError, profile
 from app.services.skills.base import SkillError
 from app.services.skills.handoff import handoff
@@ -555,13 +556,14 @@ class Agent:
         tool_used, corrections, tool_rounds = False, 0, 0
         tainted = negated  # (negação usa o mesmo bloqueio de efeitos) já leu conteúdo de fora (arquivo): daqui em diante só ferramentas de leitura, e resposta sem "ações"
         trace: list[tuple] = []  # chamadas e resultados desta rodada, gravados no histórico junto da resposta
+        guard = LoopGuard()
 
         for _ in range(MAX_ITERATIONS):
             # "\n\n" separa de um texto introdutório já emitido numa rodada anterior (raro).
             lead = "\n\n" if emitted else ""
             held, flushing, reply = "", False, None
             try:
-                async for item in self._guard_stream(self._llm.chat_stream(messages, schemas or None), gen):
+                async for item in self._guard_stream(self._llm.chat_stream(messages, None if guard.must_answer else (schemas or None)), gen):
                     if isinstance(item, dict):
                         reply = item
                     elif flushing:
@@ -620,7 +622,10 @@ class Agent:
                 fn = call.get("function", {})
                 name, args = fn.get("name", ""), fn.get("arguments")
                 tool = self._tools.get(name)
-                if tainted and tool is not None and tool.tier != Tier.READ:
+                if (loop := guard.check(name, args)) is not None:
+                    log.warning("laço de ferramentas barrado: %s repetida", name)
+                    result = {"ok": False, "error": loop}
+                elif tainted and tool is not None and tool.tier != Tier.READ:
                     log.warning("ferramenta %s bloqueada: o turno leu conteúdo de arquivo (possível injeção)", name)
                     result = {"ok": False, "error": "Bloqueado: este pedido leu conteúdo de arquivo ou nega uma ação, então não pode disparar ações. Se o usuário quer a ação, ele deve pedir direto."}
                 else:
@@ -629,6 +634,8 @@ class Agent:
                     result = await self._guard_call(self._tools.execute(name, args, session_id), gen)
                 log.info("tool %s(%s) -> ok=%s", name, redact(args), result.get("ok"))
                 for_model = result
+                if not result.get("ok") and not result.get("needs_confirmation") and "repetida" not in str(result.get("error", "")):
+                    for_model = {**result, "dica": "Corrija o argumento UMA vez se o erro for de argumento; senão explique o motivo ao usuário. Não repita a mesma chamada."}
                 if name in FILE_TOOLS or name == "ver_agenda":   # conteúdo de fora (arquivo, convite de terceiros): o turno não dispara ações
                     tainted = True
                     if isinstance(result.get("content"), str):  # delimitado: o modelo sabe onde começa e termina o dado de fora
