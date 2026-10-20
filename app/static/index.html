@@ -93,6 +93,10 @@
       <span class="ic"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="12" cy="18" r="2"/><path d="M7.5 7.5l3.5 8M16.5 7.5l-3.5 8M8 6h8"/></svg></span>
       <span><b>Delegações</b><small>Quem executou cada tarefa, e quanto custou</small></span><span></span>
     </button>
+    <button type="button" class="item" id="permLink" style="--i:5">
+      <span class="ic"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg></span>
+      <span><b>Autorizações</b><small>Teclado virtual e captura de tela: o que falta clicar na tela do PC ou do notebook</small></span><span class="pill" id="permPill"></span>
+    </button>
 
     <div class="deck-h">Preferências</div>
     <button type="button" class="item" id="pushLink" style="--i:5">
@@ -167,10 +171,23 @@
   </div>
 </section>
 
+<section class="module" id="perm" hidden aria-label="Autorizações">
+  <div class="mhead">
+    <button type="button" class="back" data-back aria-label="Voltar ao JARVIS"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>Voltar</button>
+    <h2>Autorizações</h2>
+  </div>
+  <div class="dgrid">
+    <div class="sec"><h3>Estado</h3><div class="hist" id="permRows">Carregando…</div></div>
+    <div class="sec"><p class="mfoot" id="permMsg"></p>
+      <p class="mfoot">Cada autorização é um clique único na tela da própria máquina (o sistema não deixa aprovar de longe). Depois de dada, fica guardada. O JARVIS confere sozinho a cada 6 horas e avisa se faltar algo.</p>
+      <button type="button" class="btn go" id="permCheck">Verificar agora</button></div>
+  </div>
+</section>
+
 <script src="/pwa/auth.js?v=1"></script>
 <script src="/pwa/passkey.js?v=2"></script>
 <script src="/pwa/orb.js?v=5"></script>
 <script src="/pwa/live.js?v=1"></script>
-<script src="/pwa/app.js?v=11"></script>
+<script src="/pwa/app.js?v=12"></script>
 </body>
 </html>

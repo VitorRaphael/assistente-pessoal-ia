@@ -267,7 +267,7 @@ async function speak(msg) {
 }
 
 // ---------------------------------------------------------------- navegação: hub + módulos (o botão Voltar do Android também funciona)
-const MODS = { term: $("term"), watch: $("watch"), dlg: $("dlg") };
+const MODS = { term: $("term"), watch: $("watch"), dlg: $("dlg"), perm: $("perm") };
 const ON_OPEN = {}, ON_CLOSE = {};
 let openMod = null, deckOpen = false;
 const deck = $("deck");
@@ -304,6 +304,32 @@ addEventListener("keydown", (e) => {
 $("termLink").addEventListener("click", () => openModule("term"));
 $("watchLink").addEventListener("click", () => openModule("watch"));
 $("dlgLink").addEventListener("click", () => openModule("dlg"));
+$("permLink").addEventListener("click", () => openModule("perm"));
+
+// ---------------------------------------------------------------- autorizações do portal (teclado virtual e captura de tela)
+const PERM_NAMES = { keys: "Teclado virtual", screen: "Captura de tela" }, PERM_DEV = { pc: "PC", notebook: "Notebook" };
+function permRender(b) {
+  const rows = $("permRows"); rows.textContent = "";
+  for (const dev of ["pc", "notebook"]) {
+    const d = b[dev] || {};
+    for (const k of ["keys", "screen"]) {
+      const row = document.createElement("div"); row.className = "row";
+      const ok = d.perms ? d.perms[k] : null;
+      row.textContent = PERM_DEV[dev] + " · " + PERM_NAMES[k] + ": " + (ok === true ? "guardada ✓" : ok === false ? "FALTA (clique na tela do " + PERM_DEV[dev] + ")" : d.reachable ? "não dá para verificar (atualize o script do notebook)" : "máquina fora do ar");
+      rows.appendChild(row);
+    }
+  }
+  $("permMsg").textContent = b.message || "";
+  $("permPill").textContent = (b.missing || []).length ? "FALTA" : "";
+}
+async function permLoad(refresh) {
+  try {
+    const r = await apiJson("/permissions" + (refresh ? "?refresh=true" : ""));
+    if (r.ok) permRender(r.body); else $("permRows").textContent = "Não consegui consultar (" + r.status + ").";
+  } catch { $("permRows").textContent = "Sem conexão com o JARVIS."; }
+}
+ON_OPEN.perm = () => permLoad(true);
+$("permCheck").addEventListener("click", () => permLoad(true));
 
 // ---------------------------------------------------------------- conversas (lista no hub)
 const when = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); };
