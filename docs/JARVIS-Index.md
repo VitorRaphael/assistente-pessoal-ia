@@ -12,6 +12,7 @@ Bem-vindo ao núcleo de documentação do JARVIS, um assistente inteligente e pr
 * [[Runbook-Tablet-e-Sexta-Feira]] - Falhas conhecidas do tablet/Sexta Feira e como o Jarvis se conserta sozinho ("conserta o tablet").
 * [[Jarvis-1.0-Estudo]] - Documento de estudo da versão 1.0: IA, redes neurais, segurança, Claude Code e o que foi construído.
 * [[Roadmap-Upgrade]] - Plano de evolução por fases.
+* [[Estudo-IA-e-Plano-de-Evolucao]] - Hermes, smolagents, MemGPT e conceitos do livro de IA virando plano em 4 fases.
 * [[Comparativo-OpenJarvis]] - O que aprender do OpenJarvis (Stanford) e em que ordem.
 * [[Sobre-Mim-e-Integracoes]] - Pasta "Sobre Mim", agenda, relógio, memória de pedidos.
 * [[Plano-App-e-Tri-IA]] - Checklist: app melhor e união Jarvis + Claude + Gemini.
