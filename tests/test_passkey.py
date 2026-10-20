@@ -414,12 +414,15 @@ def test_aprovacao_automatica_so_com_aparelho_destravado_e_comando_de_baixo_risc
         _destrava(c, pk, phone, "auto1")
         ok = asyncio.run(reg.execute("executar_comando", {"dispositivo": "pc", "comando": "ls -la"}, "auto1"))
         assert ok == {"ok": True} and len(ran) == 1                              # destravado + comando comum: roda direto, sem cartão
+        monkeypatch.setattr(tools_mod.settings, "trust_unlocked_device", False)   # modo antigo: risco ainda pede confirmação
         risco = asyncio.run(reg.execute("executar_comando", {"dispositivo": "pc", "comando": "sudo systemctl restart jarvis"}, "auto1"))
         assert risco["needs_confirmation"] and len(ran) == 1                     # sudo continua pedindo confirmação
         energia = asyncio.run(reg.execute("energia", {"dispositivo": "notebook", "acao": "desligar"}, "auto1"))
         assert energia["needs_confirmation"] and len(ran) == 1                   # irreversível: só com "confirmo"
         done = asyncio.run(reg.confirm("auto1"))                                 # "confirmo" falado: o aparelho vem da conexão (contextvar)
         assert done["result"] == {"ok": True} and len(ran) == 2
+        monkeypatch.setattr(tools_mod.settings, "trust_unlocked_device", True)    # padrão (2026-10-20): digital ao abrir vale para tudo
+        assert asyncio.run(reg.execute("energia", {"dispositivo": "notebook", "acao": "desligar"}, "auto1")) == {"ok": True} and len(ran) == 3
         current_device.set("outro-aparelho")
         assert asyncio.run(reg.execute("executar_comando", {"dispositivo": "pc", "comando": "ls"}, "auto1"))["needs_confirmation"]   # outro aparelho não herda
     finally:

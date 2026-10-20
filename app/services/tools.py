@@ -6,6 +6,7 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
+from app.core.config import settings
 from app.core.security import Tier, audit, confirmations, redact
 from app.services.devices import APPS as CAP_APPS, FILES, NOTIFY, SITES, STATUS, WRITE, devices
 from app.services.lighting import LightingError, lighting
@@ -128,7 +129,11 @@ class ToolRegistry:
         """Aprovação automática: só com digital cadastrada, aparelho destravado (digital ao abrir o app) e argumentos que a própria ferramenta
         considera de baixo risco. O turno que leu arquivo/web já nem chega aqui (o agente bloqueia ferramentas de efeito)."""
         try:
-            return bool(tool.auto and tool.auto(args) and gate_active() and unlocks.is_unlocked(session, current_device.get()))
+            if not (gate_active() and unlocks.is_unlocked(session, current_device.get())):
+                return False
+            if settings.trust_unlocked_device:   # decisão do usuário (2026-10-20): a digital ao abrir o app vale para todo o uso
+                return True
+            return bool(tool.auto and tool.auto(args))
         except Exception:
             log.exception("falha ao avaliar a aprovação automática de %s", getattr(tool, "name", "?"))   # na dúvida, pede cartão
             return False
