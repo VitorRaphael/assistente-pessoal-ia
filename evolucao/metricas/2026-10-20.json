@@ -1,14 +1,14 @@
 {
  "ultimas_24h": {
   "janela_horas": 24,
-  "total": 57,
+  "total": 58,
   "por_executor": {
    "jarvis-roteador": {
-    "tarefas": 32,
+    "tarefas": 33,
     "erros": 0,
     "parados": 0,
     "cota": 0,
-    "ms_medio": 1837
+    "ms_medio": 1847
    },
    "jarvis-llm": {
     "tarefas": 25,
@@ -22,12 +22,12 @@
  },
  "ultimos_7_dias": {
   "janela_horas": 168,
-  "total": 243,
+  "total": 244,
   "por_tipo": [
    {
     "tipo": "regra do roteador (sem IA)",
-    "n": 158,
-    "ok": 157,
+    "n": 159,
+    "ok": 158,
     "erros": 0,
     "p50_ms": 9,
     "p90_ms": 2538,
@@ -89,7 +89,7 @@
  "auditoria_24h": {
   "chamadas_por_ferramenta": {
    "sexta_feira_status": 16,
-   "sexta_feira_on": 7,
+   "sexta_feira_on": 8,
    "atalho_janela": 5,
    "sexta_feira_off": 4,
    "parar": 2,

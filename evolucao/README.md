@@ -26,5 +26,10 @@ Um processo que roda todo dia, **estuda, mede, testa e anota** como melhorar o J
 - Resultado negativo é registrado como "não funcionou NESTE ambiente por X", nunca como "X não funciona".
 - Teto de custo: `--max-budget-usd` no script; uma tarefa Gemini por dia.
 
+## Estado de validação (honesto)
+- Testado: `--dry-run`, a lista de permissões em modo `dontAsk` (liberou `date`, negou `ls`), o filtro/cota do Gemini (testes), a coleta de métricas.
+- **NÃO validado**: que `Write/Edit` com caminho (`Write(//caminho/**)`) fiquem presos à cópia. Um teste com `Write` sem caminho mostrou que ele escreve FORA do diretório de trabalho; o teste da regra com caminho foi bloqueado pelo classificador de segurança do Claude Code e não foi refeito. O script confere, ao fim, se o repositório principal e o `.env` mudaram e grava `data/evolucao/ALERTA.txt`.
+- Por isso o laço vem **travado**: só roda de verdade com `EVOLUCAO_VALIDADO=1`. Faça a 1ª execução olhando (`EVOLUCAO_VALIDADO=1 scripts/evolucao_diaria.sh`), confira o ramo e o `git status` do principal; depois ligue o timer.
+
 ## Como ligar
 Veja o fim de `scripts/evolucao_diaria.sh` e os modelos em `scripts/evolucao/` (timer do systemd de usuário). **Não está ligado por padrão.** Teste antes com `scripts/evolucao_diaria.sh --dry-run`.
