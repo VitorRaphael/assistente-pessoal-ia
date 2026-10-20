@@ -5,7 +5,7 @@ const JarvisLive = (() => {
   const SR = 16000, FRAME_MS = 20;
   const PREROLL = 18;          // 360 ms guardados antes da detecção: a primeira sílaba não é cortada
   const START_FRAMES = 4;      // 80 ms acima do limiar para considerar que começou a fala
-  const END_SILENCE = 30;      // 600 ms de silêncio fecham a frase (menos espera = resposta mais rápida)
+  const END_SILENCE = 70;      // 1,4 s de silêncio fecham a frase (600 ms cortava quem pausa para pensar)
   const MIN_VOICED = 12;       // menos de 240 ms de voz = estalo/ruído, descarta
   const MAX_FRAMES = 1500;     // 30 s: fecha à força
   const BARGE_FRAMES = 10;     // por cima da voz do JARVIS exige 200 ms contínuos e volume maior

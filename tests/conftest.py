@@ -85,3 +85,9 @@ def _gemini_sem_estado_real(tmp_path, monkeypatch):
     """Bloqueio e cache do Gemini vão para tmp_path (um teste nunca bloqueia nem alimenta o Gemini de verdade)."""
     monkeypatch.setattr(settings, "gemini_state_path", str(tmp_path / "gemini_state.json"))
     monkeypatch.setattr(settings, "gemini_cache_path", str(tmp_path / "gemini_cache.json"))
+
+
+@pytest.fixture(autouse=True)
+def _perfil_isolado(tmp_path, monkeypatch):
+    """Nenhum teste lê ou escreve o perfil real do usuário (Sobre Mim/*.md)."""
+    monkeypatch.setattr(settings, "profile_dir", str(tmp_path / "perfil"))

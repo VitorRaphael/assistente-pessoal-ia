@@ -11,6 +11,7 @@ from app.services.brain import BrainError, OllamaBrain, brain as default_brain
 from app.core.security import Tier, audit, confirmations, redact
 from app.services.delegation import delegations
 from app.services.history import history
+from app.services.profile import SOBRE_MIM, ProfileError, profile
 from app.services.skills.base import SkillError
 from app.services.skills.handoff import handoff
 from app.services.router import IntentRouter, Route, render, router as default_router
@@ -120,9 +121,21 @@ FILE_TOOLS = ("listar_arquivos", "ler_arquivo", "buscar_arquivos")
 DIRECT_REPLY = frozenset({"turn_off_ram_lights", "set_ram_mode", "sexta_feira_off", "desligar_telas", "modo_dormir_off", "abrir_site", "media_control"})
 
 
+DONE = "Concluído."
+_SHOWS_OUTPUT = ("saida", "resumo", "briefing", "content", "commands", "tools")   # resultado cujo conteúdo o usuário precisa ver
+
+
+def is_plain_done(tool, result: dict) -> bool:
+    """Comando direto bem-sucedido ('abra o google', 'feche', 'mande o gemini...'): basta dizer 'Concluído.'. Consulta (READ) e saída útil não entram."""
+    return bool(tool is not None and tool.tier != Tier.READ and result.get("ok") and not result.get("needs_confirmation")
+                and not any(result.get(k) for k in _SHOWS_OUTPUT))
+
+
 def direct_reply(name: str, args, result: dict) -> str | None:
     if name not in DIRECT_REPLY or not result.get("ok"):
         return None
+    if name != "media_control":   # (a música em tocando agora tem texto próprio; os demais comandos só confirmam)
+        return DONE
     if isinstance(args, str):
         try:
             args = json.loads(args or "{}")
@@ -193,6 +206,9 @@ _TOOL_TOPICS: tuple[tuple[re.Pattern, tuple[str, ...]], ...] = tuple((re.compile
     (r"\b(abr\w*|inici\w*)\b.*\b(notebook|laptop)\b|\b(notebook|laptop)\b.*\b(abr\w*|inici\w*)\b", ("abrir_app_no_aparelho",)),
     (r"\b(status|estado|sa[uú]de|bateria|temperatura|disco|cpu|mem[oó]ria|como (est[aá]|anda)\w*)\b", ("status_sistema",)),
     (r"\b(fez|a[cç][oõ]es|auditoria|hist[oó]rico)\b", ("ver_auditoria",)),
+    (r"\b(agenda|compromissos?|reuni[aã]o|reuni[oõ]es|eventos?|calend[aá]rio)\b", ("ver_agenda",)),
+    (r"\b(que horas|hor[aá]rio|que dia|data de hoje|hoje [eé]|dia da semana)\b", ("data_e_hora",)),
+    (r"\b(lembra|lembre|anota|anote|guarda|guarde|grava|grave)\b.*\b(que eu|de mim|sobre mim|eu (gosto|odeio|prefiro|uso|sou))\b|\bsobre mim\b", ("anotar_sobre_mim",)),
     (r"\b(comandos?|ajuda|consegue|sabe fazer|pode fazer)\b", ("listar_comandos",)),
     # Handoff: só quando o usuário PEDE o Gemini (o conteúdo sai do PC; a ferramenta ainda exige confirmação)
     (r"\bresum\w*\b.*\bgemini\b|\bgemini\b.*\bresum\w*\b", ("resumir_com_gemini",)),
@@ -329,6 +345,12 @@ class Agent:
             audit.record(session=session, tool="negar_pela_tela", tier="action", ok=True)
         return denied
 
+    @staticmethod
+    def _save(rec: dict, session_id: str, *messages: tuple) -> None:
+        """Grava o turno no histórico e marca que ele foi gravado (senão `stream` registra que o pedido ficou sem resposta)."""
+        rec["_saved"] = True
+        history.add(session_id, *messages)
+
     def _check(self, gen: int) -> None:
         if self._stop_gen != gen:
             raise AgentStopped()
@@ -371,26 +393,35 @@ class Agent:
             rec.update(executor="jarvis-roteador", motivo="confirmação de ação pendente (palavra-chave)")
             done = await self._tools.confirm(session_id)
             answer = render_confirmed(done) if done else "O pedido de confirmação expirou."
-            history.add(session_id, ("user", message), ("assistant", answer))
+            self._save(rec, session_id, ("user", message), ("assistant", answer))
             return answer
         if self._router.is_cancel(message) and self._tools.cancel_pending(session_id):
             rec.update(executor="jarvis-roteador", motivo="cancelamento de ação pendente (palavra-chave)")
-            history.add(session_id, ("user", message), ("assistant", "Cancelado."))
+            self._save(rec, session_id, ("user", message), ("assistant", "Cancelado."))
             return "Cancelado."
+        if (m := SOBRE_MIM.match(message)):   # "Sobre mim, eu gosto de...": o que vem depois é organizado na pasta "Sobre Mim"
+            rec.update(executor="jarvis-roteador", motivo="Sobre mim: fato guardado na pasta Sobre Mim", ferramentas=["anotar_sobre_mim"])
+            try:
+                _, label = profile.remember(m.group(1))
+                answer = f"Anotado em {label}."
+            except ProfileError as exc:
+                answer = str(exc)
+            self._save(rec, session_id, ("user", message), ("assistant", answer))
+            return answer
         route = self._router.match(message)
         if route is None:
             return None
         rec.update(executor="jarvis-roteador", motivo=f"regra do roteador: {route.tool or 'esclarecimento'}", ferramentas=[route.tool] if route.tool else [])
         if route.tool is None:  # pergunta de esclarecimento pronta
             answer = render(route, {})
-            history.add(session_id, ("user", message), ("assistant", answer))
+            self._save(rec, session_id, ("user", message), ("assistant", answer))
             return answer
         result = await self._guard_call(self._tools.execute(route.tool, route.arguments, session_id), gen)
         log.info("roteador: %s(%s) -> ok=%s", route.tool, redact(route.arguments), result.get("ok"))
-        answer = (f"Vou executar {result['pending']}. Diga 'confirmo' para executar ou 'cancela'."
-                  if result.get("needs_confirmation") else render(route, result))
+        answer = (f"Vou executar {result['pending']}. Diga 'confirmo' para executar ou 'cancela'." if result.get("needs_confirmation")
+                  else DONE if is_plain_done(self._tools.get(route.tool), result) else render(route, result))
         call = {"function": {"name": route.tool, "arguments": route.arguments}}
-        history.add(session_id, ("user", message), ("assistant", "", {"tool_calls": [call]}),
+        self._save(rec, session_id, ("user", message), ("assistant", "", {"tool_calls": [call]}),
                     ("tool", json.dumps(compact_result(result), ensure_ascii=False), {"tool_name": route.tool}), ("assistant", answer))
         return answer  # turno do roteador não gasta o Ollama: o resumo espera um turno que use o modelo (que já está quente)
 
@@ -404,7 +435,7 @@ class Agent:
             rec.update(cota=0, executor="jarvis-roteador", motivo=f"modo estudo: não enviado ({str(exc)[:80]})")
             return f"{exc} Reescreva sem esses dados ou use a conversa principal."
         rec.update(tokens=out.get("tokens") or 0)   # entra na conta de tokens da janela do Gemini
-        history.add(session_id, ("user", message), ("assistant", out["resposta"]))
+        self._save(rec, session_id, ("user", message), ("assistant", out["resposta"]))
         assistant.schedule_summary(session_id)
         return out["resposta"]
 
@@ -437,7 +468,7 @@ class Agent:
             if claims_action_strict(answer):
                 log.warning("resposta sobre arquivo afirma ação; substituída (possível injeção de prompt)")
                 answer = FALLBACK_TAINTED
-        history.add(session_id, ("user", message), ("assistant", "", {"tool_calls": [call]}),
+        self._save(rec, session_id, ("user", message), ("assistant", "", {"tool_calls": [call]}),
                     ("tool", json.dumps({"ok": result.get("ok"), "path": route.arguments.get("caminho")}), {"tool_name": route.tool}),
                     ("assistant", answer))  # o texto do arquivo NÃO entra no histórico (não contamina turnos futuros)
         assistant.schedule_summary(session_id)
@@ -469,6 +500,12 @@ class Agent:
             raise
         finally:
             self._active -= 1
+            if not rec.pop("_saved", False):   # o pedido não terminou: o Jarvis precisa LEMBRAR que ele existe e ficou sem entrega
+                why = {"parado": "foi interrompido pelo usuário", "erro": f"falhou ({erro})"}.get(status, "ficou sem resposta (a conexão caiu)")
+                try:
+                    history.add(session_id, ("user", message), ("assistant", f"[Registro do sistema: o pedido acima NÃO foi concluído e nada foi entregue: {why}. Se o usuário perguntar por ele, diga isso e ofereça refazer.]"))
+                except Exception:
+                    log.exception("não consegui registrar o pedido não concluído")
             delegations.finish(did, status, erro=erro, **rec)
 
     async def _stream(self, message: str, session_id: str, gen: int, rec: dict, voice: bool = False) -> AsyncIterator[str]:
@@ -563,7 +600,7 @@ class Agent:
                     yield answer
                 if not answer:
                     raise AgentError("O modelo devolveu uma resposta vazia")
-                history.add(session_id, ("user", message), *trace, ("assistant", answer))
+                self._save(rec, session_id, ("user", message), *trace, ("assistant", answer))
                 assistant.schedule_summary(session_id)  # resumo em segundo plano, como no fluxo legado
                 return
 
@@ -585,7 +622,7 @@ class Agent:
                     result = await self._guard_call(self._tools.execute(name, args, session_id), gen)
                 log.info("tool %s(%s) -> ok=%s", name, redact(args), result.get("ok"))
                 for_model = result
-                if name in FILE_TOOLS:
+                if name in FILE_TOOLS or name == "ver_agenda":   # conteúdo de fora (arquivo, convite de terceiros): o turno não dispara ações
                     tainted = True
                     if isinstance(result.get("content"), str):  # delimitado: o modelo sabe onde começa e termina o dado de fora
                         for_model = {**result, "content": f"<dado_nao_confiavel>\n{result['content']}\n</dado_nao_confiavel>"}
@@ -596,7 +633,7 @@ class Agent:
                 if (text := direct_reply(*last_call)):
                     emitted.append(text)
                     yield text
-                    history.add(session_id, ("user", message), *trace, ("assistant", text))
+                    self._save(rec, session_id, ("user", message), *trace, ("assistant", text))
                     assistant.schedule_summary(session_id)
                     return
 

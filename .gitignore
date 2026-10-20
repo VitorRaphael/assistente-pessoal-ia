@@ -9,3 +9,5 @@ data/*
 venv.old/
 .obsidian/workspace*.json
 data/diagnostico/
+Sobre Mim/*.md
+!Sobre Mim/modelo/

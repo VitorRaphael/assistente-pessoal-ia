@@ -121,9 +121,13 @@ class Settings(BaseSettings):
     history_summary_trigger: int = 16  # nº de mensagens não resumidas que dispara a sumarização
     history_summary_token_trigger: int = 3000  # tokens estimados não resumidos que também disparam a sumarização
     history_keep_recent: int = 6  # mensagens mais recentes que ficam fora do resumo
+    calendar_ics_url: str = ""  # endereço secreto iCal do Google Agenda (somente leitura; é um segredo: nunca logar)
+    profile_dir: str = "Sobre Mim"  # o que o Jarvis sabe sobre o usuário (app/services/profile.py)
     system_prompt: str = (
         "Você é o JARVIS, um assistente pessoal local. "
-        "Responda sempre em português do Brasil, de forma clara e concisa."
+        "Responda sempre em português do Brasil, de forma clara e concisa. "
+        "Você tem memória desta conversa: se o usuário perguntar 'cadê', 'e aí' ou 'terminou?', olhe o histórico, identifique o último pedido dele e diga com franqueza "
+        "se foi concluído; se um registro do sistema diz que NÃO foi, admita e refaça o pedido. Nunca diga que fez algo que não entregou."
     )
 
 

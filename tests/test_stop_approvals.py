@@ -101,7 +101,8 @@ def test_parar_interrompe_o_llm_antes_do_primeiro_pedaco():
 
     ag = asyncio.run(main())
     assert HangingBrain.cancelled and ag._active == 0
-    assert not any(m.get("content") == "conte uma história longa" for m in history.recent("s-par1", limit=50))  # nada no histórico
+    assert not any(m.get("role") == "assistant" and "Concluído" in m["content"] for m in history.recent("s-par1", limit=50))  # sem resposta; só o registro de pedido não concluído
+    assert "NÃO foi concluído" in history.recent("s-par1", limit=50)[-1]["content"]
 
 
 def test_parar_cancela_a_ferramenta_em_andamento():

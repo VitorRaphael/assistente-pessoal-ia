@@ -8,6 +8,7 @@ import httpx
 
 from app.core.config import settings
 from app.services.history import history
+from app.services.profile import profile, today_text
 
 DEFAULT_SESSION = "default"
 
@@ -60,7 +61,11 @@ class Assistant:
         """`reserve`: tokens já ocupados por algo fora das mensagens (ex.: schemas de ferramentas)."""
         summary, recent = history.context(session_id)
         memory = [{"role": "system", "content": f"Memória de conversas anteriores com este usuário (fatos verdadeiros): {summary}"}] if summary else []
-        head = [{"role": "system", "content": settings.system_prompt}, *memory]
+        about = profile.text()
+        system = settings.system_prompt + f"\nHoje é {today_text()}."   # só o dia: a hora no prompt quebraria o cache de prefixo a cada minuto
+        if about:
+            system += "\n\nPerfil do usuário (escrito por ele; use para personalizar escolhas, tom e sugestões, sem recitar nem inventar além disto):\n" + about
+        head = [{"role": "system", "content": system}, *memory]
         user = {"role": "user", "content": message}
         # Orçamento por tokens: descarta as mensagens mais antigas até caber na janela.
         budget = settings.ollama_num_ctx - settings.reply_reserve_tokens - reserve

@@ -140,7 +140,7 @@ def test_limite_de_iteracoes(session, fake_lighting):
     brain = FakeBrain([tool_call("turn_off_ram_lights")] * MAX_ITERATIONS)
     with pytest.raises(AgentError):
         asyncio.run(Agent(brain).run("desliga", session))
-    assert history.recent(session) == []  # falha não grava no histórico
+    assert [m["content"] for m in history.recent(session)][0] == "desliga" and "NÃO foi concluído" in history.recent(session)[-1]["content"]  # falha: só o registro de pedido não concluído
 
 
 # --- streaming da resposta final ---
@@ -205,7 +205,8 @@ def test_stream_interrompido_nao_grava_historico(session):
         await gen.aclose()  # cliente caiu no meio
 
     asyncio.run(go())
-    assert history.recent(session) == []
+    rec = history.recent(session)   # cliente caiu: nenhuma resposta gravada, só o registro de pedido sem entrega
+    assert [m["role"] for m in rec] == ["user", "assistant"] and "NÃO foi concluído" in rec[1]["content"]
 
 
 def test_falha_do_llm_vira_agent_unavailable(session):
@@ -417,9 +418,9 @@ def test_roteador_resolve_sem_chamar_o_llm(session, fake_lighting):
     from app.services.router import router
     brain = FakeBrain([])  # se o LLM fosse chamado, pop() de lista vazia estouraria
     answer = asyncio.run(Agent(brain, router=router).run("deixa a ram azul claro", session))
-    assert answer == "RAM em azul claro." and fake_lighting["color"] == (60, 160, 255)
+    assert answer == "Concluído." and fake_lighting["color"] == (60, 160, 255)
     assert brain.calls == []
-    assert [m["content"] for m in history.recent(session)] == ["deixa a ram azul claro", "RAM em azul claro."]
+    assert [m["content"] for m in history.recent(session)] == ["deixa a ram azul claro", "Concluído."]
 
 
 def test_roteador_nao_diz_pronto_quando_a_ferramenta_falha(session, monkeypatch):
@@ -570,7 +571,7 @@ def test_acao_simples_do_llm_responde_sem_segunda_rodada(fake_lighting, monkeypa
     monkeypatch.setattr(agent_mod, "DIRECT_REPLY", DIRECT_REPLY_REAL)
     brain = FakeBrain([tool_call("turn_off_ram_lights")])   # só 1 resposta roteirizada: uma 2ª chamada ao LLM estouraria
     out = asyncio.run(Agent(brain).run("apaga a luz da ram por favor, valeu", "direct-1"))
-    assert out == "Luzes da RAM apagadas." and len(brain.calls) == 1
+    assert out == "Concluído." and len(brain.calls) == 1
 
 
 def test_resposta_direta_nao_vale_para_cadeia_nem_falha_nem_turno_contaminado(monkeypatch):
@@ -578,7 +579,7 @@ def test_resposta_direta_nao_vale_para_cadeia_nem_falha_nem_turno_contaminado(mo
     from app.services.agent import direct_reply
     assert direct_reply("turn_off_ram_lights", {}, {"ok": False, "error": "x"}) is None        # falha: o LLM explica
     assert direct_reply("ler_arquivo", {}, {"ok": True}) is None                                  # fora da lista
-    assert direct_reply("set_ram_mode", '{"mode": "Rainbow"}', {"ok": True}) == "Efeito Rainbow aplicado na RAM."
+    assert direct_reply("set_ram_mode", '{"mode": "Rainbow"}', {"ok": True}) == "Concluído."
 
 
 def test_modo_voz_acrescenta_a_instrucao_de_resposta_curta_so_quando_ao_vivo():
@@ -591,3 +592,28 @@ def test_modo_voz_acrescenta_a_instrucao_de_resposta_curta_so_quando_ao_vivo():
         return [p async for p in ag.stream("oi de novo", "voz-2", voice=True)]
     asyncio.run(go())
     assert VOICE_HINT not in brain.calls[0][0]["content"] and VOICE_HINT in brain.calls[1][0]["content"]
+
+
+def test_pedido_nao_concluido_fica_na_memoria_e_chega_ao_modelo(tmp_path):
+    """'Cadê a resposta?': o modelo precisa ver que o pedido anterior falhou, em vez de esquecê-lo."""
+    from app.services.assistant import Assistant
+    session = "s-lembra"
+    history.add(session, ("user", "faça o relatório"), ("assistant", "[Registro do sistema: o pedido acima NÃO foi concluído e nada foi entregue: falhou (x).]"))
+    sent = Assistant._payload("cadê a resposta?", session, stream=False)["messages"]
+    assert any("faça o relatório" in m["content"] for m in sent) and any("NÃO foi concluído" in m["content"] for m in sent)
+    assert "cadê" in sent[0]["content"]   # a regra de lucidez está no prompt de sistema
+
+
+def test_perfil_so_entra_com_linhas_preenchidas_e_nao_guarda_segredo(tmp_path, monkeypatch):
+    from app.core.config import settings
+    from app.services.profile import Profile, ProfileError
+    monkeypatch.setattr(settings, "profile_dir", str(tmp_path))
+    (tmp_path / "02-gostos.md").write_text("# Gostos\n- Cor favorita: azul\n- Comida favorita:\n<!-- nada -->\n", encoding="utf-8")
+    p = Profile()
+    assert p.text() == "[Gostos]\n- Cor favorita: azul"
+    assert p.add_note("Prefere respostas curtas") and "respostas curtas" in p.text()
+    try:
+        p.add_note("minha senha é 123")
+        assert False
+    except ProfileError:
+        pass

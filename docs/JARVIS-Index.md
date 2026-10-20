@@ -12,6 +12,7 @@ Bem-vindo ao núcleo de documentação do JARVIS, um assistente inteligente e pr
 * [[Runbook-Tablet-e-Sexta-Feira]] - Falhas conhecidas do tablet/Sexta Feira e como o Jarvis se conserta sozinho ("conserta o tablet").
 * [[Jarvis-1.0-Estudo]] - Documento de estudo da versão 1.0: IA, redes neurais, segurança, Claude Code e o que foi construído.
 * [[Roadmap-Upgrade]] - Plano de evolução por fases.
+* [[Sobre-Mim-e-Integracoes]] - Pasta "Sobre Mim", agenda, relógio, memória de pedidos.
 * [[Plano-App-e-Tri-IA]] - Checklist: app melhor e união Jarvis + Claude + Gemini.
 * [[Estrategia-IA-Tripla]] - Debate e decisões da estratégia das 3 IAs.
 * [[Pendencias-do-Usuario]] - O que depende de você (sem bloquear o desenvolvimento).
@@ -27,6 +28,8 @@ graph LR
         API[FastAPI] --> Agente[Agent loop]
         Agente --> Ollama[Ollama qwen2.5:7b]
         Agente --> Tools[Tools]
+        Agente --> Sobre[Pasta Sobre Mim - perfil do usuário]
+        Tools --> Agenda[Agenda iCal só leitura]
         API --> Auth[Token opcional]
         Agente --> Rota[Roteador de intenções sem LLM]
         Rota --> Tools
