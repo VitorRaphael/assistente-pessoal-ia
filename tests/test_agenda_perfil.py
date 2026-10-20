@@ -56,3 +56,17 @@ def test_sobre_mim_organiza_na_pasta_certa(tmp_path):
     assert "rock nacional" in (tmp_path / "perfil" / "02-gostos.md").read_text()
     assert "rock nacional" in profile.text()
     assert "senhas" in asyncio.run(agent.run("sobre mim: minha senha é 123", "s-sm"))
+
+
+def test_quadro_de_pedidos_por_conversa():
+    from app.services.assistant import Assistant
+    from app.services.history import history
+    a = history.task_begin("c1", "gera o relatório")
+    b = history.task_begin("c2", "outra conversa")
+    history.task_finish(b, "concluído", "ok")
+    sent = Assistant._payload("cadê?", "c1", stream=False)["messages"][0]["content"]
+    assert 'gera o relatório" → em andamento' in sent and "outra conversa" not in sent   # cada conversa tem a sua janela
+    history.task_finish(a, "falhou", "TimeoutError")
+    assert 'falhou: TimeoutError' in Assistant._payload("cadê?", "c1", stream=False)["messages"][0]["content"]
+    history.clear("c1")
+    assert history.tasks("c1") == []

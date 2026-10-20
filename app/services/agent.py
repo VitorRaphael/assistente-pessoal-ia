@@ -487,9 +487,11 @@ class Agent:
         rec: dict = {"executor": "jarvis-llm", "motivo": "sem rota direta: conversa ou pedido livre", "ferramentas": []}
         did = delegations.begin(session_id, message)
         status, erro = "interrompido", None
+        tid, said = history.task_begin(session_id, message), []
         try:
             async with aclosing(self._stream(message, session_id, gen, rec, voice)) as pieces:
                 async for piece in pieces:
+                    said.append(piece)
                     yield piece
             status = "ok"
         except AgentStopped:
@@ -500,6 +502,11 @@ class Agent:
             raise
         finally:
             self._active -= 1
+            try:   # quadro de pedidos da conversa: concluído / falhou / parado / sem resposta (conexão caiu)
+                history.task_finish(tid, {"ok": "concluído", "parado": "parado pelo usuário", "erro": "falhou"}.get(status, "sem resposta (conexão caiu)"),
+                                    "".join(said).strip() if status == "ok" else (erro or ""))
+            except Exception:
+                log.exception("não consegui atualizar o quadro de pedidos")
             if not rec.pop("_saved", False):   # o pedido não terminou: o Jarvis precisa LEMBRAR que ele existe e ficou sem entrega
                 why = {"parado": "foi interrompido pelo usuário", "erro": f"falhou ({erro})"}.get(status, "ficou sem resposta (a conexão caiu)")
                 try:

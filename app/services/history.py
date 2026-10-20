@@ -52,6 +52,14 @@ class HistoryStore:
             "created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f','now')), "
             "updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%f','now')))"
         )
+        conn.execute(   # memória de trabalho: o quadro de pedidos de cada conversa (status e resultado)
+            "CREATE TABLE IF NOT EXISTS tasks ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, request TEXT NOT NULL, "
+            "status TEXT NOT NULL DEFAULT 'em andamento', outcome TEXT NOT NULL DEFAULT '', "
+            "created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now','localtime')), "
+            "updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%d %H:%M:%S','now','localtime')))"
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_tasks_session ON tasks (session_id, id)")
         missing = conn.execute("SELECT session_id, MAX(created_at) FROM messages WHERE session_id NOT IN "
                                "(SELECT session_id FROM conversations) GROUP BY session_id").fetchall()
         if missing:  # sessões que já tinham mensagens antes das "janelas" (ou criadas por outro caminho) entram na lista
@@ -87,6 +95,35 @@ class HistoryStore:
                                  (str(redact(" ".join(first_user.split())[:TITLE_MAX])), session_id))
         finally:
             conn.close()
+
+    # ---- memória de trabalho: pedidos da conversa ----
+    def task_begin(self, session_id: str, request: str) -> int:
+        conn = self._connect()
+        try:
+            with conn:
+                return conn.execute("INSERT INTO tasks (session_id, request) VALUES (?, ?)",
+                                    (session_id, str(redact(" ".join(request.split())[:200])))).lastrowid
+        finally:
+            conn.close()
+
+    def task_finish(self, task_id: int, status: str, outcome: str = "") -> None:
+        conn = self._connect()
+        try:
+            with conn:
+                conn.execute("UPDATE tasks SET status = ?, outcome = ?, updated_at = strftime('%Y-%m-%d %H:%M:%S','now','localtime') WHERE id = ?",
+                             (status, str(redact(" ".join(outcome.split())[:160])), task_id))
+        finally:
+            conn.close()
+
+    def tasks(self, session_id: str, limit: int = 5) -> list[dict]:
+        """Últimos pedidos desta conversa (do mais antigo ao mais novo)."""
+        conn = self._connect()
+        try:
+            rows = conn.execute("SELECT request, status, outcome, created_at FROM tasks WHERE session_id = ? ORDER BY id DESC LIMIT ?",
+                                (session_id, limit)).fetchall()
+        finally:
+            conn.close()
+        return [{"pedido": r, "status": st, "resultado": o, "hora": c[11:16]} for r, st, o, c in reversed(rows)]
 
     def recent(self, session_id: str, limit: int | None = None) -> list[dict[str, str]]:
         """Últimas `limit` mensagens de texto da sessão (sem o trace de ferramentas), em ordem cronológica."""
@@ -231,6 +268,7 @@ class HistoryStore:
         try:
             with conn:
                 conn.execute("DELETE FROM summaries WHERE session_id = ?", (session_id,))
+                conn.execute("DELETE FROM tasks WHERE session_id = ?", (session_id,))
                 return conn.execute("DELETE FROM messages WHERE session_id = ?", (session_id,)).rowcount
         finally:
             conn.close()

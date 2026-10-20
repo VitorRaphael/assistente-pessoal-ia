@@ -65,6 +65,10 @@ class Assistant:
         system = settings.system_prompt + f"\nHoje é {today_text()}."   # só o dia: a hora no prompt quebraria o cache de prefixo a cada minuto
         if about:
             system += "\n\nPerfil do usuário (escrito por ele; use para personalizar escolhas, tom e sugestões, sem recitar nem inventar além disto):\n" + about
+        board = history.tasks(session_id)
+        if board:   # memória de trabalho: o que foi pedido NESTA conversa e em que pé está cada coisa
+            system += "\n\nPedidos desta conversa (do mais antigo ao mais novo; é o seu quadro de tarefas, confie nele):\n" + "\n".join(
+                f"- {t['hora']} \"{t['pedido']}\" → {t['status']}" + (f": {t['resultado']}" if t["resultado"] else "") for t in board)
         head = [{"role": "system", "content": system}, *memory]
         user = {"role": "user", "content": message}
         # Orçamento por tokens: descarta as mensagens mais antigas até caber na janela.
