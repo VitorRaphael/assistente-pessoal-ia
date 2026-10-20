@@ -49,6 +49,14 @@ async def presence_state():
     return presence.status()
 
 
+@router.get("/permissions")
+async def permissions_state(refresh: bool = False):
+    """Autorizações únicas do portal (teclado virtual e captura de tela) no PC e no notebook; `missing` lista o que falta clicar na tela."""
+    from app.services.permissions import permissions
+    res = await permissions.check() if refresh or not permissions.last else permissions.last
+    return {**res, "message": permissions.describe(res["missing"]) if res["missing"] else "Todas as autorizações estão guardadas."}
+
+
 @router.post("/stop")
 async def stop():
     """Botão "parar": interrompe tudo o que o Jarvis está fazendo agora e descarta pedidos de confirmação pendentes."""

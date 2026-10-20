@@ -28,6 +28,7 @@
 #   screen policy on|off|status            política permanente: na tomada o notebook nunca suspende (na bateria não muda)
 #   power report                           relatório SÓ DE LEITURA: tampa, tomada, política do logind, histórico de tampa/suspensão (48 h)
 #   network powersave on|off|default|status  economia de energia do Wi-Fi da conexão ativa (off = menos atraso)
+#   perms status                           SÓ LEITURA: "keys=ok|falta screen=ok|falta" (autorizações do portal já guardadas nesta máquina)
 #   screen shot [largura]                  uma imagem da tela desta máquina como linha "JPEG <base64>" (Supervisão do app)
 #   keyboard led on|off                    liga/desliga o LED do teclado GK41 (auxiliar de root /usr/local/bin/gk41-led, regra
 #                                          sudoers /etc/sudoers.d/jarvis-gk41; "saindo de casa"/"voltei para casa")
@@ -839,6 +840,13 @@ notify() {  # notify <texto64>: notificação na área de trabalho
   echo "notificado"
 }
 
+perms_status() {   # só confere se os tokens do portal existem; não abre nada nem mostra diálogo
+  local k=falta s=falta
+  [[ -s "$STATE/input-token.json" ]] && k=ok
+  [[ -s "$STATE/screen-token.json" ]] && s=ok
+  echo "keys=$k screen=$s"
+}
+
 # keys key <combo> | keys type <texto64url>: aperta teclas / digita na janela em foco pelo portal RemoteDesktop (Wayland).
 # Na 1ª vez o GNOME mostra um aviso NA TELA desta máquina (Permitir); depois fica lembrado em $STATE. O ajudante abaixo é uma
 # CÓPIA de scripts/input_portal.py (um teste confere que são idênticos); fica rodando e se fecha sozinho após 10 min parado.
@@ -1486,6 +1494,7 @@ case "$KEY" in
   "notify send") notify ;;
   "open app") open_app ;;
   "keys key"|"keys type") keys_run ;;
+  "perms status") perms_status ;;
   "screen awake on") screen_awake_on ;;
   "screen awake off") screen_awake_off ;;
   "screen awake status") screen_awake_status ;;
