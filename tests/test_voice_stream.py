@@ -226,3 +226,33 @@ def test_nao_bloqueia_o_event_loop_durante_a_reproducao():
 
     asyncio.run(main())
     assert len(ticks) == 5
+
+
+def test_whisper_e_descarregado_so_apos_ociosidade_e_recarregado_sob_demanda(monkeypatch):
+    from app.core.config import settings
+    from app.services.stt import SpeechToText
+    t = [1000.0]
+    s = SpeechToText(clock=lambda: t[0])
+    monkeypatch.setattr(settings, "stt_idle_unload_min", 30.0)
+    s._model = object()
+    s._last_use = t[0]
+    t[0] += 29 * 60
+    assert not s.unload_if_idle() and s.loaded()          # 29 min: ainda vale manter
+    t[0] += 2 * 60
+    assert s.unload_if_idle() and not s.loaded()          # passou de 30 min: libera
+    assert not s.unload_if_idle()                          # já descarregado: nada a fazer
+    monkeypatch.setattr(settings, "stt_idle_unload_min", 0.0)
+    s._model, s._last_use = object(), t[0] - 10 ** 6
+    assert not s.unload_if_idle() and s.loaded()          # 0 = nunca descarrega
+
+
+def test_whisper_nao_descarrega_durante_uma_transcricao(monkeypatch):
+    from app.core.config import settings
+    from app.services.stt import SpeechToText
+    t = [0.0]
+    s = SpeechToText(clock=lambda: t[0])
+    monkeypatch.setattr(settings, "stt_idle_unload_min", 1.0)
+    s._model, s._last_use = object(), 0.0
+    t[0] = 10_000.0
+    with s._lock:                                          # transcrição em curso segura o lock
+        assert not s.unload_if_idle() and s.loaded()

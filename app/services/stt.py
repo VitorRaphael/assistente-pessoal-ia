@@ -3,6 +3,7 @@ import io
 import logging
 import re
 import threading
+import time
 import wave
 
 import numpy as np
@@ -35,9 +36,11 @@ class SpeechToText:
     - O modelo pode ser pré-carregado ao subir (`warm`); a transcrição roda em thread para não bloquear o event loop.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, clock=time.monotonic) -> None:
         self._model = None
         self._lock = threading.Lock()
+        self._clock = clock
+        self._last_use = clock()
 
     def _load(self):
         if self._model is None:
@@ -67,6 +70,7 @@ class SpeechToText:
         data, seconds = self._input(audio)
         with self._lock:
             model = self._load()
+            self._last_use = self._clock()
             try:
                 segments, _info = model.transcribe(
                     data,
@@ -90,6 +94,44 @@ class SpeechToText:
         """Carrega o modelo e faz uma transcrição de teste (a 1ª chamada do CTranslate2 é bem mais lenta)."""
         with self._lock:
             self._load().transcribe(np.zeros(16000, dtype=np.float32), language=settings.stt_language, beam_size=1)
+            self._last_use = self._clock()
+
+    def loaded(self) -> bool:
+        return self._model is not None
+
+    def unload_if_idle(self) -> bool:
+        """Libera o modelo (~490 MB) se ficou parado além de `stt_idle_unload_min`. True = descarregou. Não espera por uma transcrição em curso."""
+        limit = settings.stt_idle_unload_min * 60
+        if limit <= 0 or self._model is None or self._clock() - self._last_use < limit:
+            return False
+        if not self._lock.acquire(blocking=False):
+            return False
+        try:
+            if self._model is None or self._clock() - self._last_use < limit:
+                return False
+            self._model = None
+        finally:
+            self._lock.release()
+        import gc
+        gc.collect()
+        log.info("Whisper descarregado após %.0f min parado (a memória volta ao sistema)", settings.stt_idle_unload_min)
+        return True
+
+    async def run_forever(self) -> None:
+        while True:
+            await asyncio.sleep(60)
+            await asyncio.to_thread(self.unload_if_idle)
+
+    def prewarm_async(self) -> None:
+        """Chamado ao ligar a conversa ao vivo: se o modelo foi descarregado, recarrega em segundo plano enquanto o usuário começa a falar."""
+        if self._model is None:
+            asyncio.get_running_loop().run_in_executor(None, self._safe_warm)
+
+    def _safe_warm(self) -> None:
+        try:
+            self.warm()
+        except Exception:
+            log.warning("pré-carga do Whisper falhou", exc_info=True)
 
     async def transcribe(self, audio: bytes) -> str:
         return await asyncio.to_thread(self._transcribe, audio)

@@ -35,7 +35,8 @@ async def lifespan(_: FastAPI):
     from app.services.skills.sleep import sleep
     from app.services.skills.presence import tablet_watch
     from app.services.permissions import permissions
-    tasks = [asyncio.create_task(sleep.run_forever()), asyncio.create_task(tablet_watch.run_forever()), asyncio.create_task(permissions.run_forever())]
+    from app.services.stt import stt
+    tasks = [asyncio.create_task(stt.run_forever()), asyncio.create_task(sleep.run_forever()), asyncio.create_task(tablet_watch.run_forever()), asyncio.create_task(permissions.run_forever())]
     if settings.voice_preload:
         tasks.append(asyncio.create_task(_warm_voice()))
     try:

@@ -693,6 +693,8 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = DEFAULT_SESSION, r
                 cmd = text[1:].strip()
                 if cmd in ("live:on", "live:off"):
                     live["on"] = cmd == "live:on"
+                    if live["on"]:
+                        stt.prewarm_async()   # o Whisper pode ter sido descarregado por inatividade: recarrega enquanto o usuário começa a falar
                 elif cmd == "barge":   # o usuário falou por cima: cala a voz e interrompe SÓ a resposta desta conversa
                     if live["speaker"]:
                         live["speaker"].cancel()

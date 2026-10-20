@@ -114,6 +114,7 @@ class Settings(BaseSettings):
     voice_preload: bool = True  # carrega o reconhecimento e a voz ao subir (a 1ª fala não paga o carregamento)
     tts_length_scale: float = 0.92  # <1 fala um pouco mais rápido que o padrão do Piper
     stt_model: str = "small"  # Faster-Whisper (tiny/base/small/medium); small ~500 MB em int8
+    stt_idle_unload_min: float = 30.0  # descarrega o Whisper (~490 MB) após tanto tempo sem uso; recarrega ao ligar a conversa ao vivo (0 = nunca descarrega)
     stt_language: str = "pt"
     stt_cpu_threads: int = 8  # o modelo de linguagem agora roda na iGPU: a CPU fica livre para o reconhecimento
     tts_voice: str = "pt_BR-faber-medium"  # voz Piper em português do Brasil (a inglesa en_GB-alan lia português com sotaque)

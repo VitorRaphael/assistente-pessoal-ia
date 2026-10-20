@@ -14,3 +14,6 @@ Prioridade 1 = maior. Fonte das ideias: `docs/Estudo-IA-e-Plano-de-Evolucao.md`,
 | 8 | 3 | Revisor ocioso: sugestões em `Sobre Mim/sugestoes.md` | >= 1 sugestão útil aprovada por semana, 0 automática | aberto |
 | 9 | 3 | Agendador de lembretes ("me lembra às 15h") | lembrete dispara no horário (teste com relógio falso) | aberto |
 | 10 | 3 | Padrões de injeção/credenciais do OpenJarvis | cobertura nova em `classify`/`redact`, sem falso positivo no corpus de testes | aberto |
+| 11 | 2 | Pesquisar modelos que leiam menos pesos por token (MoE) ou quantizações melhores e que caibam no GTT de 7,1 GB | tok/s e qualidade nos pedidos reais (`tests/eval/`), RAM sem swap | aberto (ver `docs/Memoria-RAM.md` item 5) |
+| 12 | 3 | KV q8_0 + contexto 16K | só se o contexto virar gargalo; custo +44 MB | pendente (medido, não ativado) |
+| 13 | 3 | Desativar serviços opcionais (evolution-*, tracker/localsearch) | ≈110 MB, sem perder funções usadas | aguardando OK do usuário |
