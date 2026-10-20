@@ -118,7 +118,7 @@ async function connect() {
 let userBubble = null, answer = "";
 function handle(m) {
   switch (m.type) {
-    case "ready": ready = true; retry = 0; setConn(true, "online"); setState(busy ? "thinking" : "idle"); refreshControls(); if (liveOn) ws.send("\x01live:on"); break;
+    case "ready": ready = true; retry = 0; revalidateLock(); setConn(true, "online"); setState(busy ? "thinking" : "idle"); refreshControls(); if (liveOn) ws.send("\x01live:on"); break;
     case "speech_end": break;
     case "resume":
       if (!m.found) { add("note", "Perdi a resposta desse pedido (o JARVIS pode ter reiniciado). Pode repetir?"); finishTurn("idle"); break; }
@@ -841,6 +841,15 @@ function lockNow() {   // o app saiu da tela: trava aqui e no servidor (ao reabr
 }
 document.addEventListener("visibilitychange", () => { if (document.hidden) lockNow(); else if (locked && !authBusy) tryUnlock(); });
 addEventListener("pagehide", lockNow);
+async function revalidateLock() {   // o servidor esqueceu o desbloqueio (reinício/ociosidade)? uma digital agora, em vez de um cartão de permissão depois
+  if (DEMO || !hasPasskey || locked || authBusy) return;
+  try {
+    const st = await jarvisPasskey.status(session);
+    if (st.unlocked) return;
+    const a = await jarvisPasskey.attach(session);
+    if (!a.unlocked) { showLock(); tryUnlock(); }
+  } catch (e) {}
+}
 async function bootLock() {
   if (DEMO) return;
   if (hasPasskey) showLock("Verificando…");   // sem esperar a rede: nunca mostra o app aberto antes da digital

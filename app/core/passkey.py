@@ -199,7 +199,7 @@ class SessionUnlocks:
     """Conversa destravada pela digital: vale enquanto houver uso (ociosidade) e até um teto absoluto; o Parar trava tudo.
     Em memória de propósito: reiniciar o Jarvis trava todas as sessões."""
 
-    def __init__(self, idle: float = 1800.0, maximum: float = 28800.0, clock=time.monotonic) -> None:
+    def __init__(self, idle: float = 28800.0, maximum: float = 28800.0, clock=time.monotonic) -> None:
         self.idle, self.maximum, self._clock = idle, maximum, clock
         self._items: dict[str, dict] = {}
 
