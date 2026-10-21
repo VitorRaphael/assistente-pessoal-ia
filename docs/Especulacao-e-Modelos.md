@@ -77,3 +77,22 @@ Testes: suíte inteira 798 passou (11 novos em `tests/test_gemma_ajustes.py`). A
 - Sem regressão no modelo atual; Gemma ~1,8x mais rápido, sem erro de ferramenta nem resposta enganosa.
 - Memória: com o sistema aberto sobram 3,7 GB (a medição anterior, 2,4 GB, foi com mais coisas abertas); a swap não cresceu e a pressão ficou ~0. Sem folga para contexto 16K + rascunho.
 - Falta para adotar (decisão da sessão TREINO/usuário): trocar `JARVIS_OLLAMA_MODEL`, testar voz ao vivo e conversa longa (>20 turnos), e ver o comportamento do `Whisper` junto.
+
+## Outros candidatos avaliados e decisão (21/10/2026)
+Pesquisa na biblioteca do Ollama + medição (`bench_modelos.py` com funil de ferramentas e `bench_agent.py`):
+| Modelo | Tamanho | Ferramentas (12 casos) | Agent (10 msgs) | Veredito |
+|---|---|---|---|---|
+| **gemma4:e4b** | 6,6 GB | 12/12 | 10/10, mediana 13,3 s | **escolhido** (melhor equilíbrio) |
+| gemma4:e2b | 4,6 GB | 11/12 | 10/10, mediana 6,8 s, GTT 5,1 GB | 2x mais rápido e 2 GB mais leve, mas raciocínio mais fraco ("preciso saber a ordem exata..."). **Plano B** se faltar memória |
+| qwen3.5:4b | 3,3 GB | 11/12 | não rodado | tempos altos (15,8 s) |
+| lfm2.5:8b (MoE 8B/1B ativo) | 5,2 GB | 10/12 | 10/10, mediana 14,5 s | **descartado**: escreve `<think>` em inglês na resposta mesmo com `think:false` e inventa nome de ferramenta (`open_site`) |
+| granite4.2:8b | 5,3 GB | 12/12 | — | mais lento (8,2 tok/s) |
+| qwen3.5:9b | 6,6 GB | 11/12 | — | mais lento (8 tok/s) |
+| bonsai-2 (pesos ternários, 9B = 3,2 GB) | 3,2 GB | — | — | **não testado**: exige Ollama mais novo que o 0.35.1; vale testar após atualizar o Ollama (promete metade do tamanho de um Q4) |
+Não cabem: gpt-oss-20b, Qwen3.5-35B-A3B, Gemma 4 26B-A4B, LFM2.5-24B (14-22 GB). `gemma4:12b-it-qat` (7,2 GB) estoura o limite de 7,17 GB da iGPU com o contexto.
+
+## Troca feita (21/10/2026)
+`.env`: `JARVIS_OLLAMA_MODEL=gemma4:e4b` (backup do `.env` anterior em `data/env.antes-gemma4`, fora do git). Branch `feat/gemma4-candidato` mesclada (`7a877a4`); 799 testes ok. Jarvis reiniciado por `scripts/reiniciar_jarvis.sh` (Sexta Feira continuou ativa); modelo pré-carregado (24 h, ctx 8192).
+Conferido duas vezes: testes, `.env`/config efetiva, `ollama ps` (só o gemma4), `/health`, log sem erro, memória (RAM disponível 3,3 GB, swap 1,5 GB, PSI ~0, GTT no limite de 7,17 GB), e 5 pedidos reais pelo `/chat` (conversa, leitura, negação, explicação, "cadê a resposta?") com respostas corretas. Os pedidos de teste ficaram na sessão `default` do histórico.
+Reverter: `cp data/env.antes-gemma4 .env && scripts/reiniciar_jarvis.sh` (o qwen2.5:7b continua instalado).
+Pendente: voz ao vivo e conversa longa (>20 turnos) com o Gemma; atualizar o Ollama para testar o bonsai-2.

@@ -31,7 +31,7 @@ graph LR
     Cel[Celular / painel web] -->|HTTPS Tailscale Serve| API
     subgraph PC[PC - data center headless]
         API[FastAPI] --> Agente[Agent loop]
-        Agente --> Ollama[Ollama qwen2.5:7b]
+        Agente --> Ollama[Ollama gemma4:e4b]
         Agente --> Tools[Tools]
         Agente --> Sobre[Pasta Sobre Mim - perfil do usuário]
         Tools --> Agenda[Agenda iCal só leitura]
