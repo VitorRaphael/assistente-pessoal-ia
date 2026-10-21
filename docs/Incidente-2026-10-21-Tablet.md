@@ -1,0 +1,42 @@
+---
+tags: [jarvis, incidente, tablet, amdgpu]
+atualizado: 2026-10-21
+---
+# Incidente 2026-10-21 — congelamento, tablet sem imagem e conversa Jarvis×Claude
+
+Relacionado: [[Runbook-Tablet-e-Sexta-Feira]], [[Memoria-RAM]], [[Especulacao-e-Modelos]], [[Diario-de-Sessoes]].
+Fusos: journal e `audit.jsonl` em hora local (-03); `history.db` em UTC (+3 h); `~/.claude/projects/*.jsonl` em UTC.
+
+## Linha do tempo (hora local)
+| Hora | Evento | Fonte |
+|---|---|---|
+| ~11:50-11:59 | Jarvis age no notebook (minimizar, fechar aba, abrir terminal): PC ainda saudável | audit |
+| ~12:00 | RAM a 96%, tela congelada >6 min; usuário reinicia pelo botão | relato; journal do boot anterior NÃO existe (começa 12:05:44) |
+| 12:05:44 | Boot -6: `list_add/list_del corruption` no kernel, chamados pelo `gnome-shell` via `amdgpu_cs_ioctl -> ttm_bo_validate -> ttm_lru_walk_for_evict`. Centenas de milhares de linhas de WARNING (1,1 M linhas em 2 h; journal com 3,1 GB) | journal |
+| 12:08-12:17 | Boot -5: `Failed to read EDID` / `No EDID found on connector: DP-1`; guardião: "DP-1 não apareceu em 3 min" | journal, sunshine-guard.log |
+| 12:18-12:44 | Boot -4: Sunshine sem captura (tentativas 1-4...), `xdg-desktop-portal` estoura timeout, `xdg-desktop-portal-gtk: cannot open display`. Journal para de gravar às 12:44:11 | journal |
+| 12:35 | Jarvis `reparar_tablet` falha ("processo do Sunshine não estava rodando") | audit |
+| 12:36-12:41 | Jarvis tenta delegar ao Claude: `terminal_run` + `executar_comando claude "..."` | audit |
+| 12:55 | Jarvis `energia reiniciar pc` (ok=True), mas o journal não mostra novo boot até 16:15 | audit |
+| 12:57-13:26 | Jarvis abre terminal no PC, digita `claude`, "Iniciar Projeto Jarvis", Enter: várias ações `False`; 13:16 `reparar_tablet` falha de novo; `abrir_terminal` pede digital 4x | audit |
+| 13:59 | "saindo da oficina" | audit |
+| 16:12 | "cheguei na oficina": PC sem imagem/tablet. 4 boots seguidos (16:15, 16:19, 16:23, 16:26); o último pela **recuperação do GRUB** (`nomodeset dis_ucode_ldr`) | journal, /proc/cmdline |
+| 16:26 | Boot 0: `amdgpu probe failed with error -22` (por causa do `nomodeset`); só existe `card0-Unknown-1` (simpledrm 1024x768); Sunshine: nenhum encoder | journal |
+| 16:31 | Reparo do tablet falha: causa de software não existe | `data/diagnostico/tablet-20261021-162913.md` |
+
+## Causas
+1. **Raiz do tablet sem imagem hoje**: o PC estava no kernel em modo recuperação com `nomodeset`. Sem `amdgpu` não há DP-1, Vulkan nem VAAPI; o Sunshine não acha encoder e nenhum reparo em software resolve. Solução: reiniciar pela entrada normal do GRUB.
+2. **Congelamento**: pressão de memória (RAM 96%) com `gemma4:e4b` usando todo o limite de GTT (7,17 GB) da iGPU, somada às telas extras. O kernel 7.0.0-38 exibe corrupção de listas no caminho TTM do `amdgpu` (eviction) chamada pelo `gnome-shell`. A evidência direta do congelamento se perdeu (journal do boot congelado ausente); o que é medido é a corrupção no boot seguinte (12:05:44). **Hipótese, não fato:** a GTT cheia + RAM baixa estressa o TTM e o bug do kernel faz o resto.
+3. **Por que o Jarvis e o Claude não resolveram**:
+   - O Jarvis rodou `cd ~/Projeto Jarvis && claude "..."` **sem aspas no caminho com espaço**, pelo `executar_comando`/`terminal_run`; e depois digitou `claude` sozinho no terminal. O Claude abriu em `~/Jarvis` (só tem `gemini-workspace`, vazio) e respondeu "o arquivo não existe", sem achar o diagnóstico (sessões `1fadc688` e `ed01e72d`, 12:39-12:41).
+   - Essas sessões eram não interativas e restritas ao diretório de trabalho: buscas fora dele foram bloqueadas e pediam aprovação que ninguém podia dar.
+   - Mesmo com o caminho certo, a causa era de boot/GRUB/kernel, fora do alcance do reparo de Sunshine. O diagnóstico mostrava `xrandr` vazio e "DP-1 não apareceu", mas o script só concluía "processo do Sunshine não estava rodando".
+   - Às 13:25 o digitar_texto no terminal do PC foi negado/bloqueado ("pedido leu conteúdo de arquivo", guarda contra injeção) e depois deu `Timeout was reached (24)` (portal do teclado virtual sem sessão gráfica).
+   - `energia reiniciar pc` às 12:55 retornou ok sem que o PC reiniciasse (não confirmado o porquê).
+
+## Melhorias propostas (não implementadas; DEV decide)
+- `tablet-reparo.sh`: checar **antes** se `amdgpu` está carregado e se há `card*-DP-1`; se `/proc/cmdline` tiver `nomodeset`, dizer "reinicie pela entrada normal do GRUB" em vez de reiniciar o Sunshine em loop (hoje o guardião gasta 58+ tentativas).
+- Corrigir a montagem do comando do Claude (aspas no caminho com espaço) e usar `claude` interativo no diretório certo, ou `--add-dir`.
+- Alerta de memória: avisar/descarregar o modelo quando RAM livre < ~2 GB; avaliar `gemma4:e2b` (plano B) enquanto o kernel 7.0.0-38 tiver o bug de TTM.
+- Journal: limitar o spam (`RateLimit`/`SystemMaxUse`) para não perder o boot congelado.
+- Conferir `energia reiniciar` (retorno ok sem boot).
