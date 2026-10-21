@@ -563,7 +563,9 @@ input_server_on() {
   local other=left; [[ "$SIDE" == "left" ]] && other=right
   # O notebook é o servidor: o pedido de permissão do portal (captura de entrada) aparece AQUI, onde o usuário está.
   # Layout: o PC fica do lado $SIDE do notebook.
-  printf 'section: screens\n\tnotebook:\n\tpc:\nend\nsection: links\n\tnotebook:\n\t\t%s = pc\n\tpc:\n\t\t%s = notebook\nend\n' \
+  # A tecla de atalho Ctrl+Alt+Shift+F12 traz o foco do teclado/mouse de volta ao notebook: o Jarvis a aperta antes de mandar teclas
+  # AO notebook (com o foco no PC, o Deskflow desviaria as teclas injetadas para o PC).
+  printf 'section: screens\n\tnotebook:\n\tpc:\nend\nsection: links\n\tnotebook:\n\t\t%s = pc\n\tpc:\n\t\t%s = notebook\nend\nsection: options\n\tkeystroke(Control+Alt+Shift+F12) = switchToScreen(notebook)\nend\n' \
     "$SIDE" "$other" >"$DK_DIR/sexta-feira-layout.conf"
   # TLS desligado: o tráfego já vai dentro do WireGuard do Tailscale (precisa bater com o cliente do PC)
   # Deskflow >= 1.27 (Flatpak) lê as telas dos grupos "computer_*" do próprio ini e ignora a seção "screens" do
@@ -869,6 +871,9 @@ keys_run() {
     for ((i = 0; i < 130; i++)); do [[ -s "$log" ]] && break; sleep 1; done   # espera o clique em Permitir na 1ª vez
     grep -q '"ok": true' "$log" || { local why; why="$(cat "$log" 2>/dev/null)"; rm -f "$log"; die "teclado virtual indisponível: ${why:-sem resposta (aprove o aviso na tela)}"; }
     rm -f "$log"
+  fi
+  if is_ours input-server "sexta-feira-server.ini"; then   # Deskflow ligado: se o foco estiver no PC, traz de volta ao notebook
+    "$py" "$helper" --send "KEY ctrl+alt+shift+F12" >/dev/null 2>&1 && sleep 0.5
   fi
   "$py" "$helper" --send "$verb $arg" || die "teclado virtual recusou"
 }

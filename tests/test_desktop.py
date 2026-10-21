@@ -80,3 +80,16 @@ def test_enter_nao_e_automatico():
     assert _keys_auto({"teclas": "ctrl+t"})
     assert not _keys_auto({"acao": "enter"})
     assert not _keys_auto({"teclas": "ctrl+Return"})
+
+
+def test_apagar_texto_no_terminal_tem_ferramenta_e_acoes():
+    from app.services.agent import select_tools
+    for frase in ("apaga o que eu escrevi no terminal", "apague a última palavra do terminal", "escreve oi no terminal", "limpa a linha que digitei"):
+        assert {"atalho_janela", "digitar_texto"} <= set(select_tools(frase, {"atalho_janela", "digitar_texto", "abrir_terminal"})), frase
+    assert dk.ACTIONS["apagar_caractere"] == "BackSpace" and dk.ACTIONS["apagar_linha_terminal"] == "ctrl+u"
+
+
+def test_teclas_ao_notebook_trazem_o_foco_do_deskflow_de_volta():
+    script = (ROOT / "scripts" / "sexta-feira").read_text()
+    assert "keystroke(Control+Alt+Shift+F12) = switchToScreen(notebook)" in script
+    assert 'send "KEY ctrl+alt+shift+F12"' in script

@@ -27,7 +27,8 @@ ACTIONS = {
     "mostrar_area_de_trabalho": "super+d", "visao_geral": "super",
     "nova_aba": "ctrl+t", "fechar_aba": "ctrl+w", "proxima_aba": "ctrl+Tab", "aba_anterior": "ctrl+shift+Tab",
     "recarregar": "ctrl+r", "voltar": "alt+Left", "tela_cheia": "F11", "copiar": "ctrl+c", "colar": "ctrl+v",
-    "selecionar_tudo": "ctrl+a", "enter": "Return", "escape": "Escape", "foco_barra_endereco": "ctrl+l",
+    "selecionar_tudo": "ctrl+a",
+    "apagar_caractere": "BackSpace", "apagar_palavra": "ctrl+BackSpace", "apagar_linha_terminal": "ctrl+u", "enter": "Return", "escape": "Escape", "foco_barra_endereco": "ctrl+l",
 }
 _MODS = {"ctrl", "shift", "alt", "super"}
 
