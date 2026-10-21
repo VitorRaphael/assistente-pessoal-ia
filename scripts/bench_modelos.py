@@ -10,6 +10,7 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -46,12 +47,17 @@ def ask(model: str, text: str, registry) -> tuple[str | None, float]:
             "messages": [{"role": "system", "content": system}, *shots, {"role": "user", "content": text}]}
     if tools:
         body["tools"] = tools
-    if model.startswith(("qwen3", "gemma4", "granite")):
-        body["think"] = False  # sem "pensar" em voz alta: no CPU o raciocínio longo é lento demais para um assistente
+    body["think"] = False  # sem "pensar" em voz alta: no CPU o raciocínio longo é lento demais; modelos sem esse modo recusam (400) e tentamos sem
     t0 = time.time()
-    req = Request("http://localhost:11434/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"})
-    with urlopen(req, timeout=600) as r:
-        msg = json.load(r).get("message", {})
+    try:
+        with urlopen(Request("http://localhost:11434/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"}), timeout=600) as r:
+            msg = json.load(r).get("message", {})
+    except HTTPError as exc:
+        if exc.code != 400 or "think" not in exc.read().decode(errors="ignore"):
+            raise
+        body.pop("think")
+        with urlopen(Request("http://localhost:11434/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"}), timeout=600) as r:
+            msg = json.load(r).get("message", {})
     calls = msg.get("tool_calls") or []
     return (calls[0]["function"]["name"] if calls else None), time.time() - t0
 
