@@ -21,3 +21,17 @@
 - Cabem: Granite 4.2 8B (5,3 GB, denso, bom em ferramentas), Qwen3.5-9B (denso), Gemma 4 E2B/E4B (relatado 22 tok/s no 5700G). Todos densos: velocidade parecida com a atual ou menor, ganho só em qualidade.
 - Para MoE de verdade seriam necessários ~32 GB de RAM.
 - Não medi nenhum desses ainda (TREINO é dono de trocas de modelo).
+
+## Teste de modelos (21/10/2026, refeito corretamente)
+O 1º teste estava inválido: mandava os 36 schemas (~6.800 tokens no Granite) com ctx 4096, e o Ollama cortava o prompt em silêncio (qwen2.5 deu 4/12 à toa; as 4 linhas desse teste em `docs/feedback/bench-modelos.jsonl` anteriores a este bloco são inválidas). `scripts/bench_modelos.py` agora monta o pedido como o Agent (`select_tools` + FEW_SHOT, ctx 8192, `think=false`).
+
+| Modelo | Tamanho | Geração | Acertos (12 casos) | Observação |
+|---|---|---|---|---|
+| qwen2.5:7b (atual) | 4,7 GB | 9,9-10,4 tok/s | 11/12 | errou "eu abri o gmail ontem" (chamou abrir_site) |
+| granite4.2:8b | 5,3 GB | 8,2 tok/s | **12/12** | mais lento; prefill 60 tok/s |
+| qwen3.5:9b | 6,6 GB | 8,0 tok/s | 11/12 | errou "não abre o spotify"; prefill 33 tok/s |
+| **gemma4:e4b** | 6,6 GB | **14-19 tok/s** | **12/12** | chamadas simples em 1,6-2,2 s |
+
+- Gemma 4 E4B: ~1,5-1,9x mais rápido que o atual e sem erro de ferramenta. Em português respondeu bem e com mais cuidado na ordem do dia (estudar → mercado → dentista, o atual pôs o dentista primeiro sem raciocinar), mas escreve LaTeX na conta e termina com "Isso está bom para você?" (contraria o estilo curto; corrige-se no prompt).
+- Ressalvas: só 12 casos (amostra pequena), tempos incluem carga do modelo e respostas de texto longo, qualidade em conversa medida em 3 perguntas. Falta: testar o Agent inteiro (histórico, perfil, voz ao vivo), n-gram/rascunho com o Gemma (arquitetura diferente), e consumo real de memória.
+- Nenhuma troca feita: produção segue em qwen2.5:7b (recarregado, keep_alive 24h). Trocar o modelo principal é decisão da sessão TREINO/usuário.

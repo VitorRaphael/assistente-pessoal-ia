@@ -14,8 +14,8 @@ from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from app.services.agent import TOOL_HINT  # noqa: E402
-from app.services.tools import build_default_registry  # noqa: E402
+from app.services.agent import FEW_SHOT, TOOL_HINT, _few_shot_for, is_negated_action, select_tools  # noqa: E402
+from app.services.tools import Tier, build_default_registry  # noqa: E402
 
 CASES = [
     ("lê o arquivo ~/Projeto Jarvis/CLAUDE.md do pc", "ler_arquivo"),
@@ -34,11 +34,19 @@ CASES = [
 OUT = ROOT / "docs" / "feedback" / "bench-modelos.jsonl"
 
 
-def ask(model: str, text: str, tools: list[dict]) -> tuple[str | None, float]:
-    body = {"model": model, "stream": False, "keep_alive": "10m", "tools": tools, "options": {"temperature": 0, "num_ctx": 4096},
-            "messages": [{"role": "system", "content": "Você é o Jarvis, assistente em português.\n\n" + TOOL_HINT},
-                         {"role": "user", "content": text}]}
-    if model.startswith("qwen3"):
+def ask(model: str, text: str, registry) -> tuple[str | None, float]:
+    """Monta o pedido como o Agent: só as ferramentas do assunto (select_tools), com FEW_SHOT e ctx 8192. Sem isso o teste manda 36
+    schemas (~6 mil tokens) e o Ollama corta o prompt em silêncio."""
+    names = (tuple(n for n in registry.names() if (t := registry.get(n)) and t.tier == Tier.READ) if is_negated_action(text)
+             else select_tools(text, registry.names()))
+    tools = registry.schemas(names)
+    shots = _few_shot_for(tuple(t["function"]["name"] for t in tools))
+    system = "Você é o Jarvis, assistente em português." + ("\n\n" + TOOL_HINT if tools else "")
+    body = {"model": model, "stream": False, "keep_alive": "10m", "options": {"temperature": 0, "num_ctx": 8192},
+            "messages": [{"role": "system", "content": system}, *shots, {"role": "user", "content": text}]}
+    if tools:
+        body["tools"] = tools
+    if model.startswith(("qwen3", "gemma4", "granite")):
         body["think"] = False  # sem "pensar" em voz alta: no CPU o raciocínio longo é lento demais para um assistente
     t0 = time.time()
     req = Request("http://localhost:11434/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"})
@@ -49,7 +57,7 @@ def ask(model: str, text: str, tools: list[dict]) -> tuple[str | None, float]:
 
 
 def main() -> None:
-    tools = build_default_registry().schemas()
+    tools = build_default_registry()
     for model in sys.argv[1:]:
         hits, total_t, rows = 0, 0.0, []
         for text, expected in CASES:
