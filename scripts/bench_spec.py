@@ -19,6 +19,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+DRAFT = [""]   # preenchido por --draft
 MAIN, PORT = "http://127.0.0.1:11434", 11600
 OLLAMA = str(Path("~/.local/bin/ollama").expanduser())
 SERVER = str(Path("~/.local/lib/ollama/llama-server").expanduser())
@@ -27,6 +28,10 @@ VARIANTS = {
     "ngram-mod": ["--spec-type", "ngram-mod", "--spec-ngram-mod-n-min", "4", "--spec-ngram-mod-n-max", "16"],
     "ngram-map-k": ["--spec-type", "ngram-map-k", "--spec-ngram-map-k-size-n", "4", "--spec-ngram-map-k-size-m", "8"],
     "ngram-simple": ["--spec-type", "ngram-simple", "--spec-ngram-simple-size-n", "4", "--spec-ngram-simple-size-m", "8"],
+    # rascunho por modelo pequeno (o GGUF do --draft entra em {DRAFT}); gpu = camadas do rascunho na iGPU, cpu = rascunho na CPU
+    "draft-gpu4": ["--spec-type", "draft-simple", "--spec-draft-model", "{DRAFT}", "--spec-draft-n-max", "4", "--spec-draft-ngl", "99"],
+    "draft-gpu8": ["--spec-type", "draft-simple", "--spec-draft-model", "{DRAFT}", "--spec-draft-n-max", "8", "--spec-draft-ngl", "99"],
+    "draft-cpu4": ["--spec-type", "draft-simple", "--spec-draft-model", "{DRAFT}", "--spec-draft-n-max", "4", "--spec-draft-ngl", "0"],
 }
 DOC = ("O Jarvis registra cada tarefa em um arquivo e mostra o resultado em um painel com a hora, o executor, o tempo gasto e o motivo da escolha. "
        "Quando o pedido é simples, o roteador resolve sozinho. Quando é complexo, o modelo local conversa e chama ferramentas. ") * 3
@@ -60,6 +65,7 @@ def blob_of(model):
 
 
 def serve(blob, extra):
+    extra = [DRAFT[0] if x == "{DRAFT}" else x for x in extra]
     log = open("/tmp/claude-1000/llama-spec.log", "w")
     cmd = [SERVER, "--model", blob, "--port", str(PORT), "--host", "127.0.0.1", "--no-webui", "-c", "4096", "-np", "1",
            "--flash-attn", "auto", "-b", "1024", "-ub", "1024", "--no-jinja", *extra]
@@ -108,11 +114,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="qwen2.5:7b")
     ap.add_argument("--n", type=int, default=120)
-    ap.add_argument("--variants", default=",".join(VARIANTS))
+    ap.add_argument("--draft", default="qwen2.5:0.5b", help="modelo pequeno (mesmo tokenizer) para as variantes draft-*")
+    ap.add_argument("--variants", default="base,ngram-simple")
     a = ap.parse_args()
     if (ROOT / "data" / "treino_em_andamento").exists():
         raise SystemExit("há treino em andamento (data/treino_em_andamento): não rodei")
     blob = blob_of(a.model)
+    if any(v.startswith("draft") for v in a.variants.split(",")):
+        DRAFT[0] = blob_of(a.draft)
     http("/api/generate", {"model": a.model, "keep_alive": 0, "prompt": "", "stream": False}, 60, port=11434)   # libera a RAM da principal
     time.sleep(3)
     if avail_mb() < 6500:
