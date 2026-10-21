@@ -14,6 +14,14 @@ class BrainError(Exception):
     """Falha ao falar com o Ollama."""
 
 
+NO_THINK_PREFIXES = ("qwen3", "gemma4", "granite")   # modelos com modo "pensar": por padrão pensam em voz alta (minutos no PC); qwen2.5 NÃO aceita o campo
+
+
+def no_think(model: str) -> bool:
+    """Este modelo precisa de `think: false` na requisição (e os que não têm o modo recusariam o campo)."""
+    return model.startswith(NO_THINK_PREFIXES)
+
+
 class OllamaBrain:
     """Uma chamada ao `/api/chat` do Ollama, sem estado.
 
@@ -40,8 +48,8 @@ class OllamaBrain:
             "keep_alive": settings.ollama_keep_alive,
             "messages": messages,
         }
-        if (self._model or settings.ollama_model).startswith("qwen3"):
-            payload["think"] = False  # Qwen3 "pensa" em voz alta por padrão: no CPU isso custa minutos por resposta
+        if no_think(self._model or settings.ollama_model):
+            payload["think"] = False  # Qwen3/Gemma 4/Granite "pensam" em voz alta por padrão: isso custa minutos por resposta
         if tools:
             payload["tools"] = tools
             payload["options"]["temperature"] = 0.2  # chamadas de ferramenta pedem saída mais determinística

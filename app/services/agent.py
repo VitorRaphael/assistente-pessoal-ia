@@ -123,6 +123,7 @@ DIRECT_REPLY = frozenset({"turn_off_ram_lights", "set_ram_mode", "sexta_feira_of
 
 
 DONE = "Concluído."
+NEGATED_REPLY = "Tudo bem, não vou fazer isso."
 _SHOWS_OUTPUT = ("saida", "resumo", "briefing", "content", "commands", "tools")   # resultado cujo conteúdo o usuário precisa ver
 
 
@@ -554,6 +555,7 @@ class Agent:
         # para uma "mentira" (diz que fez sem chamar) nunca chegar ao cliente.
         verify = looks_like_action_request(message) and not negated
         tool_used, corrections, tool_rounds = False, 0, 0
+        negated_block = False   # o modelo tentou agir num pedido NEGADO ("não abre o spotify"): a resposta é fixa, não deixa o modelo inventar "deu erro"
         tainted = negated  # (negação usa o mesmo bloqueio de efeitos) já leu conteúdo de fora (arquivo): daqui em diante só ferramentas de leitura, e resposta sem "ações"
         trace: list[tuple] = []  # chamadas e resultados desta rodada, gravados no histórico junto da resposta
         guard = LoopGuard()
@@ -604,7 +606,7 @@ class Agent:
                     yield lead + held
                 answer = "".join(emitted).strip()
                 if not answer and negated:  # o modelo tentou agir e foi bloqueado: o usuário só precisa saber que nada foi feito
-                    answer = "Tudo bem, não vou fazer isso."
+                    answer = NEGATED_REPLY
                     emitted.append(answer)
                     yield answer
                 if not answer:
@@ -626,7 +628,8 @@ class Agent:
                     log.warning("laço de ferramentas barrado: %s repetida", name)
                     result = {"ok": False, "error": loop}
                 elif tainted and tool is not None and tool.tier != Tier.READ:
-                    log.warning("ferramenta %s bloqueada: o turno leu conteúdo de arquivo (possível injeção)", name)
+                    log.warning("ferramenta %s bloqueada: o turno leu conteúdo de arquivo ou nega a ação (possível injeção)", name)
+                    negated_block = negated_block or negated
                     result = {"ok": False, "error": "Bloqueado: este pedido leu conteúdo de arquivo ou nega uma ação, então não pode disparar ações. Se o usuário quer a ação, ele deve pedir direto."}
                 else:
                     self._check(gen)
@@ -643,6 +646,12 @@ class Agent:
                 messages.append({"role": "tool", "tool_name": name, "content": json.dumps(for_model, ensure_ascii=False)})
                 trace.append(("tool", json.dumps(compact_result(result), ensure_ascii=False), {"tool_name": name}))
                 last_call = (name, args, result)
+            if negated_block:
+                emitted.append(NEGATED_REPLY)
+                yield NEGATED_REPLY
+                self._save(rec, session_id, ("user", message), *trace, ("assistant", NEGATED_REPLY))
+                assistant.schedule_summary(session_id)
+                return
             if tool_rounds == 1 and len(calls) == 1 and not tainted and not emitted and last_call:
                 if (text := direct_reply(*last_call)):
                     emitted.append(text)

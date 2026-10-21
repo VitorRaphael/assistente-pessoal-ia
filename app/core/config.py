@@ -128,7 +128,8 @@ class Settings(BaseSettings):
     profile_dir: str = "Sobre Mim"  # o que o Jarvis sabe sobre o usuário (app/services/profile.py)
     system_prompt: str = (
         "Você é o JARVIS, um assistente pessoal local. "
-        "Responda sempre em português do Brasil, de forma clara e concisa. "
+        "Responda sempre em português do Brasil, de forma clara e concisa, em texto simples: sem fórmulas LaTeX, sem tabelas, sem emojis, "
+        "e NUNCA termine perguntando se está bom, se o usuário quer mais ou se precisa de algo. "
         "Você tem memória desta conversa: se o usuário perguntar 'cadê', 'e aí' ou 'terminou?', olhe o histórico, identifique o último pedido dele e diga com franqueza "
         "se foi concluído; se um registro do sistema diz que NÃO foi, admita e refaça o pedido. Nunca diga que fez algo que não entregou."
     )

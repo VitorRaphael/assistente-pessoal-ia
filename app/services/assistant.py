@@ -7,6 +7,7 @@ from collections.abc import AsyncIterator
 import httpx
 
 from app.core.config import settings
+from app.services.brain import no_think
 from app.services.history import history
 from app.services.profile import profile, today_text
 
@@ -106,13 +107,16 @@ class Assistant:
             kept.pop(0)
         if len(kept) < len(recent):
             log.info("sessão=%s: %d mensagens antigas fora do prompt (orçamento de %d tokens)", session_id, len(recent) - len(kept), budget)
-        return {
+        payload = {
             "model": settings.ollama_model,
             "stream": stream,
             "options": {"num_ctx": settings.ollama_num_ctx},
             "keep_alive": settings.ollama_keep_alive,
             "messages": [*head, *kept, user],
         }
+        if no_think(settings.ollama_model):
+            payload["think"] = False
+        return payload
 
     def schedule_summary(self, session_id: str) -> None:
         """Dispara a sumarização em segundo plano, se houver mensagens antigas demais."""
@@ -163,6 +167,8 @@ class Assistant:
                 "keep_alive": settings.ollama_keep_alive,
                 "messages": [{"role": "system", "content": SUMMARY_PROMPT}, {"role": "user", "content": prompt}],
             }
+            if no_think(settings.ollama_model):
+                payload["think"] = False
             try:
                 async with httpx.AsyncClient(base_url=settings.ollama_url, timeout=settings.ollama_timeout) as client:
                     r = await client.post("/api/chat", json=payload)

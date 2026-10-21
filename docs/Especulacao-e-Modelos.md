@@ -54,3 +54,26 @@ O 1º teste estava inválido: mandava os 36 schemas (~6.800 tokens no Granite) c
 - `think=false` é obrigatório para o Gemma 4 (hoje o `brain.py` só faz isso para `qwen3*`): sem isso ele "pensa" e demora.
 - Não medido: voz ao vivo, decodificação especulativa com o Gemma, estabilidade em conversa longa (>20 turnos), uso de swap, desempenho com o app aberto no notebook.
 - Decisão: nada trocado. Se for adotar: (1) `think=false` para `gemma4*` no brain, (2) regra de prompt curto, (3) reforço do caso de negação, (4) medir memória com tudo aberto. Trocar o modelo principal é da sessão TREINO / decisão do usuário.
+
+## Quatro mudanças para adotar o Gemma 4 — branch `feat/gemma4-candidato` (NÃO mesclada, produção intocada)
+1. `brain.py`/`assistant.py`: `no_think(model)` manda `think:false` para `qwen3*`, `gemma4*`, `granite*` (conversa, resumo e `_payload`); `qwen2.5` não recebe o campo (recusaria).
+2. `config.py`: o prompt padrão pede texto simples, sem LaTeX/tabela/emoji e sem pergunta final. Valeu para o Gemma; o **qwen2.5 ainda escreve LaTeX** (ignora a regra).
+3. `agent.py`: pedido NEGADO em que o modelo tenta uma ferramenta de ação → resposta fixa `NEGATED_REPLY` ("Tudo bem, não vou fazer isso."), sem nova chamada ao LLM (corrige o "Não consegui abrir o Spotify... erro" do Gemma e economiza uma rodada).
+4. Medição com o sistema aberto (Firefox, Claude Code e o serviço do Jarvis rodando).
+
+Testes: suíte inteira 798 passou (11 novos em `tests/test_gemma_ajustes.py`). Agent completo (`scripts/bench_agent.py`, 10 mensagens, ferramentas simuladas):
+
+| | qwen2.5:7b (atual, com as mudanças) | gemma4:e4b |
+|---|---|---|
+| Ferramenta certa | 10/10 | 10/10 |
+| Tempo mediano / médio por mensagem | 23,8 s / 23,4 s | **13,3 s / 13,9 s** |
+| "não abre o spotify" | "Tudo bem, não vou fazer isso." | "Tudo bem, não vou fazer isso." (corrigido) |
+| LaTeX na conta | sim | **não** |
+| Pergunta no fim | não | não |
+| GTT (iGPU) | 4,9 GB | 7,16 GB (limite 7,17) |
+| RAM disponível | 6,3 GB | 3,7 GB |
+| Swap usada / pressão de memória (PSI some avg10) | 1,96 GB / 0,00 | 1,96 GB (não mudou) / 0,06 |
+
+- Sem regressão no modelo atual; Gemma ~1,8x mais rápido, sem erro de ferramenta nem resposta enganosa.
+- Memória: com o sistema aberto sobram 3,7 GB (a medição anterior, 2,4 GB, foi com mais coisas abertas); a swap não cresceu e a pressão ficou ~0. Sem folga para contexto 16K + rascunho.
+- Falta para adotar (decisão da sessão TREINO/usuário): trocar `JARVIS_OLLAMA_MODEL`, testar voz ao vivo e conversa longa (>20 turnos), e ver o comportamento do `Whisper` junto.

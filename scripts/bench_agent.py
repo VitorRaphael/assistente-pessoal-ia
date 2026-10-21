@@ -7,8 +7,8 @@ delegações em pasta temporária; TODAS as ferramentas são simuladas (nada lig
 dentro deste processo (`settings.ollama_model`). O serviço do Jarvis não é tocado; o Ollama troca o modelo carregado, então o Jarvis
 fica lento por alguns minutos e o script recarrega o de produção no fim.
 Uso: venv/bin/python scripts/bench_agent.py qwen2.5:7b gemma4:e4b [--think-off] [--terse]
-  --think-off  manda think=false (necessário p/ gemma4/granite; hoje o brain só faz isso para qwen3*)
-  --terse      acrescenta ao prompt a regra "sem LaTeX, sem pergunta de confirmação" (só neste processo)
+  --think-off  força think=false por fora (o brain já faz isso para qwen3*/gemma4*/granite*; só para comparar sem a correção)
+  --terse      acrescenta de novo a regra de resposta curta (já está no prompt padrão; só para comparar)
 """
 import argparse
 import asyncio
@@ -82,6 +82,12 @@ def gtt_mb() -> int:
     return -1
 
 
+def swap_psi() -> dict:
+    swap = {l.split(":")[0]: int(l.split()[1]) // 1024 for l in open("/proc/meminfo") if l.startswith(("SwapTotal", "SwapFree"))}
+    psi = open("/proc/pressure/memory").read().split("\n")[0]
+    return {"swap_usada_mb": swap["SwapTotal"] - swap["SwapFree"], "psi_memoria": psi}
+
+
 def avail_mb() -> int:
     return next(int(line.split()[1]) // 1024 for line in open("/proc/meminfo") if line.startswith("MemAvailable"))
 
@@ -119,7 +125,7 @@ async def run_model(model: str, think_off: bool, terse: bool) -> dict:
                          "s": round(dt, 1), "primeiro_token_s": round(first or dt, 1), "chars": len(text), "resposta": text})
             print(f"{model:13} {'OK ' if got == expected else 'ERR'} {dt:5.1f}s {len(text):4}c  {msg[:46]:46} → {got} | {text[:70]!r}", flush=True)
             if i == 3:
-                mem = {"gtt_mb": gtt_mb(), "ram_disponivel_mb": avail_mb()}
+                mem = {"gtt_mb": gtt_mb(), "ram_disponivel_mb": avail_mb(), **swap_psi()}
     finally:
         brain_mod.httpx.AsyncClient.stream = orig
     return {"modelo": model, "think_off": think_off, "terse": terse, "memoria": mem, "turnos": rows}
@@ -145,7 +151,7 @@ async def main() -> None:
     try:
         for m in a.models:
             settings.system_prompt = base_prompt
-            results.append(await run_model(m, a.think_off or m.startswith(("gemma4", "granite")), a.terse))
+            results.append(await run_model(m, a.think_off, a.terse))
     finally:
         try:
             reload_prod()
