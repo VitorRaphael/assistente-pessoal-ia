@@ -35,3 +35,22 @@ O 1º teste estava inválido: mandava os 36 schemas (~6.800 tokens no Granite) c
 - Gemma 4 E4B: ~1,5-1,9x mais rápido que o atual e sem erro de ferramenta. Em português respondeu bem e com mais cuidado na ordem do dia (estudar → mercado → dentista, o atual pôs o dentista primeiro sem raciocinar), mas escreve LaTeX na conta e termina com "Isso está bom para você?" (contraria o estilo curto; corrige-se no prompt).
 - Ressalvas: só 12 casos (amostra pequena), tempos incluem carga do modelo e respostas de texto longo, qualidade em conversa medida em 3 perguntas. Falta: testar o Agent inteiro (histórico, perfil, voz ao vivo), n-gram/rascunho com o Gemma (arquitetura diferente), e consumo real de memória.
 - Nenhuma troca feita: produção segue em qwen2.5:7b (recarregado, keep_alive 24h). Trocar o modelo principal é decisão da sessão TREINO/usuário.
+
+## Teste do Agent completo (21/10/2026) — `scripts/bench_agent.py`
+10 mensagens na mesma sessão (histórico, quadro de tarefas, funil de ferramentas, taint), ferramentas **simuladas**, sem roteador (tudo passa pelo LLM), só `settings.ollama_model` trocado dentro do processo; produção intocada e recarregada no fim.
+
+| | qwen2.5:7b (atual) | gemma4:e4b | gemma4:e4b + prompt curto |
+|---|---|---|---|
+| Ferramenta certa | 10/10 | 10/10 | 10/10 |
+| Tempo por mensagem (mediana / média) | 23,5 s / 22,7 s | **13,4 s / 14,5 s** | 13,2 s / 13,6 s |
+| Tamanho médio da resposta | 125 caracteres | 160 | 113 |
+| GTT usada (iGPU) | 4,98 GB | **7,17 GB (no limite de 7,17)** | 7,16 GB |
+| RAM disponível | 4,9 GB | **2,5 GB** | 2,4 GB |
+
+- **Ganho:** ~1,75x menos tempo por mensagem no Agent real. Memória de trabalho melhor: "cadê a resposta?" listou o pedido e o registro do sistema; o atual só disse "A RAM está azul".
+- **Prompt curto resolve** LaTeX e pergunta final no Gemma (o atual também usa LaTeX e termina com "Qualquer outra coisa...?").
+- **Defeito do Gemma:** em "não abre o spotify" tentou chamar `open_application` (que não estava na lista, só ferramentas de leitura): o guarda bloqueou, mas ele respondeu "Não consegui abrir o Spotify. Houve um erro...", resposta enganosa; o atual respondeu "Tudo bem, não vou fazer isso." Isso exige regra/reforço no prompt de negação antes de adotar.
+- **Custo:** ocupa todo o limite da iGPU (7,17 GB) e deixa só ~2,4 GB de RAM livre (contra 4,9 GB). Com Whisper, navegador e Claude Code abertos é apertado; sem folga para contexto 16K nem modelo rascunho.
+- `think=false` é obrigatório para o Gemma 4 (hoje o `brain.py` só faz isso para `qwen3*`): sem isso ele "pensa" e demora.
+- Não medido: voz ao vivo, decodificação especulativa com o Gemma, estabilidade em conversa longa (>20 turnos), uso de swap, desempenho com o app aberto no notebook.
+- Decisão: nada trocado. Se for adotar: (1) `think=false` para `gemma4*` no brain, (2) regra de prompt curto, (3) reforço do caso de negação, (4) medir memória com tudo aberto. Trocar o modelo principal é da sessão TREINO / decisão do usuário.
