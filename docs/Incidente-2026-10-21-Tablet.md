@@ -40,3 +40,6 @@ Fusos: journal e `audit.jsonl` em hora local (-03); `history.db` em UTC (+3 h); 
 - Alerta de memória: avisar/descarregar o modelo quando RAM livre < ~2 GB; avaliar `gemma4:e2b` (plano B) enquanto o kernel 7.0.0-38 tiver o bug de TTM.
 - Journal: limitar o spam (`RateLimit`/`SystemMaxUse`) para não perder o boot congelado.
 - Conferir `energia reiniciar` (retorno ok sem boot).
+
+## Adendo (16:41): reinício remoto bloqueado
+`systemctl reboot`, `systemctl reboot -i`, `busctl ...Reboot` e `gnome-session-quit --reboot --force` falharam (inibidor `gnome-session` "user session inhibited", modo block; timeouts do D-Bus). Provável explicação do `energia reiniciar pc` das 12:55 ter retornado ok sem reiniciar. Sem sudo, só `sudo reboot` (ou o botão) resolve. Melhoria: `energia reiniciar` deve conferir `uptime` depois e relatar falha.
