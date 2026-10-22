@@ -43,3 +43,8 @@ Fusos: journal e `audit.jsonl` em hora local (-03); `history.db` em UTC (+3 h); 
 
 ## Adendo (16:41): reinício remoto bloqueado
 `systemctl reboot`, `systemctl reboot -i`, `busctl ...Reboot` e `gnome-session-quit --reboot --force` falharam (inibidor `gnome-session` "user session inhibited", modo block; timeouts do D-Bus). Provável explicação do `energia reiniciar pc` das 12:55 ter retornado ok sem reiniciar. Sem sudo, só `sudo reboot` (ou o botão) resolve. Melhoria: `energia reiniciar` deve conferir `uptime` depois e relatar falha.
+
+## Adendo (2026-10-22 05:40): boot normal travou no amdgpu, PC só subiu em recuperação
+- 05:33 usuário reinicia pelo botão. Boot normal (05:34:19, cmdline padrão com `video=DP-1:1920x1200@60e`) trava na init do `amdgpu` logo após `snd_hda_intel ... bound ... amdgpu_dm_audio_component`; 05:35:23 `systemd-udevd: 0000:05:00.0 Worker ... taking a long time`; log termina. Reset forçado e escolha da entrada de recuperação (`recovery nomodeset dis_ucode_ldr`) às 05:36.
+- GRUB está correto (`GRUB_DEFAULT=0`, menu oculto). Boot normal de 21/10 16:41 funcionou 12 h: travamento intermitente.
+- Suspeitas (não confirmadas): `video=DP-1:...e` forçando conector sem EDID; bug TTM do kernel 7.0.0-38; reinício a quente. Teste 1: boot frio (tirar da tomada 30 s). Teste 2: editar a entrada no GRUB (`e`) sem `video=DP-1...`. Ver resultado no Diário.
