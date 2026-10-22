@@ -91,3 +91,11 @@ def _gemini_sem_estado_real(tmp_path, monkeypatch):
 def _perfil_isolado(tmp_path, monkeypatch):
     """Nenhum teste lê ou escreve o perfil real do usuário (Sobre Mim/*.md)."""
     monkeypatch.setattr(settings, "profile_dir", str(tmp_path / "perfil"))
+
+
+@pytest.fixture(autouse=True)
+def _sem_recibo(monkeypatch):
+    """Os testes de texto exato não esperam o recibo; os de honestidade o religam (tests/test_honestidade.py)."""
+    from app.services import agent as agent_mod
+
+    monkeypatch.setattr(agent_mod, "SHOW_RECEIPT", False)

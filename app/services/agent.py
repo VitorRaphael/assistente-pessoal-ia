@@ -10,6 +10,7 @@ from app.services.assistant import DEFAULT_SESSION, Assistant, assistant, estima
 from app.services.brain import BrainError, OllamaBrain, brain as default_brain
 from app.core.security import Tier, audit, confirmations, redact
 from app.services.delegation import delegations
+from app.services import honesty
 from app.services.history import history
 from app.services.loopguard import LoopGuard
 from app.services.profile import SOBRE_MIM, ProfileError, profile
@@ -25,6 +26,7 @@ MAX_ITERATIONS = 5  # teto de rodadas LLM <-> ferramentas, para evitar laço inf
 # O texto só começa a ser emitido depois de HOLD_CHARS caracteres sem '{': assim uma chamada de ferramenta
 # escrita como JSON no texto (quirk do qwen2.5) é detectada antes de vazar para o cliente.
 HOLD_CHARS = 24
+HOLD_NO_TOOL = 160   # sem ferramenta chamada, a resposta é retida mais tempo: dá para pegar "foi concluída" / "não posso" antes de aparecer
 
 # Conversa FALADA (modo ao vivo): resposta curta e sem formatação. Vai no fim do prompt do sistema; muda só quando se liga/desliga o ao vivo.
 VOICE_HINT = ("Esta é uma conversa FALADA em voz alta: responda em português, em no máximo três frases curtas, direto ao ponto, "
@@ -81,8 +83,12 @@ FEW_SHOT: list[dict] = [
     {"role": "assistant", "content": "Música pausada."},
 ]
 
+SHOW_RECEIPT = True   # recibo do que o código executou, no fim da resposta escrita pelo modelo (os testes de texto exato o desligam)
 MAX_CORRECTIONS = 2  # reenvios com lembrete quando o modelo ignora a ferramenta num pedido de ação
-FALLBACK_NO_TOOL = "Não consegui executar essa ação agora (o modelo não acionou a ferramenta). Pode repetir o pedido?"
+FALLBACK_NO_TOOL = "Não executei nada: o modelo respondeu sem acionar nenhuma ferramenta, então qualquer \"feito\" que ele tenha escrito não é verdade. Pode repetir o pedido?"
+CORRECTION_CAN = (
+    "ERRO: você respondeu que não pode/não tem capacidade, mas você TEM ferramentas para controlar o PC e o notebook (lista completa agora). "
+    "Releia o último pedido do usuário, escolha a ferramenta adequada e chame-a via tool_calls. Só diga que não consegue se nenhuma servir, e então diga o motivo real.")
 CORRECTION = (
     "ERRO: o usuário pediu uma ação (luzes, abrir app/site) e você respondeu sem chamar nenhuma ferramenta, então nada foi "
     "executado. Chame agora a ferramenta correta via tool_calls (sem texto) para o último pedido do usuário."
@@ -199,6 +205,7 @@ _TOOL_TOPICS: tuple[tuple[re.Pattern, tuple[str, ...]], ...] = tuple((re.compile
      ("media_control", "media_now_playing", "search_music")),
     (r"\b(?:sext\w*|setx\w*|sest\w*)\W+feira\b|\bprotocolo\b|\bmesa\b|\bordem\b",
      ("sexta_feira_on", "sexta_feira_off", "sexta_feira_configure", "sexta_feira_status")),
+    (r"\b(tablet|sunshine|moonlight|segunda tela|2a tela)\b", ("reparar_tablet", "status_sistema")),
     (r"\b(sa[ií]nd\w*|sair|voltei|cheguei|casa|oficina)\b", ("saindo_de_casa", "voltei_para_casa")),
     (r"\b(sono|dormir|soneca|acord\w*|tela|telas|monitor)\b", ("modo_dormir_on", "modo_dormir_off", "modo_dormir_status", "desligar_telas")),
     (r"\b(arquivos?|pastas?|diret[oó]rios?|documentos?|l[eê]|leia|leio|ler|busc\w*|procur\w*)\b", FILE_TOOLS),
@@ -403,6 +410,11 @@ class Agent:
             rec.update(executor="jarvis-roteador", motivo="cancelamento de ação pendente (palavra-chave)")
             self._save(rec, session_id, ("user", message), ("assistant", "Cancelado."))
             return "Cancelado."
+        if honesty.is_complaint(message):   # "você errou/mentiu": a resposta vem do registro de auditoria, nunca da memória do modelo
+            rec.update(executor="jarvis-roteador", motivo="cobrança do usuário: resposta pela auditoria", ferramentas=[])
+            answer = honesty.audit_answer(session_id)
+            self._save(rec, session_id, ("user", message), ("assistant", answer))
+            return answer
         if (m := SOBRE_MIM.match(message)):   # "Sobre mim, eu gosto de...": o que vem depois é organizado na pasta "Sobre Mim"
             rec.update(executor="jarvis-roteador", motivo="Sobre mim: fato guardado na pasta Sobre Mim", ferramentas=["anotar_sobre_mim"])
             try:
@@ -537,10 +549,17 @@ class Agent:
             yield read
             return
         negated = is_negated_action(message)  # só leitura: o modelo pode conversar, nunca executar efeito
+        inherited = False   # ferramentas vieram do pedido anterior ("tente de novo"): conta como pedido de ação
         if negated:
             only = tuple(n for n in self._tools.names() if (t := self._tools.get(n)) and t.tier == Tier.READ)
         else:
             only = select_tools(message, self._tools.names())
+            if not only and honesty.is_follow_up(message):   # "tente de novo", "ok, faça isso": herda o assunto dos pedidos anteriores
+                for prev in [m["content"] for m in history.recent(session_id, 8) if m["role"] == "user"][-2:]:
+                    only = tuple(sorted(set(only) | set(select_tools(prev, self._tools.names()))))
+                inherited = bool(only)
+                if only:
+                    rec["motivo"] = "continuação: ferramentas herdadas do pedido anterior"
         schemas = self._tools.schemas(only)
         few_shot = _few_shot_for(tuple(t["function"]["name"] for t in schemas))
         # Reaproveita o montador de prompt do Assistant (system + resumo + histórico dentro do orçamento de
@@ -555,12 +574,14 @@ class Agent:
         emitted: list[str] = []  # tudo o que o cliente já recebeu
         # Pedido de ação sem nenhuma ferramenta chamada ainda: a resposta é retida inteira até ser verificada,
         # para uma "mentira" (diz que fez sem chamar) nunca chegar ao cliente.
-        verify = looks_like_action_request(message) and not negated
+        verify = (looks_like_action_request(message) or inherited) and not negated
         tool_used, corrections, tool_rounds = False, 0, 0
         negated_block = False   # o modelo tentou agir num pedido NEGADO ("não abre o spotify"): a resposta é fixa, não deixa o modelo inventar "deu erro"
         tainted = negated  # (negação usa o mesmo bloqueio de efeitos) já leu conteúdo de fora (arquivo): daqui em diante só ferramentas de leitura, e resposta sem "ações"
         trace: list[tuple] = []  # chamadas e resultados desta rodada, gravados no histórico junto da resposta
         guard = LoopGuard()
+        results: list[tuple[str, dict]] = []   # (ferramenta, resultado) de tudo o que rodou neste pedido: base do recibo e da checagem de honestidade
+        widened = False   # o modelo disse "não posso" sem ferramenta: uma nova tentativa com a lista completa
 
         for _ in range(MAX_ITERATIONS):
             # "\n\n" separa de um texto introdutório já emitido numa rodada anterior (raro).
@@ -575,7 +596,9 @@ class Agent:
                         yield item
                     else:
                         held += item
-                        if len(held) >= HOLD_CHARS and "{" not in held and not (verify and not tool_used) and not tainted:
+                        failed_any = any(not r.get("ok") and not r.get("needs_confirmation") for _, r in results)
+                        if (len(held) >= (HOLD_CHARS if tool_used else HOLD_NO_TOOL) and "{" not in held and not (verify and not tool_used) and not tainted and not failed_any
+                                and not (not tool_used and (honesty.narrates_action(held) or claims_action_strict(held) or honesty.claims_inability(held)))):
                             flushing = True
                             emitted.append(lead + held)
                             yield lead + held
@@ -590,6 +613,15 @@ class Agent:
                 log.warning("chamada de ferramenta veio como texto; tratada como tool_call")
                 calls = reply["tool_calls"] = [inline]
                 reply["content"] = ""
+            if (not calls and not tool_used and not flushing and not widened and not negated and honesty.claims_inability(held)
+                    and (verify or honesty.REQUEST_VERB.search(normalize(message)))):
+                widened = True   # "não posso" com ferramentas disponíveis: o filtro de assunto pode ter escondido a certa
+                log.warning("modelo disse que não pode; reenviando com a lista completa de ferramentas")
+                schemas = self._tools.schemas(None)
+                if TOOL_HINT not in messages[0]["content"]:
+                    messages[0] = {"role": "system", "content": f"{messages[0]['content']}\n\n{TOOL_HINT}"}
+                messages.append({"role": "user", "content": CORRECTION_CAN})
+                continue
             if not calls and verify and not tool_used and not flushing:
                 if corrections < MAX_CORRECTIONS:
                     corrections += 1
@@ -599,6 +631,12 @@ class Agent:
                 if claims_action(held) or looks_like_file_request(message):  # arquivo sem leitura = conteúdo inventado
                     log.warning("modelo alegou ação sem chamar ferramenta; resposta substituída")
                     held = FALLBACK_NO_TOOL
+            if not calls and not tool_used and not flushing and (honesty.narrates_action(held) or claims_action_strict(held)):
+                log.warning("resposta afirma ação sem nenhuma ferramenta chamada; substituída")   # vale para QUALQUER pedido, não só os que parecem ação
+                held = FALLBACK_NO_TOOL
+            if not calls and results and not flushing and held and honesty.success_over_failure(held, [r for _, r in results]):
+                log.warning("resposta soa a sucesso mas a ferramenta falhou; substituída pelo texto do código")
+                held = honesty.failure_text(results)
             if not calls and tainted and claims_action_strict(held) and not flushing:
                 log.warning("resposta após leitura de arquivo afirma ação; substituída (possível injeção de prompt)")
                 held = FALLBACK_TAINTED
@@ -607,6 +645,8 @@ class Agent:
                     emitted.append(lead + held)
                     yield lead + held
                 answer = "".join(emitted).strip()
+                if SHOW_RECEIPT and tool_used and not voice and answer and (rcpt := honesty.receipt(results, {n: t.tier.value for n in self._tools.names() if (t := self._tools.get(n))})):
+                    yield "\n\n" + rcpt   # recibo: o que o CÓDIGO executou; não vai ao histórico (o modelo não aprende a imitá-lo)
                 if not answer and negated:  # o modelo tentou agir e foi bloqueado: o usuário só precisa saber que nada foi feito
                     answer = NEGATED_REPLY
                     emitted.append(answer)
@@ -633,10 +673,14 @@ class Agent:
                     log.warning("ferramenta %s bloqueada: o turno leu conteúdo de arquivo ou nega a ação (possível injeção)", name)
                     negated_block = negated_block or negated
                     result = {"ok": False, "error": "Bloqueado: este pedido leu conteúdo de arquivo ou nega uma ação, então não pode disparar ações. Se o usuário quer a ação, ele deve pedir direto."}
+                elif (conflict := honesty.intent_conflict(name, message)) is not None:
+                    log.warning("ferramenta %s barrada: contradiz o pedido do usuário", name)
+                    result = {"ok": False, "error": conflict}
                 else:
                     self._check(gen)
                     rec["ferramentas"].append(name)
                     result = await self._guard_call(self._tools.execute(name, args, session_id), gen)
+                results.append((name, result))
                 log.info("tool %s(%s) -> ok=%s", name, redact(args), result.get("ok"))
                 for_model = result
                 if not result.get("ok") and not result.get("needs_confirmation") and "repetida" not in str(result.get("error", "")):

@@ -156,6 +156,7 @@ def coletar(agent, msg, session):
 
 
 def test_resposta_final_sai_em_pedacos_antes_do_fim_do_stream(session):
+    LONGA = ("Claro! A capital do Brasil é Brasília, inaugurada em 1960.\n" * 4).strip()   # passa da janela de retenção sem ferramenta (HOLD_NO_TOOL)
     brain = FakeBrain([{"role": "assistant", "content": LONGA}])
     agent = Agent(brain)
 
