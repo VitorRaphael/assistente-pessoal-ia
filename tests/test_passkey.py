@@ -429,3 +429,18 @@ def test_aprovacao_automatica_so_com_aparelho_destravado_e_comando_de_baixo_risc
         for n, h in originals.items():
             object.__setattr__(reg.get(n), "handler", h)
         current_device.set(None)
+
+
+# ---- /visao (sessão remota do Claude Code): mesma trava do terminal ----
+def test_visao_exige_pareamento_e_digital(api):
+    c, pk, _, who = api
+    body = {"session": "s1"}
+    who["id"] = None
+    assert c.post("/visao/start", json=body).status_code == 403          # aparelho não pareado
+    who["id"] = "dev1"
+    r = c.post("/visao/start", json=body)
+    assert r.status_code == 403 and "digital" in r.json()["detail"]      # pareado, mas conversa travada: nada é aberto
+    assert c.post("/visao/send", json={**body, "text": "oi"}).status_code == 403
+    assert c.post("/visao/approve", json={**body, "rid": "x", "allow": True}).status_code == 403
+    assert c.get("/visao/events?session=s1&wait=0").status_code == 403
+    assert c.post("/visao/stop", json=body).status_code == 200            # parar nunca exige digital

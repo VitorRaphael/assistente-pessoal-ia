@@ -60,6 +60,8 @@ class Settings(BaseSettings):
     push_subs_path: str = "data/push_subs.json"
     push_vapid_path: str = "data/vapid_private.pem"
     night_flag_path: str = "data/boa_noite.json"  # marca 'reiniciei de noite': o 'cheguei' da manhã reativa a Sexta Feira
+    visao_enabled: bool = True  # Visão: sessão remota do Claude Code pelo app (docs/Visao.md)
+    visao_idle_min: int = 120  # a sessão da Visão cai sozinha após tanto tempo parada
     trust_unlocked_device: bool = True  # aparelho destravado pela digital ao abrir o app: nenhuma ferramenta pede cartão/"confirmo" (BLOCKED, filtro de dados e turno contaminado seguem valendo)
     passkey_required: bool = True  # ações com needs_unlock só rodam em conversa destravada pela digital (se houver digital cadastrada)
     passkey_path: str = "data/passkeys.json"  # chaves públicas das digitais cadastradas (docs/Plano-Comandos-pelo-Telefone.md)

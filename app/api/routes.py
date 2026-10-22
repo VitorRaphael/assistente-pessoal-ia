@@ -14,6 +14,7 @@ from app.core.deviceauth import AuthLocked, device_auth
 from app.services.jobs import jobs
 from app.services.live import LiveSpeaker
 from app.services.push import push
+from app.services.visao import visao
 from app.services.skills.files import files
 from app.services.skills.handoff import handoff
 from app.services.skills.launcher import launcher
@@ -713,3 +714,50 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = DEFAULT_SESSION, r
             turn.cancel()
         if live["speaker"]:
             live["speaker"].cancel()
+
+
+# --- Visão: sessão remota do Claude Code (docs/Visao.md). O Jarvis só leva as mensagens (pombo-correio em código) ---------------------
+def _visao_gate(session: str, request: Request) -> None:
+    """Aparelho pareado + conversa destravada pela digital (uma vez, ao abrir o app). Depois disso, cada permissão do Claude é um botão."""
+    device = _device_of(request)
+    if not unlocks.is_unlocked(session, device):
+        raise HTTPException(403, "Libere esta conversa com a digital.")
+
+
+class VisaoMsg(PasskeySession):
+    text: str = Field(min_length=1, max_length=4000)
+
+
+class VisaoApprove(PasskeySession):
+    rid: str = Field(min_length=1, max_length=120)
+    allow: bool
+
+
+@router.post("/visao/start")
+async def visao_start(req: PasskeySession, request: Request):
+    _visao_gate(req.session, request)
+    return await visao.start()
+
+
+@router.post("/visao/send")
+async def visao_send(req: VisaoMsg, request: Request):
+    _visao_gate(req.session, request)
+    return await visao.send(req.text)
+
+
+@router.post("/visao/approve")
+async def visao_approve(req: VisaoApprove, request: Request):
+    _visao_gate(req.session, request)
+    return await visao.approve(req.rid, req.allow)
+
+
+@router.post("/visao/stop")
+async def visao_stop(req: PasskeySession, request: Request):
+    _device_of(request)   # parar nunca exige digital
+    return await visao.stop()
+
+
+@router.get("/visao/events")
+async def visao_events(session: str, request: Request, after: int = 0, wait: float = 20):
+    _visao_gate(session, request)
+    return await visao.wait(max(0, after), min(max(wait, 0), 25))

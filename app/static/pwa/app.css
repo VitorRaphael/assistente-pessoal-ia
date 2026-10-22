@@ -272,3 +272,19 @@ textarea::placeholder { color: var(--faint); }
 @media (min-width: 900px) { .stage { height: clamp(280px, 44dvh, 460px); } }
 body.still *, body.still *::before, body.still *::after { transition: none !important; animation: none !important; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; } }
+
+/* Visão */
+.item.visao .ic { color: #ffd166; }
+#vLog { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r); background: rgba(0, 4, 8, .7); }
+#vLog .vb { max-width: 92%; padding: 9px 13px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; border-radius: 12px; }
+#vLog .vb.voce { align-self: flex-end; border: 1px solid color-mix(in srgb, var(--arc) 38%, transparent); background: rgba(95, 216, 255, .08); }
+#vLog .vb.visao { align-self: flex-start; border-left: 2px solid #ffd166; background: linear-gradient(90deg, rgba(255, 209, 102, .10), transparent 85%); border-radius: 3px 12px 12px 3px; }
+#vLog .vt { align-self: flex-start; font: 12px/1.5 var(--mono); color: var(--dim); overflow-wrap: anywhere; }
+#vLog .vs { align-self: center; font: 12px/1.5 var(--mono); color: var(--dim); text-align: center; }
+#vPerm { display: flex; flex-direction: column; gap: 8px; }
+#vPerm .vcard { border: 1px solid #ffd166; border-radius: 12px; padding: 10px 12px; background: rgba(255, 209, 102, .08); }
+#vPerm .vcard code { display: block; margin: 4px 0 8px; font: 13px/1.4 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: #ffe9b0; }
+#vPerm .vcard .row { display: flex; gap: 8px; }
+#vPerm .vcard .btn { flex: 1; height: 46px; }
+#vForm { display: flex; gap: 8px; }
+#vForm input { flex: 1; min-width: 0; height: 46px; padding: 0 12px; border-radius: 11px; border: 1px solid var(--line-hi); background: var(--glass); color: inherit; font-size: 16px; }

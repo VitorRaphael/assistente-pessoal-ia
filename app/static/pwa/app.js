@@ -267,7 +267,7 @@ async function speak(msg) {
 }
 
 // ---------------------------------------------------------------- navegação: hub + módulos (o botão Voltar do Android também funciona)
-const MODS = { term: $("term"), watch: $("watch"), dlg: $("dlg"), perm: $("perm") };
+const MODS = { term: $("term"), watch: $("watch"), dlg: $("dlg"), perm: $("perm"), visao: $("visao") };
 const ON_OPEN = {}, ON_CLOSE = {};
 let openMod = null, deckOpen = false;
 const deck = $("deck");
@@ -305,6 +305,7 @@ $("termLink").addEventListener("click", () => openModule("term"));
 $("watchLink").addEventListener("click", () => openModule("watch"));
 $("dlgLink").addEventListener("click", () => openModule("dlg"));
 $("permLink").addEventListener("click", () => openModule("perm"));
+$("visaoLink").addEventListener("click", () => openModule("visao"));
 
 // ---------------------------------------------------------------- autorizações do portal (teclado virtual e captura de tela)
 const PERM_NAMES = { keys: "Teclado virtual", screen: "Captura de tela" }, PERM_DEV = { pc: "PC", notebook: "Notebook" };
@@ -631,6 +632,83 @@ $("pushLink").addEventListener("click", async () => {
   } catch (err) { add("err", "Não consegui ligar os avisos: " + (err.message || err)); }
 });
 if (!DEMO) pushState();
+
+
+// ---------------------------------------------------------------- Visão: sessão remota do Claude Code. O JARVIS só leva as mensagens (texto puro, sem modelo no meio)
+const vis = { after: 0, running: false, busy: false, poll: 0, starting: false };
+const vLog = $("vLog");
+function visBubble(cls, text) {
+  const d = document.createElement("div"); d.className = cls; d.textContent = text; vLog.appendChild(d);
+  while (vLog.childNodes.length > 400) vLog.removeChild(vLog.firstChild);
+  vLog.scrollTop = vLog.scrollHeight;
+}
+function visRender(snap) {
+  for (const e of snap.events) {
+    vis.after = Math.max(vis.after, e.i);
+    if (e.k === "voce") visBubble("vb voce", e.t);
+    else if (e.k === "visao") visBubble("vb visao", e.t);
+    else if (e.k === "ferramenta") visBubble("vt", "⚙ " + e.t);
+    else if (e.k === "sistema") visBubble("vs", e.t);
+  }
+  vis.running = !!snap.running; vis.busy = !!snap.busy;
+  $("vWake").hidden = vis.running; $("vStop").hidden = !vis.running;
+  $("vState").textContent = !vis.running ? "DORMINDO" : vis.busy ? "PENSANDO…" : "PRONTO";
+  $("visaoPill").textContent = vis.running ? "ACORDADO" : "";
+  $("vSend").disabled = !vis.running;
+  const box = $("vPerm"); box.textContent = "";
+  for (const p of snap.pending || []) {
+    const c = document.createElement("div"); c.className = "vcard";
+    const t = document.createElement("b"); t.textContent = "O Visão pede permissão";
+    const code = document.createElement("code"); code.textContent = p.resumo;
+    const row = document.createElement("div"); row.className = "row";
+    for (const [label, allow, cls] of [["Permitir", true, "go"], ["Negar", false, "stop"]]) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "btn " + cls; b.textContent = label;
+      b.addEventListener("click", async () => { row.querySelectorAll("button").forEach((x) => (x.disabled = true)); await visCall("/visao/approve", { rid: p.rid, allow }); });
+      row.appendChild(b);
+    }
+    c.append(t, code, row); box.appendChild(c);
+  }
+  if (snap.pending && snap.pending.length) box.scrollIntoView({ block: "nearest" });
+}
+// POST com a digital pedida uma vez, se a conversa ainda estiver travada
+async function visCall(path, body, depth = 0) {
+  const r = await apiJson(path, "POST", { session: sid(), ...body });
+  if (r.status === 403 && depth < 1 && path !== "/visao/stop") {
+    try { await jarvisPasskey.unlock(sid()); } catch (e) { visBubble("vs", "Não consegui liberar com a digital."); return r; }
+    return visCall(path, body, depth + 1);
+  }
+  if (!r.ok && r.body && (r.body.detail || r.body.error)) visBubble("vs", String(r.body.detail || r.body.error));
+  return r;
+}
+async function visLoop() {
+  if (vis.poll) return;
+  const my = (vis.poll = Date.now());
+  while (openMod === "visao" && vis.poll === my) {
+    try {
+      const r = await apiJson("/visao/events?session=" + encodeURIComponent(sid()) + "&after=" + vis.after + "&wait=20");
+      if (vis.poll !== my) break;
+      if (r.ok) visRender(r.body);
+      else { if (r.status === 403) { await new Promise((ok) => setTimeout(ok, 4000)); } else await new Promise((ok) => setTimeout(ok, 3000)); }
+    } catch (e) { await new Promise((ok) => setTimeout(ok, 3000)); }
+  }
+  if (vis.poll === my) vis.poll = 0;
+}
+async function visWake() {
+  if (vis.starting) return;
+  vis.starting = true; $("vWake").disabled = true;
+  try {
+    const r = await visCall("/visao/start", {});
+    if (r.ok && r.body && r.body.ok === false) visBubble("vs", r.body.error || "Não consegui acordar o Visão.");
+  } finally { vis.starting = false; $("vWake").disabled = false; }
+}
+ON_OPEN.visao = async () => { vis.after = 0; vLog.textContent = ""; visLoop(); const r = await apiJson("/visao/events?session=" + encodeURIComponent(sid()) + "&after=0&wait=0"); if (r.ok) { visRender(r.body); if (!r.body.running) visWake(); } else if (r.status === 403) visWake(); };
+ON_CLOSE.visao = () => { vis.poll = 0; };   // fechar a tela não encerra a sessão: ela continua (e o aviso push chega se algo pedir permissão)
+$("vWake").addEventListener("click", visWake);
+$("vStop").addEventListener("click", async () => { await visCall("/visao/stop", {}); });
+$("vForm").addEventListener("submit", async (e) => {
+  e.preventDefault(); const t = $("vText").value.trim(); if (!t || !vis.running) return;
+  $("vText").value = ""; await visCall("/visao/send", { text: t });
+});
 
 // ---------------------------------------------------------------- Terminal: comandos do usuário no PC/notebook; digital uma vez por conversa
 const term = { dev: "pc", ctrl: null };
