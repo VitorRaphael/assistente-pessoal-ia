@@ -67,3 +67,8 @@ Boots do dia (journal): -3 05:34 normal (travou no amdgpu), -2 05:36 recuperaç�
 - Boot de teste (06:01): sem erro de EDID nem de kernel, GDM subiu em 9 s, mas **o monitor HDMI-A-1 ficou preto e o tablet sem imagem**; reset forçado. Hipótese (não provada): DP-1 forçado "on" desde o boot faz o GDM montar duas telas e apaga o HDMI.
 - Alternativa que **funcionou** (boot limpo, sem parâmetros): `edid_override` + `force=on` + `trigger_hotplug` em `/sys/kernel/debug/dri/1/DP-1/` => DP-1 `connected` 1920x1200 ao lado do HDMI-1, monitor intacto. Desfazer: `force=off`, `edid_override=reset`, hotplug.
 - Automação: `scripts/dp1-virtual.sh` (espera sessão de usuário, não-GDM) + `jarvis-dp1.service` + `dp1-virtual-instalar.sh` (sudo). O caminho GRUB/dracut do EDID fica sem uso.
+
+## Adendo (2026-10-25 06:20): tablet recuperado (DP-1 virtual + novo token do portal)
+- Com o DP-1 virtual ligado pelo `jarvis-dp1`, o Sunshine via os dois monitores mas o portal respondia `RemoteDesktop Start: no streams in response` (503 no Moonlight), sem janela de permissão: o `portal_token` de 13/10 era de outro layout.
+- Correção: guardião parado, `portal_token` movido para `portal_token.antigo` (cópia `portal_token.20261025.bak`), Sunshine reiniciado. O GNOME abriu o pedido de compartilhamento no monitor principal (HDMI-1); o usuário aceitou; encoders `h264_vulkan`/`hevc_vulkan` achados. Guardião religado.
+- Lição: com o tablet fora de ordem, o monitor principal agora é o HDMI-1, então o pedido do portal aparece onde o usuário vê. Se o 503 voltar com "no streams", trocar o token assim.
