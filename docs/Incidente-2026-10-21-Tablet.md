@@ -56,3 +56,9 @@ Boots do dia (journal): -3 05:34 normal (travou no amdgpu), -2 05:36 recuperaç�
 - Descartado: reinício a quente (o boot frio falhou igual). Falta provar só o teste 2 abaixo.
 - **Correção proposta (precisa de sudo, o Claude não tem):** tirar `video=DP-1:1920x1200@60e` de `GRUB_CMDLINE_LINUX_DEFAULT` em `/etc/default/grub:10` e rodar `sudo update-grub`. Teste sem gravar nada: no GRUB, tecle `e` na entrada normal, apague `video=DP-1:1920x1200@60e` e `Ctrl+X`. Se subir, gravar a mudança. Depois, se o Sunshine/tablet precisar de DP-1 virtual, usar EDID próprio (`drm.edid_firmware=DP-1:edid/...` com o arquivo em initramfs) em vez de forçar sem EDID, ou conferir o cabo/dummy plug do DP-1.
 - Enquanto isso o PC fica em recuperação (`nomodeset`): sem DP-1, sem encoder, tablet sem imagem. O Jarvis (CPU/Ollama) funciona normal.
+
+## Adendo (2026-10-25): `video=DP-1...e` removido do GRUB; EDID próprio para o tablet
+- Usuário apagou `video=DP-1:1920x1200@60e` de `/etc/default/grub` e rodou `update-grub` (boot de teste já tinha subido sem ele, editado na tecla `e`).
+- DP-1 agora aparece `disconnected` (não há monitor físico): o tablet precisa de monitor virtual. Gerado EDID 1920x1200@60 (CVT-RB, 154 MHz) em `data/edid/jarvis-tablet-1920x1200.bin` (gerador: `scripts/gen_edid_tablet.py`).
+- `scripts/edid-tablet-instalar.sh` copia para `/lib/firmware/edid/jarvis-tablet.bin` e inclui no initramfs. **Este Ubuntu usa dracut** (não initramfs-tools): hooks de `/etc/initramfs-tools/hooks` são ignorados; a inclusão é por `/etc/dracut.conf.d/jarvis-edid.conf` (`install_items`) + `dracut -f`. Conferido com `lsinitrd`.
+- Teste pendente (temporário, tecla `e` no GRUB): acrescentar `drm.edid_firmware=DP-1:edid/jarvis-tablet.bin video=DP-1:e`. Se subir e o tablet ganhar imagem, gravar em `GRUB_CMDLINE_LINUX_DEFAULT` + `update-grub`.
