@@ -83,3 +83,7 @@ Boots do dia (journal): -3 05:34 normal (travou no amdgpu), -2 05:36 recuperaç�
 - Regra do usuário: o Acer fica fora do setup; só entra no lugar do tablet se o tablet falhar.
 - `scripts/sunshine-guard.sh`: após 4 falhas seguidas de captura, `acer_on` (HDMI-1 principal em 0,0, DP-1 à direita se existir; flag `~/.cache/acer-fallback`); com a captura saudável por 3 checagens (~90 s) e DP-1 presente, `acer_off` volta a só-tablet. Limite: detecta falha de captura/Sunshine, não falha do Wi-Fi/app do tablet.
 - Se o DP-1 virtual nem subir (`jarvis-dp1` falha antes do gdctl), o Acer simplesmente continua ligado.
+
+## Adendo (2026-10-25 06:55): áudio resolvido e serviço dp1 final instalado
+- Áudio do Moonlight confirmado pelo usuário com `audio_sink = sink-sunshine-stereo` no `sunshine.conf` (causa: o Sunshine não resolvia o monitor do sink padrão, `pa_simple_new() failed`).
+- `dp1-virtual-instalar.sh` rodado com a versão que reaplica o layout só-tablet. Teste de boot frio ainda pendente.
