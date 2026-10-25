@@ -18,7 +18,16 @@ case "${1:-on}" in
       sleep 5
     done
     sleep 5
-    cat "$EDID" > "$D/edid_override" && echo on > "$D/force" && echo 1 > "$D/trigger_hotplug"
+    cat "$EDID" > "$D/edid_override" && echo on > "$D/force" && echo 1 > "$D/trigger_hotplug" || exit 1
+    # Layout do setup: só o tablet (DP-1), principal, sem o monitor Acer (pedido de 2026-10-25).
+    # O gdctl precisa da sessão do usuário; se falhar, o layout gravado em monitors.xml continua valendo.
+    U="$(loginctl list-sessions --no-legend | awk '$3!="gdm"{print $3; exit}')"
+    if [ -n "$U" ]; then
+      sleep 4
+      runuser -u "$U" -- env PATH=/usr/bin:/bin XDG_RUNTIME_DIR="/run/user/$(id -u "$U")" \
+        DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u "$U")/bus" \
+        gdctl set --persistent --logical-monitor --primary --monitor DP-1 --mode 1920x1200@59.950 --x 0 --y 0 || true
+    fi
     ;;
   off)
     echo off > "$D/force"; echo reset > "$D/edid_override"; echo 1 > "$D/trigger_hotplug"

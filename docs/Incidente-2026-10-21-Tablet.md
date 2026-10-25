@@ -72,3 +72,9 @@ Boots do dia (journal): -3 05:34 normal (travou no amdgpu), -2 05:36 recuperaç�
 - Com o DP-1 virtual ligado pelo `jarvis-dp1`, o Sunshine via os dois monitores mas o portal respondia `RemoteDesktop Start: no streams in response` (503 no Moonlight), sem janela de permissão: o `portal_token` de 13/10 era de outro layout.
 - Correção: guardião parado, `portal_token` movido para `portal_token.antigo` (cópia `portal_token.20261025.bak`), Sunshine reiniciado. O GNOME abriu o pedido de compartilhamento no monitor principal (HDMI-1); o usuário aceitou; encoders `h264_vulkan`/`hevc_vulkan` achados. Guardião religado.
 - Lição: com o tablet fora de ordem, o monitor principal agora é o HDMI-1, então o pedido do portal aparece onde o usuário vê. Se o 503 voltar com "no streams", trocar o token assim.
+
+## Adendo (2026-10-25 06:35): setup só com o tablet (sem o monitor Acer)
+- Pedido do usuário: tirar o Acer do setup; o tablet é a tela principal e fica à esquerda do notebook. `gdctl set --persistent` com só `DP-1` (1920x1200, principal, 0,0): HDMI-1 desligado no GNOME; Sunshine segue transmitindo.
+- Deskflow já estava certo: `data/sexta_feira.json` = `pc, notebook, phone` (o "pc" é a área de trabalho mostrada no tablet; fica à esquerda do notebook).
+- `scripts/dp1-virtual.sh` agora reaplica esse layout depois de ligar o DP-1 (reinstalar com `dp1-virtual-instalar.sh`). Para voltar o Acer: `gdctl set --persistent` com HDMI-1 `--primary` e DP-1 `--right-of`.
+- Áudio do Sunshine: `audio_sink = sink-sunshine-stereo` no `sunshine.conf` (backup `.20261025.bak`); aguardando teste do usuário.
