@@ -1,0 +1,12 @@
+[Unit]
+Description=DP-1 virtual do tablet (EDID por debugfs, após o login)
+After=graphical.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/dp1-virtual.sh on
+ExecStop=/usr/local/sbin/dp1-virtual.sh off
+
+[Install]
+WantedBy=graphical.target

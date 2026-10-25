@@ -62,3 +62,8 @@ Boots do dia (journal): -3 05:34 normal (travou no amdgpu), -2 05:36 recuperaç�
 - DP-1 agora aparece `disconnected` (não há monitor físico): o tablet precisa de monitor virtual. Gerado EDID 1920x1200@60 (CVT-RB, 154 MHz) em `data/edid/jarvis-tablet-1920x1200.bin` (gerador: `scripts/gen_edid_tablet.py`).
 - `scripts/edid-tablet-instalar.sh` copia para `/lib/firmware/edid/jarvis-tablet.bin` e inclui no initramfs. **Este Ubuntu usa dracut** (não initramfs-tools): hooks de `/etc/initramfs-tools/hooks` são ignorados; a inclusão é por `/etc/dracut.conf.d/jarvis-edid.conf` (`install_items`) + `dracut -f`. Conferido com `lsinitrd`.
 - Teste pendente (temporário, tecla `e` no GRUB): acrescentar `drm.edid_firmware=DP-1:edid/jarvis-tablet.bin video=DP-1:e`. Se subir e o tablet ganhar imagem, gravar em `GRUB_CMDLINE_LINUX_DEFAULT` + `update-grub`.
+
+## Adendo (2026-10-25 06:30): teste `drm.edid_firmware` + `video=DP-1:e` no boot falhou; runtime por debugfs funcionou
+- Boot de teste (06:01): sem erro de EDID nem de kernel, GDM subiu em 9 s, mas **o monitor HDMI-A-1 ficou preto e o tablet sem imagem**; reset forçado. Hipótese (não provada): DP-1 forçado "on" desde o boot faz o GDM montar duas telas e apaga o HDMI.
+- Alternativa que **funcionou** (boot limpo, sem parâmetros): `edid_override` + `force=on` + `trigger_hotplug` em `/sys/kernel/debug/dri/1/DP-1/` => DP-1 `connected` 1920x1200 ao lado do HDMI-1, monitor intacto. Desfazer: `force=off`, `edid_override=reset`, hotplug.
+- Automação: `scripts/dp1-virtual.sh` (espera sessão de usuário, não-GDM) + `jarvis-dp1.service` + `dp1-virtual-instalar.sh` (sudo). O caminho GRUB/dracut do EDID fica sem uso.
