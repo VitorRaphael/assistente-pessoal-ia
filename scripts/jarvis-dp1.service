@@ -1,12 +1,17 @@
 [Unit]
 Description=DP-1 virtual do tablet (EDID por debugfs, após o login)
 After=graphical.target
+StartLimitIntervalSec=3600
+StartLimitBurst=5
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+TimeoutStartSec=900
 ExecStart=/usr/local/sbin/dp1-virtual.sh on
 ExecStop=/usr/local/sbin/dp1-virtual.sh off
+Restart=on-failure
+RestartSec=60
 
 [Install]
 WantedBy=graphical.target

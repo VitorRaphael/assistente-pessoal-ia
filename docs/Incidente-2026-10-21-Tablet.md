@@ -87,3 +87,9 @@ Boots do dia (journal): -3 05:34 normal (travou no amdgpu), -2 05:36 recuperaç�
 ## Adendo (2026-10-25 06:55): áudio resolvido e serviço dp1 final instalado
 - Áudio do Moonlight confirmado pelo usuário com `audio_sink = sink-sunshine-stereo` no `sunshine.conf` (causa: o Sunshine não resolvia o monitor do sink padrão, `pa_simple_new() failed`).
 - `dp1-virtual-instalar.sh` rodado com a versão que reaplica o layout só-tablet. Teste de boot frio ainda pendente.
+
+## Adendo (2026-10-25 06:45): blindagem do setup do tablet
+- `dp1-virtual.sh` reescrito: só tira o Acer do layout depois de (1) DP-1 `connected` (4 tentativas de hotplug) e (2) o GNOME listar o DP-1; qualquer falha desfaz o force e deixa o Acer ligado; valida EDID (128 bytes), monta debugfs se faltar, acha o `DP-1` por glob (índice do card pode mudar), espera sessão de usuário real (não GDM), logs no journal (`journalctl -t jarvis-dp1`). Serviço com `Restart=on-failure`, `TimeoutStartSec=900`, limite de 5 tentativas/h.
+- `sunshine-guard.sh`: reserva do Acer só liga se o HDMI-1 existe, usa o estado real do `xrandr` (não só a flag), `timeout` no gdctl, e só volta a só-tablet após 5 min de permanência (sem vai-e-volta).
+- Novos: `scripts/tablet-backup.sh` (guarda `sunshine.conf`, `portal_token`, `monitors.xml`, EDID, serviço em `~/.local/share/jarvis-backup-tablet/`, 8 últimas, fora do git) e `scripts/tablet-verificar.sh` (14 checagens, só leitura). `tests/test_scripts_tablet.py` (sintaxe + regra de ouro).
+- Reinstalar com `dp1-virtual-instalar.sh` (ele roda backup e verificação no fim).

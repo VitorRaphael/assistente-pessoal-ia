@@ -27,22 +27,28 @@ running()   { pgrep -x sunshine >/dev/null; }
 healthy()   { running && grep -q 'Found H.264 encoder' "$LOG" 2>/dev/null \
               && ! tail -n 40 "$LOG" | grep -q 'Fatal: Unable to find display'; }
 # Acer (HDMI-1) = reserva: fora do setup normal (só o tablet), entra no lugar do tablet quando a captura falha.
-# Flag em ~/.cache/acer-fallback; o layout volta a só-tablet quando a captura se mantém saudável por ~90 s.
+# Flag em ~/.cache/acer-fallback marca que FOMOS nós que ligamos; o layout volta a só-tablet quando a captura
+# se mantém saudável por ~90 s E o Acer ficou ligado pelo menos 5 min (evita vai-e-volta).
 FALLBACK="$HOME/.cache/acer-fallback"
-gd() { env PATH=/usr/bin:/bin /usr/bin/gdctl "$@" >/dev/null 2>&1; }
+gd() { env PATH=/usr/bin:/bin timeout 20 /usr/bin/gdctl "$@" >/dev/null 2>&1; }
+acer_active() { xrandr 2>/dev/null | grep -qE '^HDMI-1 connected (primary )?[0-9]+x'; }
 acer_on() {
-  [ -e "$FALLBACK" ] && return 0
+  acer_active && return 0
+  xrandr 2>/dev/null | grep -q '^HDMI-1 connected' || { say "reserva: HDMI-1 não está conectado; sem Acer para ligar"; return 1; }
   if dp1_ready; then
     gd set --logical-monitor --primary --monitor HDMI-1 --x 0 --y 0 --logical-monitor --monitor DP-1 --right-of HDMI-1
   else
     gd set --logical-monitor --primary --monitor HDMI-1 --x 0 --y 0
-  fi && { touch "$FALLBACK"; say "reserva: monitor Acer ligado no lugar do tablet"; }
+  fi && { touch "$FALLBACK"; say "reserva: monitor Acer ligado no lugar do tablet"; } \
+    || say "reserva: gdctl falhou ao ligar o Acer"
 }
 acer_off() {
   [ -e "$FALLBACK" ] || return 0
+  [ $(( $(date +%s) - $(stat -c %Y "$FALLBACK") )) -ge 300 ] || return 0
   dp1_ready || return 0   # sem tablet, o Acer continua sendo a única tela
   gd set --logical-monitor --primary --monitor DP-1 --mode 1920x1200@59.950 --x 0 --y 0 \
-    && { rm -f "$FALLBACK"; say "tablet de volta: monitor Acer fora do setup"; }
+    && { rm -f "$FALLBACK"; say "tablet de volta: monitor Acer fora do setup"; } \
+    || say "reserva: gdctl falhou ao tirar o Acer (segue ligado)"
 }
 start_sun() {
   flatpak kill "$APP" 2>/dev/null; sleep 3
