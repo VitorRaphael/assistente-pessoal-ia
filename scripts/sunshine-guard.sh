@@ -26,6 +26,24 @@ dp1_ready() { xrandr 2>/dev/null | grep -q '^DP-1 connected'; }
 running()   { pgrep -x sunshine >/dev/null; }
 healthy()   { running && grep -q 'Found H.264 encoder' "$LOG" 2>/dev/null \
               && ! tail -n 40 "$LOG" | grep -q 'Fatal: Unable to find display'; }
+# Acer (HDMI-1) = reserva: fora do setup normal (só o tablet), entra no lugar do tablet quando a captura falha.
+# Flag em ~/.cache/acer-fallback; o layout volta a só-tablet quando a captura se mantém saudável por ~90 s.
+FALLBACK="$HOME/.cache/acer-fallback"
+gd() { env PATH=/usr/bin:/bin /usr/bin/gdctl "$@" >/dev/null 2>&1; }
+acer_on() {
+  [ -e "$FALLBACK" ] && return 0
+  if dp1_ready; then
+    gd set --logical-monitor --primary --monitor HDMI-1 --x 0 --y 0 --logical-monitor --monitor DP-1 --right-of HDMI-1
+  else
+    gd set --logical-monitor --primary --monitor HDMI-1 --x 0 --y 0
+  fi && { touch "$FALLBACK"; say "reserva: monitor Acer ligado no lugar do tablet"; }
+}
+acer_off() {
+  [ -e "$FALLBACK" ] || return 0
+  dp1_ready || return 0   # sem tablet, o Acer continua sendo a única tela
+  gd set --logical-monitor --primary --monitor DP-1 --mode 1920x1200@59.950 --x 0 --y 0 \
+    && { rm -f "$FALLBACK"; say "tablet de volta: monitor Acer fora do setup"; }
+}
 start_sun() {
   flatpak kill "$APP" 2>/dev/null; sleep 3
   : > /dev/null
@@ -39,10 +57,11 @@ start_sun() {
 for _ in $(seq 1 90); do dp1_ready && break; sleep 2; done
 dp1_ready || say "DP-1 não apareceu em 3 min; tentando mesmo assim"
 
-wait=10; tries=0
+wait=10; tries=0; ok_streak=0
 while true; do
-  if healthy; then wait=10; tries=0; sleep 30; continue; fi
-  tries=$((tries+1)); say "Sunshine sem captura (tentativa $tries); reiniciando"; shield_off
+  if healthy; then wait=10; tries=0; ok_streak=$((ok_streak+1)); [ "$ok_streak" -ge 3 ] && acer_off; sleep 30; continue; fi
+  ok_streak=0
+  tries=$((tries+1)); [ "$tries" -ge 4 ] && acer_on; say "Sunshine sem captura (tentativa $tries); reiniciando"; shield_off
   if start_sun; then say "Sunshine ok"; continue; fi
   if [ "$tries" -ge 6 ] && [ $((tries % 6)) -eq 0 ]; then
     notify-send -u critical "Sunshine sem captura" "Tablet sem imagem. Veja ~/.cache/sunshine-guard.log (pode precisar aprovar o portal)." 2>/dev/null
