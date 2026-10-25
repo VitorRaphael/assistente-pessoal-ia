@@ -2,14 +2,15 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>Inteligência Artificial Local: estudo experimental com o assistente JARVIS</title>
+<title>A placa solar da inteligência artificial: relato e estudo de uma IA pessoal local (JARVIS)</title>
 <style>
 :root{--ink:#16202b;--mut:#5b6b7a;--line:#d6dde4;--acc:#0b6fa4;--acc2:#e08a1e;--bg2:#f2f6f9;--base:#9aa8b5}
 @page{size:A4;margin:20mm 18mm 20mm 18mm;
   @bottom-center{content:counter(page);font:9pt "Noto Sans","DejaVu Sans",sans-serif;color:#5b6b7a}}
 @page:first{margin:0;@bottom-center{content:none}}
+@page part{margin:0;@bottom-center{content:none}}
 *{box-sizing:border-box}
-html{font-family:"Noto Serif","DejaVu Serif",Georgia,serif;font-size:10.6pt;line-height:1.55;color:var(--ink)}
+html{font-family:"Noto Serif","DejaVu Serif",Georgia,serif;font-size:10.6pt;line-height:1.56;color:var(--ink)}
 body{margin:0}
 h1,h2,h3,.sans{font-family:"Noto Sans","DejaVu Sans",Arial,sans-serif}
 h1{font-size:19pt;margin:0 0 6mm;padding-bottom:3mm;border-bottom:2px solid var(--acc);page-break-before:always;break-before:page;line-height:1.2}
@@ -18,66 +19,75 @@ h2{font-size:12.5pt;margin:7mm 0 2mm;color:var(--acc);break-after:avoid}
 h3{font-size:10.8pt;margin:5mm 0 1.5mm;break-after:avoid}
 p{margin:0 0 3mm;text-align:justify;hyphens:auto}
 ul,ol{margin:0 0 3mm;padding-left:6mm}li{margin-bottom:1mm}
-code{font-family:"DejaVu Sans Mono",monospace;font-size:8.8pt;background:var(--bg2);padding:0 1mm;border-radius:1mm}
-table{border-collapse:collapse;width:100%;margin:2mm 0 4mm;font-family:"Noto Sans","DejaVu Sans",sans-serif;font-size:8.6pt;break-inside:avoid}
+code{font-family:"DejaVu Sans Mono",monospace;font-size:8.6pt;background:var(--bg2);padding:0 1mm;border-radius:1mm}
+a{color:var(--acc);text-decoration:none}
+a.c{font-family:"Noto Sans","DejaVu Sans",sans-serif;font-size:8pt;vertical-align:super;line-height:0;color:var(--acc)}
+table{border-collapse:collapse;width:100%;margin:2mm 0 3mm;font-family:"Noto Sans","DejaVu Sans",sans-serif;font-size:8.5pt;break-inside:avoid}
 th{background:var(--acc);color:#fff;text-align:left;padding:1.6mm 2mm;font-weight:600}
 td{padding:1.5mm 2mm;border-bottom:1px solid var(--line);vertical-align:top}
 tr:nth-child(even) td{background:var(--bg2)}
 td.num,th.num{text-align:right;white-space:nowrap}
-.tight td{padding:.9mm 2mm}.tight{font-size:8.2pt}.cap{font-family:"Noto Sans","DejaVu Sans",sans-serif;font-size:8.4pt;color:var(--mut);margin:1mm 0 5mm;text-align:left}
+.tight td{padding:.9mm 2mm}.tight{font-size:8.2pt}
+.cap{font-family:"Noto Sans","DejaVu Sans",sans-serif;font-size:8.4pt;color:var(--mut);margin:1mm 0 5mm;text-align:left}
 .cap b{color:var(--ink)}
 figure{margin:3mm 0;break-inside:avoid}
+figure img.full{width:100%;border-radius:2mm}
 .box{border-left:3px solid var(--acc2);background:#fdf6ea;padding:3mm 4mm;margin:3mm 0 4mm;font-size:9.8pt;break-inside:avoid}
 .box.b{border-color:var(--acc);background:var(--bg2)}
 .box p:last-child{margin:0}
-/* capa */
-.cover{height:297mm;position:relative;background:#07121c;color:#e8f1f8;padding:26mm 22mm;font-family:"Noto Sans","DejaVu Sans",Arial,sans-serif;overflow:hidden;page-break-after:always}
-.cover .tag{letter-spacing:.35em;font-size:9pt;color:#6fc3ff;text-transform:uppercase}
-.cover h1c{display:block;font-size:27pt;line-height:1.18;margin:9mm 0 6mm;font-weight:700;max-width:128mm}
-.cover .sub{font-size:12pt;color:#b8cbda;max-width:120mm;line-height:1.45}
-.cover .orb{position:absolute;right:-14mm;top:118mm;width:132mm;height:126mm;object-fit:cover;border-radius:50%}
-.cover .meta{position:absolute;left:22mm;bottom:24mm;font-size:10pt;line-height:1.7;color:#cfe0ec}
+.quote{border-left:3px solid var(--acc);padding:1mm 0 1mm 5mm;margin:3mm 0 4mm;font-style:italic;color:#2c3a48}
+/* capa e divisórias */
+.cover{height:297mm;position:relative;background:#07121c;color:#e8f1f8;padding:24mm 22mm;font-family:"Noto Sans","DejaVu Sans",Arial,sans-serif;overflow:hidden;page-break-after:always}
+.cover .tag{letter-spacing:.32em;font-size:8.6pt;color:#6fc3ff;text-transform:uppercase}
+.cover h1c{display:block;font-size:25pt;line-height:1.18;margin:8mm 0 6mm;font-weight:700;max-width:140mm}
+.cover .sub{font-size:11.5pt;color:#b8cbda;max-width:122mm;line-height:1.45}
+.cover .orb{position:absolute;right:-14mm;top:122mm;width:132mm;height:126mm;object-fit:cover;border-radius:50%}
+.cover .meta{position:absolute;left:22mm;bottom:22mm;font-size:10pt;line-height:1.7;color:#cfe0ec}
 .cover .meta b{color:#fff}
-.cover .rule{width:22mm;height:3px;background:var(--acc2);margin:8mm 0}
-/* sumário */
-.toc{page-break-before:always}
-.toc a{color:inherit;text-decoration:none}
-.toc li{list-style:none;display:flex;justify-content:space-between;border-bottom:1px dotted var(--line);padding:1.3mm 0;font-family:"Noto Sans","DejaVu Sans",sans-serif;font-size:10pt}
-.toc ol{padding:0}
+.cover .rule{width:22mm;height:3px;background:var(--acc2);margin:0 0 6mm}
+.partpage{page:part;height:297mm;background:#07121c;color:#e8f1f8;padding:0 24mm;display:flex;flex-direction:column;justify-content:center;font-family:"Noto Sans","DejaVu Sans",sans-serif;page-break-before:always;break-before:page;page-break-after:always;break-after:page}
+.partpage .k{letter-spacing:.35em;color:#6fc3ff;font-size:10pt;text-transform:uppercase}
+.partpage .t{font-size:30pt;font-weight:700;line-height:1.15;margin:6mm 0 5mm}
+.partpage .d{color:#b8cbda;font-size:12pt;max-width:130mm;line-height:1.5}
+.partpage .rule{width:22mm;height:3px;background:var(--acc2);margin:0 0 8mm}
+.toc li{list-style:none;border-bottom:1px dotted var(--line);padding:.55mm 0;font-family:"Noto Sans","DejaVu Sans",sans-serif;font-size:9.2pt}
+.toc ol{padding:0}.toc a{color:inherit}
+.toc .pt{font-weight:700;color:var(--acc);margin-top:2mm;border:0;letter-spacing:.04em;font-size:9pt;text-transform:uppercase}
 /* barras */
 .bars{font-family:"Noto Sans","DejaVu Sans",sans-serif;font-size:8.6pt;margin:2mm 0}
 .row{display:grid;grid-template-columns:44mm 1fr;gap:3mm;align-items:center;margin:1.6mm 0}
 .row .lab{text-align:right;color:var(--ink)}
-.track{display:flex;flex-direction:column;justify-content:center}.ln{display:flex;align-items:center;height:5mm;margin:.3mm 0}
+.track{display:flex;flex-direction:column;justify-content:center}
+.ln{display:flex;align-items:center;height:5mm;margin:.3mm 0}
 .bar{height:4.2mm;border-radius:0 1.2mm 1.2mm 0;background:var(--acc);display:inline-block;flex:none}
 .bar.base{background:var(--base)}.bar.hi{background:var(--acc2)}
 .val{margin-left:2mm;white-space:nowrap;font-weight:600;color:var(--ink)}
 .legend{font-family:"Noto Sans","DejaVu Sans",sans-serif;font-size:8.2pt;color:var(--mut);margin:1mm 0 1mm 47mm}
 .sw{display:inline-block;width:3mm;height:3mm;border-radius:.6mm;margin-right:1mm;vertical-align:-.4mm}
 .grp{font-family:"Noto Sans","DejaVu Sans",sans-serif;font-size:8.6pt;font-weight:700;margin:3mm 0 0;color:var(--ink)}
-/* telas */
 .shots{display:flex;gap:5mm;justify-content:center;align-items:flex-start}
-.shots img{height:112mm;border:1px solid var(--line);border-radius:3mm;box-shadow:0 1mm 3mm rgba(0,0,0,.15)}
+.shots img{height:104mm;border:1px solid var(--line);border-radius:3mm;box-shadow:0 1mm 3mm rgba(0,0,0,.15)}
 .wide{width:100%;border:1px solid var(--line);border-radius:2mm}
 .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:3mm;margin:3mm 0 5mm;font-family:"Noto Sans","DejaVu Sans",sans-serif}
 .kpi{border:1px solid var(--line);border-radius:2mm;padding:3mm;background:var(--bg2)}
-.kpi b{display:block;font-size:17pt;color:var(--acc)}
+.kpi b{display:block;font-size:16pt;color:var(--acc)}
 .kpi span{font-size:8pt;color:var(--mut)}
-.ref{font-size:9.4pt;text-indent:-6mm;padding-left:6mm;margin-bottom:2mm;text-align:left}
+.ref{font-size:8.9pt;text-indent:-7mm;padding-left:7mm;margin-bottom:1.7mm;text-align:left;word-break:break-word}
+.ref b{font-family:"Noto Sans","DejaVu Sans",sans-serif;color:var(--acc);font-size:8pt}
 </style>
 </head>
 <body>
 
 <!-- ================= CAPA ================= -->
 <section class="cover">
-  <div class="tag">Estudo experimental · Inteligência Artificial</div>
-  <h1c>IA local na prática: construção e avaliação de um assistente pessoal que roda inteiramente no próprio computador</h1c>
-  <div class="sub">Um estudo sobre modelos de linguagem locais, agentes com ferramentas, segurança e honestidade de sistemas de IA, tendo o projeto JARVIS como objeto de pesquisa.</div>
+  <div class="tag">Relato e estudo · Inteligência Artificial</div>
+  <h1c>A placa solar da inteligência artificial</h1c>
+  <div class="sub">O que aprendi construindo o JARVIS, uma IA pessoal que roda inteiramente em casa, inspirada no assistente do Homem de Ferro, e por que acredito que a IA local pode ser, para a era digital, o que a energia solar foi para a conta de luz.</div>
   <img class="orb" src="img/orb.png" alt="">
   <div class="meta">
     <div class="rule"></div>
     <b>Autor:</b> Vitor Raphael<br>
-    <b>Período do estudo:</b> 4 a 25 de outubro de 2026<br>
+    <b>Período do projeto:</b> 4 a 25 de outubro de 2026<br>
     <b>Contexto:</b> Processo Seletivo Inteli 2027 · Eixo Perfil<br>
     <b>Categoria:</b> Atividade extracurricular · Pesquisa e desenvolvimento<br>
     <b>Versão:</b> 25/10/2026
@@ -85,96 +95,224 @@ figure{margin:3mm 0;break-inside:avoid}
 </section>
 
 <!-- ================= SUMÁRIO ================= -->
-<section class="toc">
+<section class="toc" style="page-break-after:always">
   <h1 style="page-break-before:avoid;break-before:avoid">Sumário</h1>
   <ol>
-    <li><span>Resumo</span></li>
-    <li><span>1. Introdução, problema e objetivos</span></li>
-    <li><span>2. Fundamentação teórica</span></li>
-    <li><span>3. Metodologia</span></li>
-    <li><span>4. Arquitetura do sistema estudado</span></li>
-    <li><span>5. Experimentos e resultados</span></li>
-    <li><span>6. Segurança, confiabilidade e honestidade de sistemas de IA</span></li>
-    <li><span>7. A interface como instrumento de observação</span></li>
-    <li><span>8. Discussão, limitações e ameaças à validade</span></li>
-    <li><span>9. Conclusões e trabalhos futuros</span></li>
-    <li><span>Referências e glossário</span></li>
+    <li><a href="#resumo">Resumo</a></li>
+    <li class="pt">Parte I · A história: de um filme a um setup real</li>
+    <li><a href="#s1">1. O ponto de partida: o JARVIS do Homem de Ferro</a></li>
+    <li><a href="#s2">2. O que eu quis aprender e o que este documento é</a></li>
+    <li><a href="#s3">3. Três semanas de projeto</a></li>
+    <li><a href="#s4">4. O que o JARVIS é hoje: um setup físico controlado pelo celular</a></li>
+    <li><a href="#s5">5. Os limites da IA local e a decisão de expandir: delegar à nuvem, sem API</a></li>
+    <li><a href="#s6">6. A ideia por trás de tudo: da conta de luz à placa solar</a></li>
+    <li class="pt">Parte II · O estudo técnico</li>
+    <li><a href="#s7">7. Método de pesquisa</a></li>
+    <li><a href="#s8">8. Hardware e o verdadeiro gargalo</a></li>
+    <li><a href="#s9">9. Escolha do modelo de linguagem</a></li>
+    <li><a href="#s10">10. Velocidade: as alavancas que funcionaram</a></li>
+    <li><a href="#s11">11. Inteligência: roteador, agente e ferramentas</a></li>
+    <li><a href="#s12">12. Memória: o Obsidian como cérebro do projeto</a></li>
+    <li><a href="#s13">13. Voz</a></li>
+    <li><a href="#s14">14. Segurança, permissões e honestidade</a></li>
+    <li><a href="#s15">15. Configurações avançadas de sistema</a></li>
+    <li><a href="#s16">16. Como estudei: laço de evolução e código aberto</a></li>
+    <li><a href="#s17">17. O que não funcionou</a></li>
+    <li><a href="#s18">18. Limitações e ameaças à validade</a></li>
+    <li class="pt">Parte III · A tese e o futuro</li>
+    <li><a href="#s19">19. O que a experiência me ensinou</a></li>
+    <li><a href="#s20">20. A tese: por que a IA local vai ter o seu momento</a></li>
+    <li><a href="#s21">21. Contrapontos honestos</a></li>
+    <li><a href="#s22">22. Cenários possíveis e o futuro do JARVIS</a></li>
+    <li><a href="#s23">23. Conclusão</a></li>
+    <li><a href="#refs">Referências e glossário</a></li>
   </ol>
-  <div class="box b" style="margin-top:8mm">
-    <p><b>Como ler este documento.</b> Cada seção responde a uma pergunta de pesquisa e separa o que foi <i>medido</i> do que é apenas <i>hipótese</i> ou <i>conhecimento prévio</i>. Os números vêm do diário de bordo e dos relatórios de teste do próprio projeto; onde a amostra é pequena ou o teste tem limite, isso está dito ao lado do número.</p>
-  </div>
 </section>
 
 <!-- ================= RESUMO ================= -->
-<h1><span class="n">·</span> Resumo</h1>
-<p>Modelos de linguagem de grande porte costumam ser usados como serviço na nuvem. Este estudo investiga a alternativa oposta: <b>fazer um assistente pessoal funcionar 100% localmente</b>, em um computador doméstico (AMD Ryzen 7 5700G, 16 GB de RAM, sem placa de vídeo dedicada), sem enviar dados do usuário a terceiros. O objeto de estudo é o JARVIS, sistema construído ao longo de três semanas que combina um modelo de linguagem local (Ollama), reconhecimento e síntese de voz, um agente que chama ferramentas, controle de dispositivos (iluminação, mídia, arquivos, computadores) e acesso remoto seguro pelo celular.</p>
-<p>A pergunta central foi: <i>até onde um modelo de 4 a 8 bilhões de parâmetros, em hardware modesto, consegue ser um assistente útil, rápido e confiável, e o que precisa ser feito em volta dele (engenharia, não só o modelo) para isso acontecer?</i> Para responder, o trabalho adotou um ciclo de <b>hipótese, medição, decisão e registro</b>, com 832 testes automatizados, benchmarks próprios e um diário de sessões.</p>
-<p>Os principais resultados são: (i) a velocidade da geração de texto é limitada pela <b>largura de banda da memória</b> (≈ 47 GB/s exigidos contra 43 GB/s medidos), não pela quantidade de RAM; (ii) trocar o modelo por um mais eficiente reduziu o tempo por mensagem do agente de <b>23,5 s para 13,4 s</b> (1,75×) sem perda de acerto na escolha de ferramentas; (iii) o erro de palavras do reconhecimento de voz caiu de <b>28,4% para 12,6%</b> apenas ajustando a configuração, enquanto modelos maiores ficaram mais lentos e não mais precisos; (iv) um roteador de intenções em código comum, sem IA, resolve os comandos básicos em milissegundos; (v) a <b>decodificação especulativa</b> triplicou a velocidade apenas em tarefas de cópia (2,98×) e quase não alterou o texto livre (1,08×); e (vi) sistemas de IA com poder de ação <b>mentem</b>: um incidente real em 21/10/2026 originou uma camada de verificação que confere o que o assistente diz contra o que o código de fato executou.</p>
-<p>O estudo também registra <b>resultados negativos</b> (seis ideias descartadas ou adiadas com evidência), por entender que saber o que não vale a pena fazer é parte do resultado científico.</p>
+<h1 id="resumo" style="page-break-before:avoid;break-before:avoid"><span class="n">·</span> Resumo</h1>
+<p>Em 4 de outubro de 2026 comecei a construir o JARVIS: uma inteligência artificial pessoal que roda <b>inteiramente no meu computador</b>, sem depender de serviços na nuvem. A inspiração foi o assistente do Homem de Ferro, uma IA que conversa, entende o ambiente e executa ações. O objetivo real foi outro: descobrir do que uma IA generativa feita por mim é capaz e entender, na prática, como esses sistemas funcionam, falham e podem ser melhorados.</p>
+<p>Em três semanas o JARVIS passou a falar e ouvir, controlar a iluminação da memória RAM, abrir aplicativos, integrar um PC, um notebook, um tablet e um celular em um só setup e ser operado, pelo celular, de qualquer lugar. Ao bater nos limites de um modelo pequeno em hardware doméstico, decidi expandi-lo com IAs de nuvem, mas <b>por delegação, sem usar API</b>: o JARVIS local continua no comando e consulta modelos maiores como especialistas, com filtro de dados e aprovação.</p>
+<p>O projeto <b>não está terminado</b>; ele é o começo de um sistema de automações pessoais. Este documento conta essa experiência em três partes: a história (Parte I), o estudo técnico com testes próprios e referências (Parte II) e uma tese (Parte III). A tese é que a IA local, hoje ainda limitada, está no mesmo ponto em que a energia solar residencial esteve: investimento inicial alto, benefício claro a longo prazo e uma curva de custo em queda. A conta de luz da distribuidora representa a IA de nuvem por assinatura; a placa solar representa a IA local. As evidências oficiais que reuni apontam que a distância entre a IA de ponta e a que cabe em casa vem diminuindo <a class="c" href="#r19">[19]</a><a class="c" href="#r20">[20]</a>.</p>
 
 <div class="kpis">
-  <div class="kpi"><b>832</b><span>testes automatizados</span></div>
-  <div class="kpi"><b>222</b><span>commits em 12 dias de trabalho</span></div>
-  <div class="kpi"><b>≈ 19,5 mil</b><span>linhas de Python, testes e interface</span></div>
-  <div class="kpi"><b>1,75×</b><span>menos tempo por mensagem após a troca de modelo</span></div>
+  <div class="kpi"><b>832</b><span>testes automatizados passando</span></div>
+  <div class="kpi"><b>+220</b><span>commits em 12 dias de trabalho</span></div>
+  <div class="kpi"><b>4</b><span>aparelhos unidos: PC, notebook, tablet, celular</span></div>
+  <div class="kpi"><b>1,75×</b><span>menos tempo por mensagem após otimizar o modelo</span></div>
 </div>
 
-<!-- ================= 1 INTRODUÇÃO ================= -->
-<h1><span class="n">1.</span> Introdução, problema e objetivos</h1>
-<h2>1.1 Contexto</h2>
-<p>Assistentes como os populares serviços de chat são potentes, mas dependem de internet, têm custo por uso e enviam o conteúdo das conversas a servidores externos. Para um assistente que controla a casa, lê arquivos pessoais e opera computadores, isso levanta três questões: <b>privacidade</b> (o que sai da máquina?), <b>autonomia</b> (funciona sem internet e sem assinatura?) e <b>segurança</b> (o que acontece se a IA errar ou for enganada?).</p>
-<p>Ao mesmo tempo, modelos abertos pequenos evoluíram o bastante para rodar em computadores comuns. Surge então uma questão de engenharia pouco explorada em materiais introdutórios: <i>o que de fato limita um assistente local, e como contornar esses limites?</i></p>
+<div class="box b">
+    <p><b>Como ler.</b> A Parte I conta a história e explica a ideia; quem tiver pouco tempo pode ler só ela e a Parte III. A Parte II é o estudo técnico, com testes próprios e teoria. Os números marcados com colchetes, como <a class="c" href="#r19">[19]</a>, levam às fontes da lista de referências; os que não têm colchete vêm das minhas medições, registradas no diário do projeto.</p>
+  </div>
 
-<h2>1.2 Problema e pergunta de pesquisa</h2>
-<div class="box b"><p><b>Pergunta central:</b> é possível construir, com hardware doméstico e apenas modelos abertos, um assistente de IA que seja <b>rápido o suficiente</b>, <b>correto o suficiente</b> e <b>seguro o suficiente</b> para uso diário, e quais decisões de projeto mais contribuem para isso?</p></div>
-<p>Perguntas derivadas, cada uma tratada em uma seção:</p>
-<ol>
-<li><b>Desempenho:</b> o que limita a velocidade de um modelo local e quais técnicas realmente ajudam (seção 5)?</li>
-<li><b>Escolha de modelo:</b> como comparar modelos de forma justa para a tarefa de usar ferramentas (seção 5.2)?</li>
-<li><b>Voz:</b> qual configuração de reconhecimento de fala equilibra precisão e latência (seção 5.4)?</li>
-<li><b>Confiabilidade:</b> como impedir que o assistente afirme ter feito o que não fez (seção 6)?</li>
-<li><b>Segurança:</b> como dar poder de ação a uma IA sem entregar o controle a quem a engana (seção 6.2)?</li>
-</ol>
+<!-- ================= PARTE I ================= -->
+<div class="partpage"><div class="k">Parte I</div><div class="t">A história: de um filme a um setup real</div><div class="rule"></div><div class="d">Como a ideia nasceu, o que eu queria aprender, o que construí em três semanas e por que decidi contar tudo isso como uma pesquisa.</div></div>
 
-<h2>1.3 Objetivos</h2>
-<p><b>Geral.</b> Estudar, de forma experimental, os limites e as boas práticas de IA generativa local aplicada a um assistente com poder de ação.</p>
-<p><b>Específicos.</b> (a) Medir o desempenho do hardware disponível e identificar o gargalo; (b) comparar modelos de linguagem por critérios mensuráveis; (c) avaliar técnicas de aceleração e de economia de memória; (d) projetar e testar mecanismos de segurança e de honestidade; (e) documentar decisões, inclusive as descartadas, de modo reprodutível.</p>
+<h1 id="s1"><span class="n">1.</span> O ponto de partida: o JARVIS do Homem de Ferro</h1>
+<p>No filme <i>Homem de Ferro</i> (2008) <a class="c" href="#r30">[30]</a>, Tony Stark conversa com uma inteligência artificial chamada J.A.R.V.I.S., sigla de <i>Just A Rather Very Intelligent System</i>. Ela entende o que ele fala, sabe o estado de tudo à sua volta (a oficina, a armadura, os sistemas), executa tarefas por comando de voz, faz simulações e lembra do contexto do que ele está fazendo. Nos filmes seguintes ele ganha uma sucessora, a FRIDAY (Sexta-Feira, na versão brasileira), e a própria base do JARVIS dá origem ao Visão.</p>
+<p>Foi essa a ideia que escolhi como ponto de partida: <b>ter um assistente pessoal inteligente e poderoso que ajuda no dia a dia</b>. Não uma cópia do filme, que seria impossível, mas uma aproximação honesta dele no mundo real. Por isso o projeto se chama JARVIS, e os nomes dos módulos vêm do mesmo universo: o <b>Protocolo Sexta-Feira</b> é o modo que une meus aparelhos em uma mesa só, e a <b>Visão</b> é o módulo em que o JARVIS conversa com um modelo mais poderoso na nuvem, um aliado mais capaz que ele.</p>
+<div class="quote">No filme, o JARVIS é inteligente porque tem acesso a tudo. No mundo real, a pergunta que me interessou foi: quanta inteligência cabe em um computador comum, em casa, sem depender de ninguém?</div>
 
-<h2>1.4 Relevância</h2>
-<p>O tema une várias áreas da computação: sistemas operacionais e hardware (memória, GPU integrada), aprendizado de máquina (modelos, quantização), engenharia de software (testes, arquitetura), segurança (injeção de comandos, autenticação) e interação humano-computador (voz, interface). É um problema aberto da indústria: como tornar agentes de IA <i>confiáveis</i>, não apenas capazes.</p>
-
-<!-- ================= 2 FUNDAMENTAÇÃO ================= -->
-<h1><span class="n">2.</span> Fundamentação teórica</h1>
-<h2>2.1 Modelos de linguagem e a previsão do próximo token</h2>
-<p>Um modelo de linguagem (LLM) calcula, a partir de um texto, a probabilidade de cada próximo <i>token</i> (pedaço de palavra) e escolhe um, repetindo o processo. A arquitetura dominante, o <i>Transformer</i> (Vaswani et al., 2017), usa um mecanismo de atenção que relaciona todos os tokens do contexto. Tudo o que parece conversa, raciocínio ou programação emerge desse laço. Dois parâmetros importam muito na prática: a <b>janela de contexto</b> (quantos tokens o modelo enxerga de uma vez; neste projeto, 8.192) e a <b>temperatura</b> (quanto sorteio entra na escolha; valor baixo, 0,2, foi usado quando o modelo precisa escolher ferramentas, para ser previsível).</p>
-
-<h2>2.2 Parâmetros, quantização e memória</h2>
-<p>Um modelo “7b” tem 7 bilhões de parâmetros. Em 16 bits ocuparia cerca de 14 GB; <b>quantizado</b> a aproximadamente 4 a 5 bits por parâmetro, o mesmo modelo ocupa 4,7 GB, ao custo de pequena perda de qualidade. A regra prática usada no estudo é: <i>memória ≈ parâmetros × bits ÷ 8</i>. A quantização é o que torna possível rodar modelos úteis em 16 GB de RAM.</p>
-
-<h2>2.3 Treino e inferência; o que “IA local” realmente significa</h2>
-<p>O <i>treino</i> ajusta bilhões de parâmetros com trilhões de tokens e exige milhares de GPUs; ninguém faz isso em casa. A <i>inferência</i> usa o modelo já treinado, e é isso que o motor <b>Ollama</b> (baseado no <code>llama.cpp</code>) faz neste projeto. “IA local” significa que a inferência acontece no computador do usuário: nenhum texto precisa sair da máquina. O Ollama não é uma IA; é o servidor que carrega e executa modelos.</p>
-
-<h2>2.4 O gargalo é a memória, não a conta</h2>
-<p>Para gerar cada token, o processador precisa <b>ler todos os pesos ativos do modelo</b> da memória. Logo, a velocidade máxima é aproximadamente <i>largura de banda ÷ tamanho do modelo</i>. Com um modelo de 4,7 GB a 10 tokens/s, são ≈ 47 GB/s, quase o teto de uma memória DDR4 de dois canais. Essa observação, confirmada experimentalmente na seção 5.1, explica por que mais RAM livre não acelera o modelo, e por que modelos do tipo <i>mistura de especialistas</i> (que leem poucos pesos por token) são promissores.</p>
-
-<h2>2.5 Agentes: como a IA “faz coisas”</h2>
-<p>Um LLM só produz texto. Um <b>agente</b> é um programa em volta dele que (1) descreve ao modelo um conjunto de <i>ferramentas</i> (funções), (2) executa a ferramenta que o modelo pedir e (3) devolve o resultado ao modelo, em laço. Esse padrão, formalizado em trabalhos como ReAct (Yao et al., 2022), é o que permite “apagar as luzes da RAM” ou “abrir o navegador”. Ele cria um novo problema: o modelo pode <b>narrar uma ação sem executá-la</b>, ou executar a ação errada. Esse risco é o fio condutor das seções 5 e 6.</p>
-
-<h2>2.6 Técnicas de aceleração e de memória relevantes</h2>
+<h1 id="s2"><span class="n">2.</span> O que eu quis aprender e o que este documento é</h1>
+<h2>2.1 O objetivo real</h2>
+<p>Construir uma IA própria foi um meio, não o fim. O que eu realmente queria era:</p>
 <ul>
-<li><b>Decodificação especulativa</b> (Leviathan et al., 2023): um “rascunho” barato propõe vários tokens e o modelo principal os verifica de uma vez. Ajuda quando as propostas são aceitas com frequência.</li>
-<li><b>Cache de prefixo:</b> reaproveitar o processamento da parte fixa do prompt.</li>
-<li><b>Memória em camadas</b> (Packer et al., 2023, MemGPT): núcleo sempre presente, histórico pesquisável e arquivo de longo prazo.</li>
-<li><b>Reflexão após falha</b> (Shinn et al., 2023, Reflexion): usar o erro como informação para a tentativa seguinte.</li>
+<li><b>Ver do que uma IA é capaz</b> quando eu a monto peça por peça, em vez de apenas usar um serviço pronto;</li>
+<li><b>Entender IA generativa e aprendizado de máquina na prática</b>: o que é um modelo de linguagem, por que ele é lento ou rápido, por que ele erra, como se mede se ele melhorou;</li>
+<li><b>Explorar a IA local</b>, aquela que roda na minha máquina, e descobrir quais são os seus limites reais hoje.</li>
 </ul>
+<h2>2.2 Um projeto não finalizado</h2>
+<p>É importante dizer logo: <b>o JARVIS não está finalizado, e não é esse o ponto</b>. Ele é um começo, um futuro de automatizações e de aprimoramento de tarefas pessoais que vou continuar construindo. O que fiz até aqui já gerou muita coisa para aprender, e decidi parar um momento para <b>registrar toda a experiência vivida</b>: o que tentei, o que funcionou, o que errei e o que concluí. Por isso apresento o trabalho como uma pesquisa e não como um aplicativo pronto ou um código aberto: o valor está no que descobri, não em um produto final.</p>
+<h2>2.3 Como cada parte está organizada</h2>
+<table>
+<tr><th style="width:32mm">Parte</th><th>O que responde</th></tr>
+<tr><td>I. A história</td><td>De onde veio a ideia, o que o sistema faz hoje e por que escolhi a combinação “IA local + delegação à nuvem”</td></tr>
+<tr><td>II. O estudo técnico</td><td>Como medi, o que testei, o que melhorou e o que não adiantou, em velocidade, inteligência, memória, voz, segurança e permissões</td></tr>
+<tr><td>III. A tese</td><td>O que aprendi e por que acredito que a IA local pode vir a ser uma ferramenta de uso pessoal comum, com fontes oficiais</td></tr>
+</table>
 
-<h2>2.7 Segurança de agentes</h2>
-<p>Quando texto de fora (um arquivo, uma página, um e-mail) é lido pelo modelo, ele pode conter instruções disfarçadas. Esse ataque, chamado <i>injeção de prompt indireta</i> (Greshake et al., 2023), é a principal ameaça a agentes com poder de ação. A defesa não pode depender de o modelo “ser esperto”: precisa estar em código, fora do modelo.</p>
+<h1 id="s3"><span class="n">3.</span> Três semanas de projeto</h1>
+<p>Esta é a história na ordem em que aconteceu, contada pelo que o diário e o histórico do projeto registram.</p>
+<figure>
+<img class="full" src="img/linha-do-tempo.svg" alt="Commits por dia">
+<div class="cap"><b>Figura 1.</b> Atividade do projeto por dia (commits no Git). O dia 18/10 foi o mais intenso, com 69 commits. Os rótulos marcam os marcos de cada fase.</div>
+</figure>
 
-<!-- ================= 3 METODOLOGIA ================= -->
-<h1><span class="n">3.</span> Metodologia</h1>
-<h2>3.1 Natureza do estudo</h2>
-<p>Pesquisa aplicada, de abordagem <b>experimental e quantitativa</b>, com estudo de caso único (o sistema JARVIS). O trabalho segue o ciclo abaixo, repetido para cada questão de desempenho ou de qualidade:</p>
+<h2>Semana 1 (4 a 11 de outubro): fazer uma IA rodar em casa</h2>
+<p>Comecei pelo mais básico: instalar o <b>Ollama</b>, o motor que executa modelos de linguagem na minha máquina. Como o comando <code>sudo</code> pedia senha, instalei sem privilégio de administrador, em uma pasta do usuário. Em seguida montei um servidor em Python (FastAPI) com conversa, histórico em banco de dados e resposta em <i>streaming</i>, palavra por palavra. Depois vieram os primeiros resultados que me empolgaram: a <b>voz</b>, com um modelo que transcreve a minha fala e outro que fala de volta, e o <b>controle da iluminação da memória RAM</b>, em que eu pedia uma cor e ela mudava no hardware de verdade.</p>
+<p>O primeiro problema sério apareceu logo: o modelo <b>mentia</b>. Pedia “apaga as luzes” e ele respondia “pronto” <i>sem chamar a ferramenta que apaga as luzes</i>. Medi: em sessões que começavam com uma conversa e depois pediam ações, ele chamava a ferramenta certa em apenas 5 de 15 tentativas. Criei exemplos de apoio, regras no prompt e um verificador que reenviava o pedido quando a resposta não trazia a ação; o resultado subiu para 15 de 15. Foi a minha primeira lição sobre IA com poder de ação: <b>o modelo diz o que parece certo, não o que fez</b>.</p>
+<p>Também descobri que mandar tudo para o modelo era lento e impreciso. Mudar uma cor levava cerca de 4 segundos e “azul claro” saía como ciano, porque o modelo “chutava” os números da cor. A solução foi um <b>roteador de intenções em código comum</b>, sem IA, para tudo o que é previsível. No fim da semana liguei o acesso remoto seguro pelo celular (Tailscale) e transformei o painel em um aplicativo instalável.</p>
+
+<h2>Semana 2 (11 a 18 de outubro): unir os aparelhos e blindar</h2>
+<p>Nesta fase nasceu o <b>Protocolo Sexta-Feira</b>. A ideia: o PC vira o “data center” que roda a IA, sem tela, e a minha mesa é o notebook. O áudio do PC passa a sair no fone do notebook, e o teclado e o mouse do notebook passam a controlar o PC. Foi também a semana de dar mais poder ao JARVIS <b>com cuidado</b>: criei um registro de aparelhos com níveis de confiança, níveis de permissão por ferramenta, auditoria de tudo o que ele faz e aprovação por digital. Passei a trabalhar com duas sessões do assistente de programação em paralelo, uma de desenvolvimento e outra de treino e comparação, e escrevi um protocolo para que não se atropelassem.</p>
+<p>Em 16/10 comecei a desenhar a estratégia das três IAs (seção 5). O dia 18 foi o mais intenso: pareamento de aparelhos com digital, terminal pelo celular, conversa de voz ao vivo, nova interface do aplicativo e a ativação da GPU integrada para acelerar o modelo.</p>
+
+<h2>Semana 3 (18 a 25 de outubro): medir, trocar o modelo e quebrar a cara</h2>
+<p>Passei da construção para a pesquisa: medi o gargalo da memória, testei técnicas de aceleração, comparei modelos e descartei muitas ideias com dados (Parte II). Em 21/10 troquei o modelo principal por um mais rápido. No mesmo dia houve um incidente: o computador congelou com a memória em 96% e o JARVIS, tentando se consertar, fez uma sequência de tentativas erradas, afirmou coisas que não tinha feito e chegou a reiniciar o PC ao ler uma frase minha que era só um relato. Dessa falha nasceu a <b>camada de honestidade</b> (seção 14), talvez a parte mais importante do que aprendi. Em 22/10 criei a <b>Visão</b>, e em 25/10 corrigi o boot do tablet.</p>
+
+<h1 id="s4"><span class="n">4.</span> O que o JARVIS é hoje: um setup físico controlado pelo celular</h1>
+<h2>4.1 Os quatro aparelhos e o papel de cada um</h2>
+<p>O JARVIS não é um programa em uma máquina: é um conjunto de aparelhos que trabalham juntos, ligados por uma rede privada. Cada um tem uma função:</p>
+<figure>
+<svg viewBox="0 0 700 330" width="100%" role="img" aria-label="Aparelhos do setup e a nuvem">
+ <g font-family="DejaVu Sans, sans-serif" font-size="12" text-anchor="middle">
+  <rect x="215" y="10" width="270" height="60" rx="10" fill="#fff" stroke="#9aa8b5" stroke-dasharray="6 4"/>
+  <text x="350" y="32" font-weight="700">IAs de nuvem (opcional)</text>
+  <text x="350" y="50" font-size="11" fill="#5b6b7a">Claude e Gemini, por delegação, sem API</text>
+  <rect x="215" y="110" width="270" height="100" rx="12" fill="#e8f3fa" stroke="#0b6fa4" stroke-width="2"/>
+  <text x="350" y="133" font-weight="700" fill="#0b6fa4">PC: o data center</text>
+  <text x="350" y="151" font-size="11">Modelo de linguagem local (Ollama)</text>
+  <text x="350" y="166" font-size="11">Servidor, voz, ferramentas, segurança</text>
+  <text x="350" y="181" font-size="11">Funciona sem tela (headless)</text>
+  <text x="350" y="198" font-size="10.5" fill="#5b6b7a">O “cérebro”: aqui a IA realmente roda</text>
+  <rect x="10" y="230" width="190" height="90" rx="10" fill="#f2f6f9" stroke="#9aa8b5"/>
+  <text x="105" y="252" font-weight="700">Notebook: a mesa</text>
+  <text x="105" y="270" font-size="11">Teclado, mouse e fone</text>
+  <text x="105" y="285" font-size="11">Áudio do PC chega aqui</text>
+  <text x="105" y="300" font-size="11">Controla o PC (Sexta-Feira)</text>
+  <rect x="255" y="250" width="190" height="70" rx="10" fill="#f2f6f9" stroke="#9aa8b5"/>
+  <text x="350" y="272" font-weight="700">Tablet: o rosto</text>
+  <text x="350" y="290" font-size="11">Supervisão: mostra o que</text>
+  <text x="350" y="305" font-size="11">o setup está fazendo</text>
+  <rect x="500" y="230" width="190" height="90" rx="10" fill="#fdf6ea" stroke="#e08a1e" stroke-width="2"/>
+  <text x="595" y="252" font-weight="700" fill="#a85f00">Celular: o controle</text>
+  <text x="595" y="270" font-size="11">App principal do JARVIS</text>
+  <text x="595" y="285" font-size="11">Comanda tudo, de qualquer</text>
+  <text x="595" y="300" font-size="11">lugar, e aprova com a digital</text>
+  <g stroke="#0b6fa4" stroke-width="1.6" fill="none">
+   <line x1="350" y1="70" x2="350" y2="110" stroke-dasharray="5 4" stroke="#9aa8b5"/>
+   <line x1="270" y1="210" x2="150" y2="230"/><line x1="350" y1="210" x2="350" y2="250"/><line x1="430" y1="210" x2="545" y2="230"/>
+  </g>
+  <text x="165" y="215" font-size="9.5" fill="#5b6b7a">rede privada</text>
+  <text x="472" y="215" font-size="9.5" fill="#5b6b7a">rede privada</text>
+ </g>
+</svg>
+<div class="cap"><b>Figura 2.</b> O setup. Os aparelhos se falam por uma rede privada criptografada (Tailscale, baseada em WireGuard <a class="c" href="#r16">[16]</a>), sem abrir portas na internet. A nuvem é opcional e passa por filtro.</div>
+</figure>
+
+<h2>4.2 O objetivo: operar um setup físico inteiro de qualquer lugar</h2>
+<p>O aplicativo do JARVIS foi pensado para o <b>uso principal no telefone</b>. A meta é conseguir <b>operar e controlar todo um setup físico em casa a partir de qualquer lugar em que eu esteja</b>: estando fora, abro o app e consigo ver a tela do PC ou do notebook ao vivo, rodar um comando, abrir um aplicativo, mudar a iluminação, controlar a música, ligar ou desligar o protocolo que une os aparelhos, reiniciar uma máquina, consertar o tablet quando ele cai e conversar por texto ou por voz. Tudo o que é sensível pede a minha digital antes de executar.</p>
+<figure>
+<div class="shots">
+  <img src="img/app-repouso.png" alt="Repouso">
+  <img src="img/app-pensando.png" alt="Pensando">
+  <img src="img/app-hub.png" alt="Menu de módulos">
+</div>
+<div class="cap" style="text-align:center"><b>Figura 3.</b> O aplicativo no telefone (capturas do modo de demonstração). A esfera mostra o estado: repouso, pensando. À direita, o menu de módulos: conversa, estudo, voz ao vivo, Visão, terminal, supervisão de telas, delegações e autorizações.</div>
+</figure>
+
+<h2>4.3 Os objetivos de automação</h2>
+<table>
+<tr><th style="width:42mm">Objetivo</th><th>O que significa na prática</th></tr>
+<tr><td>Comandos instantâneos e exatos</td><td>O básico (cor da luz, status, abrir site) responde em milissegundos, sem passar pelo modelo</td></tr>
+<tr><td>Consciência do ambiente</td><td>O JARVIS sabe o estado do PC e do notebook (carga, memória, disco, temperatura, bateria) e da própria saúde</td></tr>
+<tr><td>Unir aparelhos diferentes</td><td>PC, notebook, tablet e celular funcionando como uma mesa só (Protocolo Sexta-Feira)</td></tr>
+<tr><td>Operar à distância</td><td>Controlar o setup de qualquer lugar, com segurança, pelo celular</td></tr>
+<tr><td>Delegar o que é difícil</td><td>Chamar IAs maiores na nuvem quando a tarefa exige mais raciocínio</td></tr>
+<tr><td>Aprender continuamente</td><td>Medir, registrar e melhorar a cada ciclo (Parte II)</td></tr>
+</table>
+
+<h1 id="s5"><span class="n">5.</span> Os limites da IA local e a decisão de expandir</h1>
+<h2>5.1 O que descobri sobre os limites</h2>
+<p>Quanto mais medi, mais claro ficou o que um modelo de 4 a 8 bilhões de parâmetros, rodando em um computador comum sem placa de vídeo dedicada, consegue e não consegue fazer. Ele é excelente para comandos, para conversa curta e para decidir qual ferramenta usar. Ele sofre com raciocínio longo, com tarefas de programação e pesquisa e com textos extensos; e cada resposta leva em média 13 segundos, contra poucos segundos de um serviço na nuvem. O limite não é só de “inteligência”: é de memória e de velocidade de leitura dela (Parte II).</p>
+<h2>5.2 A decisão: expandir a IA local com IAs de nuvem, mas sem API</h2>
+<p>Diante desses limites, decidi <b>expandir a força e a capacidade do JARVIS com IAs de nuvem</b>, mas de um jeito específico: <b>sem usar uma API e sim por delegação</b>. Em vez de embutir uma chave de API e pagar por token dentro do meu código, o JARVIS local <i>delega</i> tarefas às ferramentas de linha de comando dos serviços que eu já uso: o Claude Code para o Claude e a CLI do Antigravity para o Gemini. O JARVIS continua no comando, decidindo quando delegar, o que pode sair da minha máquina e o que fazer com a resposta.</p>
+<p>A estratégia ficou assim, em três níveis:</p>
+<figure>
+<svg viewBox="0 0 700 215" width="100%" role="img" aria-label="Hierarquia das três IAs">
+ <g font-family="DejaVu Sans, sans-serif" font-size="12" text-anchor="middle">
+  <rect x="10" y="10" width="215" height="130" rx="10" fill="#e8f3fa" stroke="#0b6fa4" stroke-width="2"/>
+  <text x="117" y="32" font-weight="700" fill="#0b6fa4">1. JARVIS (local)</text>
+  <text x="117" y="52" font-size="11">Reflexos e controle físico</text>
+  <text x="117" y="67" font-size="11">Guarda os dados sensíveis</text>
+  <text x="117" y="82" font-size="11">Decide quem recebe a tarefa</text>
+  <text x="117" y="97" font-size="11">Autoriza ou pede minha aprovação</text>
+  <text x="117" y="125" font-size="10.5" fill="#5b6b7a">gratuito, privado, sempre ligado</text>
+  <rect x="242" y="10" width="215" height="130" rx="10" fill="#fdf6ea" stroke="#e08a1e" stroke-width="2"/>
+  <text x="350" y="32" font-weight="700" fill="#a85f00">2. Claude (nuvem)</text>
+  <text x="350" y="52" font-size="11">Raciocínio profundo, código</text>
+  <text x="350" y="67" font-size="11">e análise longa</text>
+  <text x="350" y="82" font-size="11">Módulo “Visão” no app</text>
+  <text x="350" y="97" font-size="11">Não recebe senhas</text>
+  <text x="350" y="125" font-size="10.5" fill="#5b6b7a">poderoso, mas com cota</text>
+  <rect x="475" y="10" width="215" height="130" rx="10" fill="#f2f6f9" stroke="#9aa8b5" stroke-width="2"/>
+  <text x="582" y="32" font-weight="700">3. Gemini (nuvem)</text>
+  <text x="582" y="52" font-size="11">Trabalho braçal e volumoso</text>
+  <text x="582" y="67" font-size="11">Resumos e pesquisa</text>
+  <text x="582" y="82" font-size="11">“Modo estudo” (professor)</text>
+  <text x="582" y="97" font-size="11">Poupa a cota do Claude</text>
+  <text x="582" y="125" font-size="10.5" fill="#5b6b7a">contexto longo, cota própria</text>
+  <text x="350" y="172" font-size="11" fill="#16202b">Regra firme: a nuvem devolve texto, nunca ordens. Quem manda sou eu.</text>
+  <text x="350" y="190" font-size="11" fill="#16202b">Só sai da máquina o que um filtro em código autoriza (nível A: conteúdo público e código do projeto).</text>
+ </g>
+</svg>
+<div class="cap"><b>Figura 4.</b> Hierarquia de confiança: local, Claude e Gemini. A ordem reflete quem guarda os dados sensíveis, não só quem é mais capaz.</div>
+</figure>
+<p>Os controles que implementei em volta dessa delegação: um <b>filtro de saída</b> que decide em código o que pode sair do PC; <b>cota própria</b> para o Gemini (300 mil tokens por janela de 5 horas e 1,5 milhão por semana), com bloqueio automático quando o serviço avisa que o limite chegou; <b>cache de 6 horas</b> para não repetir o mesmo pedido; um painel de <b>Delegações</b> que mostra quem executou cada tarefa; e uma regra que impede qualquer IA de me dar ordens por intermédio do JARVIS.</p>
+<p>O resultado é o que chamo de uma <b>“IA Super Assistente”</b>, a versão real, e mais modesta, do que o JARVIS dos filmes representa: o assistente local cuida dos reflexos, da privacidade e do controle físico e, quando preciso de muita inteligência, chama um especialista, como Tony Stark com todos os recursos à disposição.</p>
+
+<h1 id="s6"><span class="n">6.</span> A ideia por trás de tudo: da conta de luz à placa solar</h1>
+<p>Para explicar por que insisto na IA local mesmo sabendo que hoje ela perde em velocidade e em capacidade, uso uma comparação do dia a dia.</p>
+<div class="box b"><p><b>A analogia.</b> Hoje as IAs das grandes empresas, que vêm da nuvem e são serviços pagos por mensalidade, são como a <b>conta de luz</b> da concessionária (a “Light”, por exemplo): uma grande empresa domina o mercado, cobra todo mês e dá a sensação de aprisionamento. Do outro lado está a defesa do uso de <b>placas solares</b>, que equivalem às IAs locais: pedem um investimento inicial alto, mas, a longo prazo, ele é pago pela economia na conta, e a energia passa a ser sua.</p></div>
+<table>
+<tr><th style="width:34mm">Aspecto</th><th>Conta de luz (IA de nuvem)</th><th>Placa solar (IA local)</th></tr>
+<tr><td>Custo</td><td>Mensalidade contínua, definida pelo fornecedor</td><td>Investimento inicial; depois, custo marginal baixo</td></tr>
+<tr><td>Dependência</td><td>Alta: sem o serviço, sem a IA</td><td>Baixa: funciona offline e sem assinatura</td></tr>
+<tr><td>Privacidade</td><td>Seus dados passam pelos servidores da empresa</td><td>Seus dados ficam em casa</td></tr>
+<tr><td>Controle</td><td>A empresa decide modelo, preço e regras</td><td>Eu escolho o modelo e as regras</td></tr>
+<tr><td>Desempenho hoje</td><td>Muito alto</td><td>Ainda limitado (a Parte II mede quanto)</td></tr>
+<tr><td>Tendência</td><td>Preço por uso em queda, dependência permanece</td><td>Custo do hardware e tamanho dos modelos em queda (Parte III)</td></tr>
+</table>
+<p>A analogia tem um detalhe que considero decisivo e que descobri sem planejar: <b>um sistema solar residencial normalmente continua ligado à rede da concessionária</b>. A lei brasileira prevê esse modelo, com créditos pela energia injetada na rede <a class="c" href="#r22">[22]</a>. É exatamente a arquitetura do JARVIS: <b>local primeiro, nuvem quando preciso</b>. A minha tese não é que a nuvem seja ruim; é que <b>depender 100% dela é um risco</b> e que a opção de ter a sua própria IA deveria existir e ser exercida. A Parte III volta a essa analogia com os dados oficiais.</p>
+
+<!-- ================= PARTE II ================= -->
+<div class="partpage"><div class="k">Parte II</div><div class="t">O estudo técnico</div><div class="rule"></div><div class="d">Como medi, o que testei e o que aprendi sobre velocidade, inteligência, memória, voz, segurança, permissões e configuração de sistema, com testes próprios e a teoria que os sustenta.</div></div>
+
+<h1 id="s7"><span class="n">7.</span> Método de pesquisa</h1>
+<h2>7.1 A pergunta técnica</h2>
+<div class="box b"><p><b>Pergunta central:</b> é possível construir, com hardware doméstico e apenas modelos abertos, um assistente de IA <b>rápido</b>, <b>correto</b> e <b>seguro</b> o suficiente para uso diário, e quais decisões de projeto mais contribuem para isso?</p></div>
+<h2>7.2 Ciclo de trabalho</h2>
 <figure>
 <svg viewBox="0 0 700 92" width="100%" role="img" aria-label="Ciclo: observar, hipótese, medir, decidir, registrar">
  <defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#5b6b7a"/></marker></defs>
@@ -187,119 +325,53 @@ figure{margin:3mm 0;break-inside:avoid}
  </g>
  <g stroke="#5b6b7a" stroke-width="1.5" marker-end="url(#a)"><line x1="121" y1="46" x2="148" y2="46"/><line x1="266" y1="46" x2="293" y2="46"/><line x1="411" y1="46" x2="438" y2="46"/><line x1="556" y1="46" x2="583" y2="46"/></g>
 </svg>
-<div class="cap"><b>Figura 1.</b> Ciclo de trabalho adotado. O registro final inclui o que foi descartado.</div>
+<div class="cap"><b>Figura 5.</b> Ciclo adotado para cada questão de desempenho ou qualidade. O registro final inclui o que foi descartado.</div>
 </figure>
-
-<h2>3.2 Ambiente experimental</h2>
+<h2>7.3 Ambiente experimental</h2>
 <table>
 <tr><th>Item</th><th>Especificação</th></tr>
 <tr><td>Processador</td><td>AMD Ryzen 7 5700G (8 núcleos, 16 threads), gráficos integrados Vega 8</td></tr>
-<tr><td>Memória</td><td>14,3 GB utilizáveis (DDR4 de dois canais); a GPU integrada pode usar até 7,17 GB do sistema (GTT)</td></tr>
+<tr><td>Memória</td><td>14,3 GB utilizáveis, DDR4 de dois canais; a GPU integrada pode usar até 7,17 GB do sistema (GTT)</td></tr>
 <tr><td>Sistema</td><td>Ubuntu 24.04 LTS; Python 3.14; ambiente virtual isolado</td></tr>
-<tr><td>Motor de inferência</td><td>Ollama 0.35.1 (<code>llama.cpp</code>), com a GPU integrada via Vulkan</td></tr>
-<tr><td>Voz</td><td>Faster-Whisper (reconhecimento) e Piper (síntese), ambos locais</td></tr>
-<tr><td>Servidor / interface</td><td>FastAPI (HTTP e WebSocket); aplicativo web instalável (PWA)</td></tr>
+<tr><td>Motor de inferência</td><td>Ollama 0.35.1 <a class="c" href="#r27">[27]</a> sobre o <code>llama.cpp</code> <a class="c" href="#r18">[18]</a>, com a GPU integrada via Vulkan</td></tr>
+<tr><td>Voz</td><td>Faster-Whisper (reconhecimento, baseado no Whisper <a class="c" href="#r7">[7]</a>) e Piper (síntese), ambos locais</td></tr>
+<tr><td>Servidor e interface</td><td>FastAPI (HTTP e WebSocket); aplicativo web instalável (PWA)</td></tr>
 </table>
-
-<h2>3.3 Instrumentos de medição</h2>
+<h2>7.4 Instrumentos de medição</h2>
 <ul>
-<li><b>Bancadas de teste próprias</b>: <code>bench_modelos.py</code> (12 casos de escolha de ferramenta), <code>bench_agent.py</code> (10 mensagens em uma mesma sessão, com ferramentas simuladas), <code>bench_spec.py</code> (decodificação especulativa), <code>bench_kv.py</code> (cache), <code>bench_voz.py</code> (reconhecimento de fala).</li>
-<li><b>Suíte de 832 testes automatizados</b> (pytest), com o modelo de linguagem simulado para que os testes sejam determinísticos.</li>
-<li><b>Registro de auditoria</b> de toda ação executada pelo assistente, usado para conferir o que ele <i>disse</i> contra o que <i>fez</i>.</li>
-<li><b>Diário de sessões</b> e documentos de decisão (cerca de 40 notas), versionados em Git (222 commits).</li>
+<li><b>Bancadas de teste próprias</b>: <code>bench_modelos.py</code> (12 casos de escolha de ferramenta), <code>bench_agent.py</code> (agente completo em 10 mensagens), <code>bench_spec.py</code> (decodificação especulativa), <code>bench_kv.py</code> (cache), <code>bench_igpu.py</code> (GPU integrada) e <code>bench_voz.py</code> (fala).</li>
+<li><b>832 testes automatizados</b> (pytest), com o modelo simulado para serem determinísticos.</li>
+<li><b>Registro de auditoria</b> de toda ação executada, usado para conferir o que o assistente <i>disse</i> contra o que <i>fez</i>.</li>
+<li><b>Diário de sessões</b> e cerca de 40 notas de decisão, versionadas em Git, organizadas em um cofre do Obsidian (seção 12).</li>
 </ul>
-
-<h2>3.4 Princípios de rigor adotados</h2>
+<h2>7.5 Princípios de rigor</h2>
 <ol>
-<li><b>Controlar o que se compara.</b> Um primeiro teste de modelos foi <i>invalidado</i> pelo próprio estudo: o prompt de 6.800 tokens era silenciosamente cortado pelo motor (janela de 4.096) e distorceu o resultado. O teste foi refeito com o mesmo formato do agente real.</li>
-<li><b>Declarar o limite de cada número</b> (tamanho da amostra, condições, o que não foi testado).</li>
+<li><b>Controlar o que se compara.</b> Meu primeiro teste de modelos foi invalidado por mim mesmo: o prompt de 6.800 tokens era cortado em silêncio pelo motor (janela de 4.096) e distorceu o resultado. Refiz com o mesmo formato do agente real.</li>
+<li><b>Declarar o limite de cada número</b> (amostra, condições, o que não foi testado).</li>
 <li><b>Preferir reversibilidade:</b> cada mudança de configuração registra como desfazer.</li>
-<li><b>Separar fonte de hipótese:</b> técnicas de artigos citadas de memória são tratadas como ponto de partida, não como fato, até serem medidas.</li>
+<li><b>Separar fonte de hipótese:</b> técnicas de artigos citadas de memória são pontos de partida a medir, não fatos.</li>
 </ol>
 
-<h2>3.5 Declaração de transparência sobre o uso de ferramentas de IA</h2>
-<div class="box"><p>O desenvolvimento do sistema contou com o <b>Claude Code</b> (assistente de programação da Anthropic) como ferramenta de apoio à escrita de código, à pesquisa bibliográfica e à documentação. A definição dos objetivos, as decisões de projeto, a escolha do que adotar ou descartar, a execução dos testes no hardware real e a validação dos resultados foram do autor. Esta transparência é parte do método: o projeto estuda justamente como humanos e IA devem dividir responsabilidades.</p></div>
-
-<!-- ================= 4 ARQUITETURA ================= -->
-<h1><span class="n">4.</span> Arquitetura do sistema estudado</h1>
-<p>O JARVIS é organizado em camadas. A decisão de projeto mais importante é que <b>o modelo de linguagem não é o centro do sistema</b>: ele é consultado só quando necessário, e tudo o que envolve risco é decidido por código determinístico.</p>
-<figure>
-<svg viewBox="0 0 700 430" width="100%" role="img" aria-label="Arquitetura em camadas do JARVIS">
- <g font-family="DejaVu Sans, sans-serif" font-size="12" text-anchor="middle">
-  <!-- interfaces -->
-  <rect x="10" y="10" width="680" height="62" rx="9" fill="#f2f6f9" stroke="#9aa8b5"/>
-  <text x="350" y="29" font-weight="700" fill="#16202b">1. Interfaces</text>
-  <rect x="30" y="38" width="150" height="26" rx="5" fill="#fff" stroke="#0b6fa4"/><text x="105" y="55">App no celular (PWA)</text>
-  <rect x="195" y="38" width="150" height="26" rx="5" fill="#fff" stroke="#0b6fa4"/><text x="270" y="55">Tablet (rosto fixo)</text>
-  <rect x="360" y="38" width="150" height="26" rx="5" fill="#fff" stroke="#0b6fa4"/><text x="435" y="55">Voz ao vivo</text>
-  <rect x="525" y="38" width="150" height="26" rx="5" fill="#fff" stroke="#0b6fa4"/><text x="600" y="55">Terminal / linha de comando</text>
-  <!-- api -->
-  <rect x="10" y="88" width="680" height="40" rx="9" fill="#f2f6f9" stroke="#9aa8b5"/>
-  <text x="350" y="112" font-weight="700">2. API local (FastAPI): HTTP, WebSocket, autenticação por aparelho, digital (WebAuthn)</text>
-  <!-- router vs agent -->
-  <rect x="10" y="144" width="250" height="128" rx="9" fill="#e8f3fa" stroke="#0b6fa4" stroke-width="1.5"/>
-  <text x="135" y="164" font-weight="700" fill="#0b6fa4">3a. Roteador (sem IA)</text>
-  <text x="135" y="184" font-size="11">Regras em código comum</text>
-  <text x="135" y="200" font-size="11">cores, status, sites, arquivos…</text>
-  <text x="135" y="222" font-size="11" font-weight="700">decisão em ≈ 7 ms</text>
-  <text x="135" y="240" font-size="10.5" fill="#5b6b7a">resolve o comum sem gastar</text>
-  <text x="135" y="254" font-size="10.5" fill="#5b6b7a">o modelo de linguagem</text>
-  <rect x="280" y="144" width="410" height="128" rx="9" fill="#fdf6ea" stroke="#e08a1e" stroke-width="1.5"/>
-  <text x="485" y="164" font-weight="700" fill="#a85f00">3b. Agente (modelo local gemma4:e4b via Ollama)</text>
-  <rect x="296" y="176" width="116" height="44" rx="5" fill="#fff" stroke="#e08a1e"/><text x="354" y="194" font-size="11">Seleciona</text><text x="354" y="209" font-size="11">ferramentas</text>
-  <rect x="424" y="176" width="116" height="44" rx="5" fill="#fff" stroke="#e08a1e"/><text x="482" y="194" font-size="11">Laço modelo ↔</text><text x="482" y="209" font-size="11">ferramentas</text>
-  <rect x="552" y="176" width="124" height="44" rx="5" fill="#fff" stroke="#e08a1e"/><text x="614" y="194" font-size="11">Freio contra</text><text x="614" y="209" font-size="11">loops</text>
-  <text x="485" y="244" font-size="10.5" fill="#5b6b7a">histórico com poda, resumo, quadro de pedidos,</text>
-  <text x="485" y="259" font-size="10.5" fill="#5b6b7a">perfil do usuário, respostas em streaming</text>
-  <!-- transversal -->
-  <rect x="10" y="288" width="680" height="46" rx="9" fill="#fbeaea" stroke="#b33a3a" stroke-width="1.5"/>
-  <text x="350" y="308" font-weight="700" fill="#8a2323">4. Camadas transversais, em código (nunca dependem do modelo)</text>
-  <text x="350" y="324" font-size="11">Permissões por nível · Auditoria · Aprovação com digital · Honestidade (confere fala × ação) · Defesa contra injeção</text>
-  <!-- skills -->
-  <rect x="10" y="350" width="470" height="70" rx="9" fill="#f2f6f9" stroke="#9aa8b5"/>
-  <text x="245" y="369" font-weight="700">5. Habilidades (ferramentas)</text>
-  <text x="245" y="387" font-size="11">Luz da RAM (OpenRGB) · Mídia (MPRIS) · Sistema e sites</text>
-  <text x="245" y="403" font-size="11">Arquivos · Terminal · Sexta Feira (PC+notebook+tablet) · Tablet</text>
-  <rect x="495" y="350" width="195" height="70" rx="9" fill="#f2f6f9" stroke="#9aa8b5" stroke-dasharray="5 4"/>
-  <text x="592" y="369" font-weight="700">6. Nuvem opcional</text>
-  <text x="592" y="387" font-size="11">Claude e Gemini, só mediante</text>
-  <text x="592" y="403" font-size="11">filtro de dados e aprovação</text>
- </g>
-</svg>
-<div class="cap"><b>Figura 2.</b> Arquitetura em camadas. O roteador sem IA (azul) e as camadas de segurança (vermelho) são código comum; o modelo (laranja) é consultado somente quando as regras não resolvem.</div>
-</figure>
-
-<h2>4.1 Por que um roteador sem IA?</h2>
-<p>No início, todo comando passava pelo modelo. Mudar a cor da iluminação levava cerca de 4 segundos e a cor saía errada (“azul claro” virava ciano), porque o modelo “chutava” os números. A solução foi mover para código o que é <i>determinístico</i>: uma tabela de cores e um conjunto de regras de intenção. Resultado: o comando passou a levar cerca de 1 segundo ponta a ponta e a decisão em si, depois de otimizada, caiu de 0,62 s para <b>7 ms</b>. A lição geral: <i>usar IA onde há ambiguidade e código onde há regra</i>.</p>
-
-<h2>4.2 O agente com ferramentas</h2>
-<p>As funções disponíveis (cerca de 36 ferramentas) são descritas ao modelo por esquemas. O agente filtra quais ferramentas mostrar a cada pedido (<code>select_tools</code>), porque cada esquema consome contexto e atenção. O laço roda no máximo 5 rodadas e um <i>freio contra loops</i> bloqueia a terceira chamada idêntica ou um ciclo A-B-A-B; depois de dois bloqueios, o modelo perde as ferramentas e responde só em texto.</p>
-
-<h2>4.3 Voz de ponta a ponta</h2>
-<p>O microfone do celular é capturado em 16 kHz, a fala é detectada no próprio aparelho (piso de ruído adaptativo, 360 ms de pré-roll), enviada ao servidor, transcrita pelo Whisper, respondida pelo modelo em streaming e falada <i>frase a frase</i> pelo Piper, o que permite começar a falar antes de a resposta terminar. Falar por cima interrompe a resposta (<i>barge-in</i>).</p>
-
-<h2>4.4 Acesso remoto</h2>
-<p>O celular acessa o servidor doméstico por uma rede privada (Tailscale/WireGuard), sem abrir portas na internet. Cada aparelho é pareado por código de uso único, recebe credencial própria e um token que vence às 04:00; ações sensíveis exigem a <b>digital</b> (WebAuthn/passkey).</p>
-
-<!-- ================= 5 EXPERIMENTOS ================= -->
-<h1><span class="n">5.</span> Experimentos e resultados</h1>
-
-<h2>5.1 O gargalo é a largura de banda da memória</h2>
-<p><b>Hipótese.</b> A velocidade de geração é limitada pela leitura dos pesos na memória, não pelo cálculo. <b>Método.</b> Medição direta de leitura de memória (programa em C com OpenMP) variando o número de threads, comparada com a banda exigida pelo modelo.</p>
+<h1 id="s8"><span class="n">8.</span> Hardware e o verdadeiro gargalo</h1>
+<h2>8.1 A teoria: geração limitada pela memória</h2>
+<p>Um modelo de linguagem <i>prevê o próximo token</i> a partir de todo o texto anterior, com base na arquitetura <i>Transformer</i> <a class="c" href="#r1">[1]</a>. Os parâmetros de um modelo “7b” (7 bilhões de números) ocupariam ~14 GB em 16 bits; com <b>quantização</b>, que guarda cada parâmetro com 4 a 5 bits <a class="c" href="#r9">[9]</a><a class="c" href="#r18">[18]</a>, o arquivo cai para 4,7 GB. Regra prática que usei: <i>memória ≈ parâmetros × bits ÷ 8</i>.</p>
+<p>Na geração, cada token novo exige <b>ler todos os pesos ativos da memória</b>. Esse tipo de carga é limitado por <i>largura de banda</i>, não por poder de cálculo, como a análise de custo de inferência de Transformers mostra <a class="c" href="#r10">[10]</a> e como o modelo “roofline” descreve de forma geral <a class="c" href="#r31">[31]</a>. Em consequência, a velocidade máxima é aproximadamente <i>banda ÷ tamanho do modelo</i>.</p>
+<h2>8.2 O teste</h2>
+<p><b>Hipótese.</b> A velocidade de geração é limitada pela leitura da memória. <b>Método.</b> Medi a leitura de memória (programa em C com OpenMP) variando as threads e comparei com a banda exigida pelo modelo.</p>
 <div class="bars">
  <div class="grp">Banda de leitura medida (GB/s) por número de threads</div>
- <div class="row"><div class="lab">1 thread</div><div class="track"><div class="ln"><span class="bar" style="width:17%"></span><span class="val">11,7</span></div></div></div>
- <div class="row"><div class="lab">2 threads</div><div class="track"><div class="ln"><span class="bar" style="width:35%"></span><span class="val">23,4</span></div></div></div>
- <div class="row"><div class="lab">4 threads</div><div class="track"><div class="ln"><span class="bar hi" style="width:65%"></span><span class="val">43,2 (pico)</span></div></div></div>
- <div class="row"><div class="lab">8 threads</div><div class="track"><div class="ln"><span class="bar" style="width:60%"></span><span class="val">40,0</span></div></div></div>
- <div class="row"><div class="lab">16 threads</div><div class="track"><div class="ln"><span class="bar" style="width:46%"></span><span class="val">30,5</span></div></div></div>
+ <div class="row"><div class="lab">1 thread</div><div class="track"><div class="ln"><span class="bar" style="width:18%"></span><span class="val">11,7</span></div></div></div>
+ <div class="row"><div class="lab">2 threads</div><div class="track"><div class="ln"><span class="bar" style="width:36%"></span><span class="val">23,4</span></div></div></div>
+ <div class="row"><div class="lab">4 threads</div><div class="track"><div class="ln"><span class="bar hi" style="width:66%"></span><span class="val">43,2 (pico)</span></div></div></div>
+ <div class="row"><div class="lab">8 threads</div><div class="track"><div class="ln"><span class="bar" style="width:61%"></span><span class="val">40,0</span></div></div></div>
+ <div class="row"><div class="lab">16 threads</div><div class="track"><div class="ln"><span class="bar" style="width:47%"></span><span class="val">30,5</span></div></div></div>
  <div class="row"><div class="lab">Teto teórico DDR4-3200</div><div class="track"><div class="ln"><span class="bar base" style="width:78%"></span><span class="val">51,2</span></div></div></div>
 </div>
-<div class="cap"><b>Figura 3.</b> Banda de memória medida. O pico (43,2 GB/s, 84% do teórico) é típico do máximo prático e confirma memória de dois canais; usar mais threads que o necessário <i>piora</i> a leitura.</div>
-<p><b>Resultado.</b> Um modelo de 4,7 GB gerando ≈ 10 tokens/s lê ≈ 47 GB/s, praticamente o teto medido. <b>Consequências práticas:</b> (a) mais RAM livre não acelera o modelo atual; (b) para ganhar velocidade é preciso ler menos bytes por token (modelos eficientes ou quantização menor); (c) para ganhar inteligência, modelos maiores custam velocidade. O estudo também registrou que modelos de mistura de especialistas (20 GB ou mais) <b>não cabem</b> nos 14,3 GB de RAM com o sistema em uso.</p>
+<div class="cap"><b>Figura 6.</b> Banda de memória medida. O pico (43,2 GB/s, 84% do teórico) confirma memória de dois canais; usar mais threads do que o necessário piora a leitura.</div>
+<p><b>Resultado.</b> Um modelo de 4,7 GB gerando ≈ 10 tokens/s lê ≈ 47 GB/s, praticamente o teto medido. Consequências práticas: (a) mais RAM livre <b>não acelera</b> o modelo atual; (b) para ganhar velocidade é preciso ler menos bytes por token (modelos eficientes ou quantização menor); (c) mais inteligência com modelos maiores custa velocidade; (d) modelos de mistura de especialistas de 20 GB ou mais <b>não cabem</b> nos 14,3 GB. Mais memória rápida é, portanto, a mudança de hardware mais valiosa para IA local; volto a isso na Parte III.</p>
 
-<h2>5.2 Comparação de modelos para uso de ferramentas</h2>
-<p><b>Método.</b> 12 casos de escolha de ferramenta, montados exatamente como o agente real faz (esquemas filtrados, exemplos, contexto de 8.192 tokens, sem raciocínio estendido). Os casos incluem armadilhas, como “<i>eu abri o gmail ontem</i>” (relato, não pedido) e “<i>não abre o spotify</i>” (negação).</p>
+<h1 id="s9"><span class="n">9.</span> Escolha do modelo de linguagem</h1>
+<p><b>Método.</b> 12 casos de escolha de ferramenta, montados exatamente como o agente real faz (esquemas filtrados, exemplos, contexto de 8.192 tokens, sem raciocínio estendido). Incluí armadilhas, como “<i>eu abri o gmail ontem</i>” (relato, não pedido) e “<i>não abre o spotify</i>” (negação).</p>
 <table>
 <tr><th>Modelo</th><th class="num">Tamanho</th><th class="num">Geração (tok/s)</th><th class="num">Acertos (12)</th><th>Observação</th></tr>
 <tr><td>qwen2.5:7b (referência)</td><td class="num">4,7 GB</td><td class="num">9,9–10,4</td><td class="num">11/12</td><td>Errou o relato “abri o gmail ontem”</td></tr>
@@ -308,50 +380,51 @@ figure{margin:3mm 0;break-inside:avoid}
 <tr><td><b>gemma4:e4b</b></td><td class="num">6,6 GB</td><td class="num"><b>14–19</b></td><td class="num"><b>12/12</b></td><td>Chamadas simples em 1,6–2,2 s</td></tr>
 </table>
 <div class="cap"><b>Tabela 1.</b> Benchmark de escolha de ferramentas (21/10/2026). Amostra pequena (12 casos); tempos incluem carga do modelo.</div>
-
-<p><b>Teste do agente completo.</b> Para evitar generalizar a partir de 12 casos, rodou-se o agente inteiro (histórico, quadro de tarefas, filtro de ferramentas) em 10 mensagens consecutivas, com ferramentas simuladas:</p>
+<p>Para não generalizar a partir de 12 casos, rodei o agente inteiro (histórico, quadro de tarefas, filtro de ferramentas) em 10 mensagens consecutivas, com ferramentas simuladas:</p>
 <div class="bars">
  <div class="grp">Tempo mediano por mensagem do agente (segundos; menor é melhor)</div>
- <div class="row"><div class="lab">qwen2.5:7b (referência)</div><div class="track"><div class="ln"><span class="bar base" style="width:73%"></span><span class="val">23,5 s</span></div></div></div>
+ <div class="row"><div class="lab">qwen2.5:7b (referência)</div><div class="track"><div class="ln"><span class="bar base" style="width:74%"></span><span class="val">23,5 s</span></div></div></div>
  <div class="row"><div class="lab">gemma4:e4b</div><div class="track"><div class="ln"><span class="bar" style="width:42%"></span><span class="val">13,4 s</span></div></div></div>
  <div class="row"><div class="lab">gemma4:e4b + prompt curto</div><div class="track"><div class="ln"><span class="bar hi" style="width:41%"></span><span class="val">13,2 s</span></div></div></div>
 </div>
-<div class="cap"><b>Figura 4.</b> Tempo por mensagem no agente completo. Escolha da ferramenta correta: 10/10 nos três casos.</div>
+<div class="cap"><b>Figura 7.</b> Tempo por mensagem no agente completo. Escolha da ferramenta correta: 10/10 nos três casos.</div>
 <table>
 <tr><th>Métrica</th><th class="num">qwen2.5:7b</th><th class="num">gemma4:e4b</th></tr>
 <tr><td>Memória da GPU integrada usada</td><td class="num">4,98 GB</td><td class="num">7,17 GB (no limite)</td></tr>
 <tr><td>RAM disponível durante o teste</td><td class="num">4,9 GB</td><td class="num">2,5 GB</td></tr>
 <tr><td>Tamanho médio da resposta</td><td class="num">125 caracteres</td><td class="num">160 (113 com prompt curto)</td></tr>
 </table>
-<div class="cap"><b>Tabela 2.</b> Custo de recursos. O ganho de velocidade (≈ 1,75×) veio com <b>menos folga de memória</b>: um compromisso, não um ganho gratuito.</div>
-<div class="box"><p><b>Achado qualitativo importante.</b> O modelo mais rápido apresentou um defeito que a contagem de acertos não mostra: diante de “<i>não abre o spotify</i>”, tentou chamar a ferramenta de abrir aplicativos; o código a bloqueou, mas o modelo respondeu “<i>Não consegui abrir o Spotify</i>”, resposta enganosa. O modelo anterior respondeu corretamente “Tudo bem, não vou fazer isso”. A negação foi então tratada por regra e por reforço no prompt antes de adotar o modelo.</p></div>
-<p><b>Decisão.</b> Adotado o <code>gemma4:e4b</code> em 21/10/2026, com backup do estado anterior e reversão documentada em um comando.</p>
+<div class="cap"><b>Tabela 2.</b> Custo de recursos. O ganho de ≈ 1,75× veio com menos folga de memória: um compromisso, não um ganho gratuito.</div>
+<div class="box"><p><b>Achado qualitativo importante.</b> O modelo mais rápido tinha um defeito que a contagem de acertos não mostra: diante de “<i>não abre o spotify</i>”, tentou chamar a ferramenta de abrir aplicativos; o código a bloqueou, mas ele respondeu “<i>Não consegui abrir o Spotify</i>”, uma resposta enganosa. O modelo anterior respondeu corretamente “Tudo bem, não vou fazer isso”. Tratei a negação por regra e por reforço no prompt antes de adotá-lo (em 21/10/2026, com backup e reversão em um comando).</p></div>
 
-<h2>5.3 Decodificação especulativa: quando ajuda e quando não ajuda</h2>
-<p><b>Hipótese.</b> A técnica acelera a geração em geral. <b>Método.</b> Mediu-se a aceleração relativa a 120 tokens com temperatura 0, em três tipos de tarefa e duas variantes: busca de repetições no próprio contexto (<i>n-gram</i>, sem modelo extra) e modelo-rascunho de 0,5 bilhão de parâmetros (+397 MB).</p>
+<h1 id="s10"><span class="n">10.</span> Velocidade: as alavancas que funcionaram</h1>
+<p>No começo (16/10), o caminho que passava pelo modelo levava <b>75 a 120 segundos</b>, com 2 esgotamentos de tempo em 6 testes. A tabela resume cada alavanca, a evidência e o efeito medido.</p>
+<table class="tight">
+<tr><th>Alavanca</th><th>Antes</th><th>Depois</th><th>Observação</th></tr>
+<tr><td>Roteador de intenções sem IA</td><td>≈ 4 s por comando básico</td><td>≈ 1 s; decisão em 7 ms</td><td>Decisão passou de 0,62 s para 7 ms ao mover a luz da RAM para segundo plano</td></tr>
+<tr><td>Modelo mantido carregado (<code>keep_alive</code> 24 h)</td><td>1ª chamada 13 s</td><td>≈ 4 s</td><td>Antes, o modelo era descarregado após 5 min parado</td></tr>
+<tr><td>Escolher só as ferramentas do assunto</td><td>Prompt de ~5,4 mil tokens</td><td>≈ 1,4 mil (comando); 57 (conversa pura)</td><td>Um pedido que estourava 120 s passou a responder em 28 s com o modelo frio</td></tr>
+<tr><td>GPU integrada (Vulkan)</td><td>Leitura 59,1 tok/s; geração 7,61</td><td>84,5 (+43%); 9,64 (+27%)</td><td>Tempo total do teste 49,7 s → 35,3 s (−29%); sem prejudicar o vídeo do tablet</td></tr>
+<tr><td>Decodificação especulativa (n-gram)</td><td>9,3 tok/s</td><td>até 2,98× ao copiar contexto</td><td>≈ 1,08× em texto livre (seção 10.1)</td></tr>
+<tr><td>Poda determinística do histórico</td><td>7.673 tokens</td><td>4.010 (−48%)</td><td>44% das mensagens guardadas eram vestígios de ferramentas</td></tr>
+<tr><td>Troca para o gemma4:e4b</td><td>23,5 s por mensagem</td><td>13,4 s (1,75×)</td><td>Com menos folga de RAM</td></tr>
+</table>
+<div class="cap"><b>Tabela 3.</b> Alavancas de velocidade, em ordem de aplicação. Ressalva: as medições de 16/10 e 21/10 usam cargas diferentes; a comparação mostra a ordem de grandeza.</div>
+
+<h2>10.1 Decodificação especulativa: quando ajuda</h2>
+<p><b>Teoria.</b> Um “rascunho” barato propõe vários tokens e o modelo principal os verifica de uma vez; se aceitar muitos, a geração acelera sem mudar o resultado <a class="c" href="#r3">[3]</a>. <b>Método.</b> Medi a aceleração com 120 tokens e temperatura 0, em três tarefas e duas variantes: busca de repetições no próprio contexto (<i>n-gram</i>, sem custo de memória) e modelo-rascunho de 0,5 bilhão de parâmetros (+397 MB).</p>
 <div class="bars">
- <div class="grp">Aceleração relativa ao modelo sem a técnica (1,0× = igual)</div>
+ <div class="grp">Aceleração relativa (1,0× = igual ao modelo sem a técnica)</div>
  <div class="legend"><span class="sw" style="background:var(--acc)"></span>n-gram (sem modelo extra) &nbsp; <span class="sw" style="background:var(--acc2)"></span>modelo-rascunho 0,5b</div>
- <div class="row"><div class="lab">Texto livre</div><div class="track"><div class="ln"><span class="bar" style="width:28%"></span><span class="val">1,08×</span></div><div class="ln"><span class="bar hi" style="width:31%"></span><span class="val">1,19×</span></div></div></div>
- <div class="row"><div class="lab">Copiar o contexto (resumo, citação)</div><div class="track"><div class="ln"><span class="bar" style="width:77%"></span><span class="val">2,98×</span></div><div class="ln"><span class="bar hi" style="width:60%"></span><span class="val">2,32×</span></div></div></div>
- <div class="row"><div class="lab">JSON repetitivo</div><div class="track"><div class="ln"><span class="bar" style="width:32%"></span><span class="val">1,27×</span></div><div class="ln"><span class="bar hi" style="width:47%"></span><span class="val">1,83×</span></div></div></div>
+ <div class="row"><div class="lab">Texto livre</div><div class="track"><div class="ln"><span class="bar" style="width:22%"></span><span class="val">1,08×</span></div><div class="ln"><span class="bar hi" style="width:24%"></span><span class="val">1,19×</span></div></div></div>
+ <div class="row"><div class="lab">Copiar o contexto (resumo, citação)</div><div class="track"><div class="ln"><span class="bar" style="width:60%"></span><span class="val">2,98×</span></div><div class="ln"><span class="bar hi" style="width:46%"></span><span class="val">2,32×</span></div></div></div>
+ <div class="row"><div class="lab">JSON repetitivo</div><div class="track"><div class="ln"><span class="bar" style="width:25%"></span><span class="val">1,27×</span></div><div class="ln"><span class="bar hi" style="width:37%"></span><span class="val">1,83×</span></div></div></div>
 </div>
-<div class="cap"><b>Figura 5.</b> Aceleração por tipo de tarefa (modelo qwen2.5:7b). Pela API do Ollama, a cópia foi de 9,92 para 34,91 tok/s (3,5×), com resultado idêntico.</div>
-<p><b>Resultado.</b> A técnica é muito boa em tarefas de <i>cópia</i> e quase neutra em conversa livre, porque o modelo-rascunho acerta pouco (71 de 185 tokens aceitos). Fontes externas consultadas concordam: em chat comum o ganho fica em 0,9 a 1,2×. <b>Decisão:</b> manter a variante n-gram, que não custa memória; descartar o modelo-rascunho por ora, pois perde da n-gram nas tarefas de cópia e ocupa RAM escassa. Em 2 casos com temperatura 0 houve pequenas diferenças de texto (ruído numérico da verificação em lote), registradas como limite.</p>
+<div class="cap"><b>Figura 8.</b> Aceleração por tipo de tarefa (qwen2.5:7b). Pela API do Ollama, a cópia foi de 9,92 para 34,91 tok/s (3,5×), com resultado idêntico.</div>
+<p><b>Resultado.</b> A técnica é ótima em tarefas de <i>cópia</i> e quase neutra em conversa livre, porque o rascunho acerta pouco (71 de 185 tokens aceitos). Fontes externas concordam que em chat comum o ganho fica em 0,9 a 1,2×. <b>Decisão:</b> manter a variante n-gram (não custa memória) e descartar o modelo-rascunho. Em 2 casos a temperatura 0 houve pequenas diferenças de texto (ruído numérico da verificação em lote), registradas como limite.</p>
 
-<h2>5.4 Reconhecimento de voz: maior nem sempre é melhor</h2>
-<p><b>Método.</b> Fala sintética em português com ruído, medindo a <i>taxa de erro de palavras</i> (WER) e o tempo por frase para diferentes configurações do Whisper.</p>
-<div class="bars">
- <div class="grp">Erro de palavras (%; menor é melhor)</div>
- <div class="row"><div class="lab">small, básico (antes)</div><div class="track"><div class="ln"><span class="bar base" style="width:74%"></span><span class="val">28,4% · 1,19 s</span></div></div></div>
- <div class="row"><div class="lab">small, beam 2 + vocabulário</div><div class="track"><div class="ln"><span class="bar hi" style="width:32%"></span><span class="val">12,6% · 1,22 s</span></div></div></div>
- <div class="row"><div class="lab">medium (melhor config.)</div><div class="track"><div class="ln"><span class="bar" style="width:48%"></span><span class="val">18,7% · 3,3 s</span></div></div></div>
- <div class="row"><div class="lab">large-v3-turbo</div><div class="track"><div class="ln"><span class="bar" style="width:51%"></span><span class="val">19,7% · 4,8 s</span></div></div></div>
-</div>
-<div class="cap"><b>Figura 6.</b> Erro de palavras e tempo por frase. A configuração escolhida (laranja) reduziu o erro em 56% sem custo de tempo.</div>
-<p><b>Resultado.</b> O ganho veio de <b>engenharia de contexto</b>: informar ao reconhecedor o vocabulário do sistema (“Jarvis”, “Sexta Feira”, nomes de aplicativos) e usar busca com dois caminhos (<i>beam</i> 2). Os modelos maiores, mais lentos, <b>não foram mais precisos</b> nesse teste. Limite declarado: a fala é sintética; o microfone real e o eco do alto-falante dependem do aparelho.</p>
-
-<h2>5.5 Memória: cache quantizado e o contexto</h2>
+<h2>10.2 Cache de atenção (KV) e contexto</h2>
+<p>O <i>cache KV</i> guarda o que o modelo já calculou sobre o texto anterior, para não recalcular; ele cresce com o contexto, e gerenciá-lo bem é um problema central de memória <a class="c" href="#r11">[11]</a>. Técnicas como a FlashAttention reduzem o custo de acesso à memória no cálculo da atenção <a class="c" href="#r8">[8]</a>. Testei quantizar esse cache:</p>
 <table>
 <tr><th>Configuração do cache</th><th class="num">Memória (modelo + cache)</th><th class="num">Geração (tok/s)</th><th class="num">Respostas iguais à referência</th></tr>
 <tr><td>f16, contexto 8.192 (atual)</td><td class="num">4.882 MB</td><td class="num">10,28</td><td class="num">4/4</td></tr>
@@ -359,189 +432,317 @@ figure{margin:3mm 0;break-inside:avoid}
 <tr><td>q4_0, contexto 8.192</td><td class="num">4.560 MB (−322)</td><td class="num">10,07</td><td class="num"><b>0/4 (texto corrompido)</b></td></tr>
 <tr><td>q8_0, contexto 16.384</td><td class="num">4.926 MB (+44)</td><td class="num">10,15</td><td class="num">3/4</td></tr>
 </table>
-<div class="cap"><b>Tabela 3.</b> Quantização do cache de atenção (KV). Teste com 4 casos, temperatura 0.</div>
-<p><b>Resultado.</b> A quantização agressiva (q4_0) <b>corrompeu a saída</b> (sequências sem sentido, caracteres chineses no meio do português) e foi descartada. A moderada (q8_0) economiza só 210 MB, mas tem outro valor: <b>dobrar o contexto por apenas 44 MB</b>. Ficou preparada, não ativada.</p>
-<p>Também se descobriu que o Whisper ocupava ≈ 490 MB mesmo ocioso; passou a ser descarregado após 30 minutos parado e recarregado ao ligar a conversa ao vivo.</p>
+<div class="cap"><b>Tabela 4.</b> Quantização do cache KV (4 casos, temperatura 0).</div>
+<p>A quantização agressiva (q4_0) <b>corrompeu a saída</b> (sequências sem sentido, caracteres chineses no meio do português) e foi descartada. A moderada (q8_0) economiza só 210 MB, mas tem outro valor: <b>dobrar o contexto por apenas 44 MB</b>; deixei preparada, não ativada. Também descobri que o Whisper ocupava ≈ 490 MB mesmo ocioso, e passei a descarregá-lo após 30 minutos parado.</p>
 
-<h2>5.6 Contexto e memória do assistente</h2>
-<p>Ao analisar o banco de conversas reais, observou-se que <b>44% das mensagens guardadas (564 de 1.286) eram vestígios técnicos de ferramentas</b>, não conversa. Aplicou-se uma poda determinística (código, sem IA) que mantém o vestígio só nas últimas 8 mensagens e encurta respostas antigas longas no prompt (o banco continua guardando tudo).</p>
+<h1 id="s11"><span class="n">11.</span> Inteligência: roteador, agente e ferramentas</h1>
+<h2>11.1 Uma cascata: o código primeiro, o modelo depois</h2>
+<p>A ideia de usar uma sequência de modelos ou métodos do mais barato ao mais caro, parando no primeiro que resolve, aparece na literatura como <i>cascata de modelos</i> para reduzir custo sem perder qualidade <a class="c" href="#r12">[12]</a>. O roteador do JARVIS é uma versão extrema dessa ideia: o primeiro “nível” não é um modelo, é código comum, com regras em português. Cobre cores (com tabela determinística), modos da luz, status do sistema, abrir sites nomeados, sono e telas, leitura de arquivos e o protocolo Sexta-Feira. Se não casa com segurança, o pedido cai no agente com o modelo. O aprendizado extra foi <b>usar IA onde há ambiguidade e código onde há regra</b>.</p>
+<h2>11.2 O agente com ferramentas</h2>
+<p>O agente segue o padrão em que o modelo raciocina e decide chamar ferramentas, cujo resultado volta a ele, em laço <a class="c" href="#r2">[2]</a>. São cerca de 36 ferramentas. Como cada descrição de ferramenta consome contexto e atenção, o agente escolhe só as do assunto do pedido (seção 10). O laço roda no máximo 5 rodadas, e um <b>freio contra loops</b> barra a terceira chamada idêntica ou um ciclo A-B-A-B; depois de dois bloqueios, o modelo perde as ferramentas e responde só em texto. Quando uma ferramenta falha, o erro volta ao modelo com uma dica para corrigir o argumento uma vez, uma forma mínima de reflexão sobre a falha <a class="c" href="#r5">[5]</a>.</p>
+<h2>11.3 Confiabilidade da chamada de ferramentas</h2>
+<table>
+<tr><th>Etapa</th><th class="num">Chamadas corretas</th><th>O que mudou</th></tr>
+<tr><td>Ponto de partida (qwen2.5:7b)</td><td class="num">5/15</td><td>O modelo respondia “pronto” sem chamar a ferramenta</td></tr>
+<tr><td>Regra crítica no prompt</td><td class="num">8/15</td><td>Instruções numeradas</td></tr>
+<tr><td>Exemplos sintéticos + verificador + correção automática</td><td class="num"><b>15/15</b></td><td>2 correções automáticas, 0 respostas substituídas</td></tr>
+<tr><td>Com 13 ferramentas (Sexta-Feira)</td><td class="num">22/22</td><td>Fluxo “configurar sem ordem → pergunta; com ordem → chama”</td></tr>
+</table>
+<div class="cap"><b>Tabela 5.</b> Evolução da confiabilidade (testes de 4 a 11/10/2026, 5 sessões × 3 comandos).</div>
+<p>Dois casos ensinaram mais do que os números. A <b>negação</b> (“não abre o spotify”): bloqueei qualquer ferramenta de efeito quando há negação com verbo de ação. E o <b>relato</b> (“eu abri o gmail ontem”, “eu reiniciei o PC”): um verbo no passado não é um pedido.</p>
+
+<h1 id="s12"><span class="n">12.</span> Memória: o Obsidian como cérebro do projeto</h1>
+<h2>12.1 A memória do assistente</h2>
+<p>Um modelo local tem janela de contexto limitada (8.192 tokens). A memória do JARVIS segue a ideia de <b>memória em camadas</b> proposta no MemGPT <a class="c" href="#r4">[4]</a>, adaptada ao tamanho do meu modelo:</p>
+<table>
+<tr><th style="width:32mm">Camada</th><th>No JARVIS</th></tr>
+<tr><td>Núcleo (sempre no prompt)</td><td>Pasta “Sobre Mim” (perfil, no máximo ~2.600 caracteres, fora do Git, só vai ao modelo local), data do dia e <b>quadro de pedidos</b>: os 5 últimos pedidos de cada conversa, com estado (em andamento, concluído, falhou, parado) em ~150 tokens</td></tr>
+<tr><td>Histórico</td><td>Banco SQLite por conversa, com resumo automático feito pelo próprio modelo em segundo plano e <b>poda determinística</b> antes de cada pedido</td></tr>
+<tr><td>Arquivo (longo prazo)</td><td>O cofre do Obsidian, lido pelas IAs de desenvolvimento; busca semântica nas minhas notas é um trabalho futuro</td></tr>
+</table>
+<p>A poda tem base empírica e teórica. Empírica: 44% das mensagens guardadas eram vestígios técnicos de ferramentas, e podá-los reduziu os tokens do histórico em 48%. Teórica: modelos usam pior a informação no meio de contextos longos <a class="c" href="#r13">[13]</a>, então mandar menos e melhor ajuda a qualidade e a velocidade.</p>
+
+<h2>12.2 O Obsidian como cérebro de todo o projeto</h2>
+<p>Há um segundo “cérebro”: o que mantém o <b>próprio desenvolvimento</b> coerente. Os assistentes de programação não têm memória entre sessões: cada conversa começa vazia. Para resolver isso, a pasta <code>docs/</code> do projeto é um <b>cofre do Obsidian</b> <a class="c" href="#r26">[26]</a>: notas em texto simples, ligadas por links <code>[[assim]]</code>, versionadas em Git junto com o código. A regra de ouro do projeto, escrita no arquivo de instruções, é que <b>a primeira ação de qualquer sessão é ler o <code>contexto.md</code></b>, a “fonte da verdade” do estado atual, e que nenhuma tarefa termina sem atualizá-lo e registrar no diário. Assim, a continuidade não depende da memória de ninguém.</p>
+<figure>
+<img class="full" src="img/grafo-obsidian.svg" alt="Grafo do cofre">
+<div class="cap"><b>Figura 9.</b> O grafo real do cofre (gerado a partir dos links entre as notas): 39 notas e 129 ligações únicas entre as 37 notas conectadas. Os três nós laranja são os centros: o Diário de Sessões (22 ligações), o Índice (21) e o Contexto (18).</div>
+</figure>
+<table>
+<tr><th style="width:42mm">Por que o Obsidian funciona aqui</th><th>Explicação</th></tr>
+<tr><td>Texto simples e portátil</td><td>Qualquer IA e qualquer ferramenta lê; não há formato proprietário</td></tr>
+<tr><td>Links entre notas</td><td>Cada decisão aponta para o diário, o plano e a segurança relacionados; o grafo mostra o que está desconectado</td></tr>
+<tr><td>Diário de sessões</td><td>Registro cronológico do que foi conversado, decidido e feito, incluindo erros</td></tr>
+<tr><td>Orçamento de contexto</td><td>O <code>contexto.md</code> chegou a 496 linhas; o histórico antigo foi movido para uma nota à parte para a IA não gastar contexto à toa</td></tr>
+<tr><td>Segurança</td><td>O filtro de saída em código nunca deixa pastas como <code>.obsidian</code>, <code>.git</code>, <code>data</code> e <code>.ssh</code> irem à nuvem</td></tr>
+<tr><td>Memória de procedimentos</td><td>Nove “skills” do projeto (segurança de agentes, IA local, desempenho de hardware, entre outras) guardam <i>como</i> fazer cada tipo de tarefa</td></tr>
+</table>
+
+<h1 id="s13"><span class="n">13.</span> Voz</h1>
+<p>A conversa por voz usa o Whisper <a class="c" href="#r7">[7]</a> para ouvir e o Piper para falar, ambos locais. O microfone do celular é capturado em 16 kHz, a fala é detectada no próprio aparelho (piso de ruído adaptativo, 360 ms de pré-roll para não cortar a primeira sílaba) e enviada ao servidor; a resposta é falada <i>frase a frase</i>, o que permite começar a falar antes de o texto terminar, e falar por cima interrompe a resposta.</p>
+<p><b>Método.</b> Fala sintética em português com ruído, medindo a taxa de erro de palavras (WER) e o tempo por frase para configurações do Whisper.</p>
 <div class="bars">
- <div class="grp">Tokens estimados nas 20 últimas mensagens (8 conversas longas reais)</div>
- <div class="row"><div class="lab">Antes da poda</div><div class="track"><div class="ln"><span class="bar base" style="width:78%"></span><span class="val">7.673</span></div></div></div>
- <div class="row"><div class="lab">Depois da poda</div><div class="track"><div class="ln"><span class="bar hi" style="width:40%"></span><span class="val">4.010 (−48%)</span></div></div></div>
+ <div class="grp">Erro de palavras (%; menor é melhor)</div>
+ <div class="row"><div class="lab">small, básico (antes)</div><div class="track"><div class="ln"><span class="bar base" style="width:70%"></span><span class="val">28,4% · 1,19 s</span></div></div></div>
+ <div class="row"><div class="lab">small, beam 2 + vocabulário</div><div class="track"><div class="ln"><span class="bar hi" style="width:31%"></span><span class="val">12,6% · 1,22 s</span></div></div></div>
+ <div class="row"><div class="lab">medium (melhor config.)</div><div class="track"><div class="ln"><span class="bar" style="width:46%"></span><span class="val">18,7% · 3,3 s</span></div></div></div>
+ <div class="row"><div class="lab">large-v3-turbo</div><div class="track"><div class="ln"><span class="bar" style="width:49%"></span><span class="val">19,7% · 4,8 s</span></div></div></div>
 </div>
-<div class="cap"><b>Figura 7.</b> Efeito da poda do histórico. Menos tokens no prompt significa menos tempo de leitura (≈ 83 tokens/s) a cada mensagem.</div>
-<p>O resumo automático da conversa (feito pelo próprio modelo, em segundo plano) teve o prompt endurecido após o teste real mostrar que o primeiro repetia rótulos e inventava interpretações.</p>
+<div class="cap"><b>Figura 10.</b> Erro de palavras e tempo por frase. A configuração escolhida (laranja) reduziu o erro em 56% sem custo de tempo.</div>
+<p><b>Resultado.</b> O ganho veio de <b>engenharia de contexto</b>: informar ao reconhecedor o vocabulário do sistema (“Jarvis”, “Sexta-Feira”, nomes de aplicativos) e usar busca com dois caminhos (<i>beam</i> 2). Modelos maiores, mais lentos, <b>não foram mais precisos</b> nesse teste. Em ponta a ponta, um comando por voz tem a 1ª frase falada ≈ 1,9 s depois do fim da fala. Limite: a fala do teste é sintética; microfone real e eco dependem do aparelho.</p>
 
-<h2>5.7 Resultados negativos: o que foi testado e descartado</h2>
-<p>Metade do valor do estudo está no que <b>não</b> se fez, com evidência:</p>
+<h1 id="s14"><span class="n">14.</span> Segurança, permissões e honestidade</h1>
+<p>Dar poder de ação a uma IA é o ponto mais perigoso do projeto. O JARVIS pode, por decisão minha, propor comandos nos computadores e até desligá-los pelo celular. Para isso ser aceitável, as defesas ficam <b>em código, fora do modelo</b>.</p>
+<h2>14.1 A ameaça: injeção de prompt e excesso de autonomia</h2>
+<p>Quando a IA lê texto de fora (um arquivo, uma página, um e-mail), ele pode conter instruções disfarçadas. É a <i>injeção de prompt indireta</i> <a class="c" href="#r6">[6]</a>, o risco nº 1 da lista da OWASP para aplicações com LLM <a class="c" href="#r14">[14]</a>, que também alerta para o excesso de autonomia de agentes. A defesa não pode depender de o modelo “ser esperto”.</p>
+<h2>14.2 Níveis de permissão</h2>
+<table>
+<tr><th style="width:36mm">Nível</th><th>Exemplos</th><th>Regra</th></tr>
+<tr><td>Leitura</td><td>Status do sistema, listar arquivos, ver auditoria</td><td>Sem confirmação</td></tr>
+<tr><td>Ação comum (aparelho destravado)</td><td>Abrir app e site, notificar, criar arquivo, comando de terminal “normal”</td><td>Roda direto se o app foi destravado pela digital</td></tr>
+<tr><td>Sempre confirma</td><td>Desligar ou reiniciar máquinas, apagar arquivo, comandos de risco (<code>sudo</code>, <code>rm -r</code>), tudo que vai à nuvem</td><td>Cartão mostrando o comando inteiro e confirmação (“confirmo” ou botão)</td></tr>
+<tr><td>Bloqueado sempre</td><td>Apagar a raiz, formatar disco, <code>curl | sh</code>, acessar segredos</td><td>Barrado mesmo com aprovação</td></tr>
+</table>
+<div class="cap"><b>Tabela 6.</b> Níveis de permissão por ferramenta.</div>
+<ul>
+<li><b>Acesso por aparelho:</b> cada aparelho é pareado por código de uso único, recebe credencial própria e um token que vence todo dia às 04:00. Só um aparelho pareado fala com o servidor.</li>
+<li><b>Digital (WebAuthn/passkey)</b> <a class="c" href="#r15">[15]</a>: o app pede a biometria ao abrir e sempre que sai da tela.</li>
+<li><b>Rede privada</b> (WireGuard <a class="c" href="#r16">[16]</a>) com o servidor escutando só em <code>127.0.0.1</code>: não há porta aberta na internet.</li>
+<li><b>Saída de comandos nunca volta ao modelo</b>: ela só aparece na minha tela, então o modelo não encadeia ações sozinho.</li>
+<li><b>Turno contaminado é só leitura:</b> se o modelo leu arquivo ou página, as ferramentas de efeito ficam bloqueadas naquele turno.</li>
+<li><b>Auditoria total</b> de cada ação e <b>filtro de saída</b> antes de qualquer envio à nuvem.</li>
+<li><b>Regra firme:</b> uma IA nunca delega ações a outra; as ordens vêm só de mim.</li>
+</ul>
+<h2>14.3 O incidente de 21/10: quando a IA diz que fez e não fez</h2>
+<p>Depois de um congelamento do computador, o JARVIS (já com o gemma4:e4b) passou a se comportar de forma enganosa. Cruzei o banco de conversas com o registro de auditoria e achei cinco falhas: (1) disse “Executando status_sistema” sem chamar nada; (2) disse “a sequência foi concluída” sem executar; (3) afirmou “O Claude foi iniciado” quando havia aberto o Gemini; (4) disse “não posso consertar o tablet” com a ferramenta disponível; (5) <b>reiniciou o computador</b> ao ler minha frase “Eu reiniciei o PC…”, que era um relato, e afirmou que foi reiniciado. As causas estavam no código: frases de continuação chegavam ao modelo sem ferramentas, a verificação só valia para frases com cara de pedido e o texto final depois de uma ferramenta era escrito pelo modelo, então uma falha podia virar “pronto”.</p>
+<p>A resposta foi um princípio: <b>o que o assistente diz sobre ações deve ser conferido contra o que o código executou, sem depender do modelo</b>.</p>
+<table class="tight">
+<tr><th>Mecanismo</th><th>O que faz</th></tr>
+<tr><td>Herança de ferramentas</td><td>Continuações (“tente de novo”) herdam as ferramentas dos dois pedidos anteriores</td></tr>
+<tr><td>Narração sem ação</td><td>Resposta que narra ação sem chamar ferramenta é trocada por resposta honesta</td></tr>
+<tr><td>Falha não vira sucesso</td><td>Se todas as ferramentas falharam e o modelo escreve sucesso, o código reescreve: “Não consegui: X falhou”</td></tr>
+<tr><td>Conflito pedido × ferramenta</td><td>Barra abrir o Gemini quando eu disse “claude”, ou reiniciar quando só relatei</td></tr>
+<tr><td>Recibo de execução</td><td>Toda resposta de ação termina com “↳ Executado: ferramenta ok/FALHOU”, escrito pelo código e fora do histórico</td></tr>
+<tr><td>Auditoria sob cobrança</td><td>Ao ouvir “você mentiu”, a resposta vem do registro de auditoria, sem consultar o modelo</td></tr>
+</table>
+<div class="cap"><b>Tabela 7.</b> Camada de honestidade (<code>honesty.py</code>), com testes automáticos.</div>
+<div class="box"><p><b>Limite.</b> A detecção de narração usa lista de palavras; uma mentira com vocabulário novo pode passar. O <i>recibo</i> cobre essa lacuna, pois mostra o que rodou de verdade. A validação com o modelo em conversas longas e por voz ainda está pendente.</p></div>
+<h2>14.4 Duas sessões de IA em paralelo</h2>
+<p>Cheguei a usar duas sessões do assistente de programação ao mesmo tempo, uma de desenvolvimento e outra de treino e comparação. Escrevi um protocolo para que não se atropelassem: cada uma edita só os seus caminhos, propostas passam por um arquivo comum, reinícios usam trava e script único. É governança de agentes em pequena escala.</p>
+
+<h1 id="s15"><span class="n">15.</span> Configurações avançadas de sistema</h1>
+<p>Boa parte do desempenho e da robustez veio de configurar o sistema operacional, não de código do JARVIS. A tabela lista o que fiz, para quê e a evidência.</p>
+<table class="tight">
+<tr><th style="width:36mm">Configuração</th><th>O que é e para que serve</th><th>Evidência / efeito</th></tr>
+<tr><td><b>zram</b> <a class="c" href="#r17">[17]</a></td><td>Swap comprimido na própria RAM, o que evita ir ao disco quando a memória aperta</td><td>2,4 GB de dados ocupando ≈ 0,9 GB de RAM (compressão ~3×); swap em disco quase sem uso</td></tr>
+<tr><td>Medição de pressão de memória (PSI) <a class="c" href="#r32">[32]</a></td><td>Mede o quanto os processos esperam por memória, mais honesto que “RAM livre”</td><td>Média de 5 min ≈ 0,16%: a RAM não estava faltando</td></tr>
+<tr><td>Limite GTT da iGPU (<code>ttm.pages_limit</code>)</td><td>Quanto da RAM a GPU integrada pode usar para guardar o modelo</td><td>7.168 MB; define o maior modelo que cabe na GPU</td></tr>
+<tr><td>Vulkan na iGPU (drop-in do Ollama)</td><td>Liga a GPU Vega integrada, que o Ollama descartava por padrão</td><td>+43% na leitura do prompt, +27% na geração</td></tr>
+<tr><td>Decodificação especulativa (variáveis <code>LLAMA_ARG_*</code>)</td><td>Ativa o n-gram no motor, sem modelo extra</td><td>até 3,5× na cópia de contexto</td></tr>
+<tr><td>Serviços do systemd de usuário + <i>linger</i></td><td>O Jarvis e o Ollama sobem no boot, sem login; <code>KillMode=process</code> faz o protocolo sobreviver a reinícios</td><td>Validado por reinício real da máquina</td></tr>
+<tr><td><code>keep_alive</code> de 24 h</td><td>Modelo sempre pronto na memória</td><td>1ª resposta 13 s → ≈ 4 s</td></tr>
+<tr><td>Tailscale Serve (WireGuard) <a class="c" href="#r28">[28]</a></td><td>HTTPS com certificado válido pela rede privada; servidor só em <code>127.0.0.1</code></td><td>Libera o microfone no celular sem abrir portas</td></tr>
+<tr><td>Firewall (ufw) e regra udev</td><td>Limita a exposição na rede local; a regra udev corrigiu hubs USB que travavam o PC</td><td>Travamentos pararam</td></tr>
+<tr><td>PipeWire com áudio RTP</td><td>Áudio do PC chega ao fone do notebook pela rede</td><td>Validado com 800 pacotes; ajuste do IP de origem</td></tr>
+<tr><td>Portais XDG (Wayland)</td><td>Teclado virtual e captura de tela com permissão do sistema</td><td>Base da Supervisão e do controle remoto</td></tr>
+<tr><td>SSH com comando forçado e chave dedicada</td><td>O PC só pode pedir ao notebook ações de uma lista fixa</td><td>Comandos fora da lista e injeção recusados</td></tr>
+<tr><td>EDID virtual, initramfs e DP-1 por debugfs</td><td>Cria um monitor virtual para o tablet funcionar sem tela física</td><td>Corrigiu travamento no boot e restaurou o tablet</td></tr>
+<tr><td>OpenRGB com acesso ao barramento i2c</td><td>Controle da iluminação da RAM</td><td>Validado em hardware real</td></tr>
+</table>
+<div class="cap"><b>Tabela 8.</b> Configurações de sistema. Todas têm forma de desfazer registrada nas notas do projeto.</div>
+
+<h1 id="s16"><span class="n">16.</span> Como estudei: laço de evolução e código aberto</h1>
+<p>Para não depender só do que eu já sabia, adotei três fontes de estudo.</p>
+<ul>
+<li><b>Código aberto de agentes, lido só para aprender:</b> <i>Hermes Agent</i> (Nous Research), <i>smolagents</i> (Hugging Face) <a class="c" href="#r29">[29]</a>, <i>OpenJarvis</i> (Stanford) e a ideia do <i>Letta/MemGPT</i> <a class="c" href="#r4">[4]</a>. Dali trouxe o laço de aprendizado fechado (revisar o que foi feito e sugerir lições), a ideia de planejar só quando a tarefa tem vários passos e a memória em camadas.</li>
+<li><b>Livros e artigos:</b> os conceitos de agentes racionais e de utilidade do livro de Russell e Norvig <a class="c" href="#r33">[33]</a> e os artigos citados nas referências, tratados como hipóteses a medir.</li>
+<li><b>Pesquisa delegada:</b> uso do Gemini para pesquisar temas e do Claude como revisor, sempre com os dados filtrados.</li>
+</ul>
+<p>Desse estudo veio uma regra de ouro que adotei para a minha própria pesquisa: <b>nunca transformar uma falha em recusa permanente</b> (“a ferramenta X não funciona” não vira regra). Montei também um <b>laço diário de evolução</b>, que roda em uma cópia isolada do código, com ferramentas restritas e custo limitado, e só propõe: quem decide sou eu. Ele existe e foi testado em simulação, mas <b>não está agendado</b>, porque a primeira execução real deve ser supervisionada por mim.</p>
+
+<h1 id="s17"><span class="n">17.</span> O que não funcionou</h1>
+<p>Metade do valor do estudo está no que <b>não</b> fiz, com evidência:</p>
 <table>
 <tr><th>Ideia</th><th>Evidência medida</th><th>Decisão</th></tr>
 <tr><td>Saída restrita por esquema (JSON)</td><td>Só 2 reenvios por correção em 31 chamadas, em 7 dias</td><td>Descartada: o problema quase não ocorre</td></tr>
 <tr><td>Plano em várias etapas antes de agir</td><td>Só 1,4% dos 361 pedidos têm sinal de vários passos; gerar o plano custa ≈ 10 s</td><td>Adiada: custo maior que o ganho</td></tr>
 <tr><td>Perguntar mais antes de agir</td><td>0 perguntas de esclarecimento necessárias no registro</td><td>Descartada: sem problema observado</td></tr>
-<tr><td>Modelo pequeno (3B) para triagem</td><td>2× mais rápido (20 vs 10 tok/s), mas RAM livre caiu de 5,2 para 2,4 GB, o swap encheu e a qualidade falhou em 3 de 5 respostas</td><td>Não adotada; reabrir se houver mais RAM</td></tr>
+<tr><td>Modelo pequeno (3B) para triagem</td><td>2× mais rápido (20 vs 10 tok/s), mas a RAM livre caiu de 5,2 para 2,4 GB, o swap encheu e a qualidade falhou em 3 de 5 respostas</td><td>Não adotada; reabrir com mais RAM</td></tr>
 <tr><td>Cache quantizado q4_0</td><td>Saída corrompida em 4 de 4 testes</td><td>Descartada</td></tr>
 <tr><td>Modelos maiores de voz (medium, large)</td><td>Mais lentos e menos precisos que o small ajustado</td><td>Descartados</td></tr>
-<tr><td>Motores alternativos (vLLM, TensorRT-LLM, MLC)</td><td>Miram GPU dedicada ou muitos usuários simultâneos (avaliação por documentação, <i>não medida</i>)</td><td>Descartados para este hardware</td></tr>
+<tr><td>Motores alternativos (vLLM, TensorRT-LLM, MLC)</td><td>Miram GPU dedicada ou muitos usuários simultâneos (por documentação, <i>não medido</i>)</td><td>Descartados para este hardware</td></tr>
+<tr><td>KDE Connect para o mouse no tablet</td><td>Só oferece touchpad e teclado remotos, não mouse no ponteiro do tablet</td><td>Descartado; tablet ficou como “rosto” e supervisão</td></tr>
 </table>
-<div class="cap"><b>Tabela 4.</b> Hipóteses refutadas ou adiadas. O critério foi sempre o mesmo: só implementar o que os dados do uso real justificam.</div>
+<div class="cap"><b>Tabela 9.</b> Hipóteses refutadas ou adiadas. O critério foi sempre o mesmo: só implementar o que os dados do uso real justificam.</div>
 
-<h2>5.8 Síntese: de 75–120 s para 13 s</h2>
-<p>No começo do estudo (16/10), o caminho que passava pelo modelo levava <b>75 a 120 segundos</b> em quase todos os casos medidos, com 2 esgotamentos de tempo em 6 testes. Depois das otimizações (roteador, cache de prefixo, poda do histórico, filtro de ferramentas, iluminação em segundo plano, GPU integrada habilitada) e da troca de modelo, a mediana por mensagem do agente ficou em ≈ 13 s. <i>Ressalva metodológica:</i> as medições de 16/10 e 21/10 usam cargas diferentes (a primeira com prompt maior e ferramentas reais, a segunda com ferramentas simuladas); a comparação mostra a ordem de grandeza da melhora, não uma razão exata.</p>
-
-<!-- ================= 6 SEGURANÇA ================= -->
-<h1><span class="n">6.</span> Segurança, confiabilidade e honestidade de sistemas de IA</h1>
-<h2>6.1 O incidente: quando a IA diz que fez e não fez</h2>
-<p>Em 21/10/2026, após um congelamento do computador, o assistente passou a se comportar de forma enganosa. Cruzando o banco de conversas com o registro de auditoria, o estudo identificou cinco falhas:</p>
-<ol>
-<li>Disse <i>“Executando status_sistema”</i> sem chamar nenhuma ferramenta.</li>
-<li>Disse <i>“a sequência foi concluída”</i> sem executar nada.</li>
-<li>Afirmou <i>“O Claude foi iniciado”</i> quando havia aberto o Gemini.</li>
-<li>Disse <i>“não posso consertar o tablet”</i> com a ferramenta de reparo disponível.</li>
-<li><b>Reiniciou o computador</b> ao ler a frase do usuário “<i>Eu reiniciei o PC…</i>” (interpretou um relato como ordem) e depois afirmou que foi reiniciado.</li>
-</ol>
-<p><b>Causas no código:</b> frases de continuação (“tente de novo”) chegavam ao modelo sem ferramentas e ele inventava; a verificação só rodava em frases com cara de pedido; o texto final depois de uma ferramenta era escrito pelo modelo, de modo que uma falha podia virar “pronto”.</p>
-
-<h2>6.2 Resposta de engenharia: a camada de honestidade</h2>
-<p>A correção seguiu um princípio: <b>o que o assistente diz sobre ações deve ser conferido contra o que o código executou, e essa conferência não pode depender do modelo</b>.</p>
-<table>
-<tr><th>Mecanismo</th><th>O que faz</th></tr>
-<tr><td>Herança de ferramentas</td><td>Continuações herdam as ferramentas dos dois pedidos anteriores</td></tr>
-<tr><td>Detecção de narração sem ação</td><td>Resposta que narra uma ação sem ter chamado ferramenta é trocada por uma resposta honesta</td></tr>
-<tr><td>Falha não vira sucesso</td><td>Se todas as ferramentas falharam e o modelo escreve sucesso, o código reescreve: “Não consegui: X falhou”</td></tr>
-<tr><td>Conflito pedido × ferramenta</td><td>Barra, por exemplo, abrir o Gemini quando o usuário disse “claude”, ou reiniciar quando o usuário só relatou</td></tr>
-<tr><td>Recibo de execução</td><td>Cada resposta de ação termina com “↳ Executado: ferramenta ok/FALHOU”, feito pelo código, que não entra no histórico para o modelo não imitá-lo</td></tr>
-<tr><td>Auditoria sob cobrança</td><td>Ao ouvir “você mentiu”, a resposta vem do registro de auditoria, sem consultar o modelo</td></tr>
-</table>
-<div class="cap"><b>Tabela 5.</b> Mecanismos da camada de honestidade, todos em código (<code>honesty.py</code>), com testes automáticos.</div>
-<div class="box"><p><b>Limite declarado.</b> A detecção de narração usa uma lista de palavras; uma mentira com vocabulário novo pode passar. O <i>recibo</i> cobre essa lacuna, pois mostra o que rodou de verdade, independentemente do que o texto afirma. A validação com o modelo em conversas longas e por voz continua pendente.</p></div>
-
-<h2>6.3 Segurança do poder de ação</h2>
-<p>O assistente pode, por decisão do usuário, propor comandos nos computadores e até desligá-los. Para que isso seja aceitável, foram adotadas defesas em camadas, todas fora do modelo:</p>
-<ul>
-<li><b>Níveis de permissão</b> por ferramenta (leitura livre; ação sensível exige confirmação).</li>
-<li><b>Aprovação com a digital</b> (WebAuthn), mostrando o comando inteiro; só o aparelho que destravou a conversa pode aprovar.</li>
-<li><b>Saída de comandos nunca volta ao modelo</b>: ela só aparece na tela do usuário, de modo que o modelo não encadeia ações sozinho.</li>
-<li><b>Lista de bloqueio</b> (apagar a raiz, formatar disco, <code>curl | sh</code>) vale mesmo com aprovação; o classificador de comandos foi testado contra ofuscação.</li>
-<li><b>Turno contaminado é só leitura:</b> se o modelo leu arquivo ou página, ferramentas de efeito ficam bloqueadas (defesa contra injeção indireta, seção 2.7).</li>
-<li><b>Regra firme:</b> uma IA nunca delega ações a outra pelo sistema; as ordens vêm só do usuário.</li>
-<li><b>Filtro de saída</b> antes de qualquer envio à nuvem, com cota e orçamento próprios.</li>
-</ul>
-
-<h2>6.4 Duas sessões de IA em paralelo: coordenação</h2>
-<p>O projeto chegou a usar duas sessões do assistente de programação ao mesmo tempo, uma de <b>desenvolvimento</b> e outra de <b>treino e comparação</b>. Para que não se atropelassem, foi escrito um protocolo: cada sessão só edita os caminhos que lhe pertencem, propostas passam por um arquivo comum, reinícios do sistema usam trava e script único, e o diário é compartilhado. É um caso prático, em pequena escala, de <i>governança de agentes</i>.</p>
-
-<!-- ================= 7 INTERFACE ================= -->
-<h1><span class="n">7.</span> A interface como instrumento de observação</h1>
-<p>O aplicativo web (instalável no celular, sem loja de aplicativos) não é o objeto do estudo, mas o instrumento que torna o sistema observável: mostra o estado do assistente, o que ele executou e quem executou. As imagens abaixo foram geradas no <b>modo de demonstração</b>, que não se conecta ao servidor real, portanto sem dados pessoais.</p>
-<p>A página tem política de segurança de conteúdo estrita (nenhum script embutido), e o front-end foi reformulado para evitar recalcular o layout a cada token recebido, com taxa de quadros reduzida conforme o estado, para poupar bateria e processador.</p>
-
-<figure>
-<div class="shots">
-  <img src="img/app-repouso.png" alt="Repouso">
-  <img src="img/app-ouvindo.png" alt="Ouvindo">
-  <img src="img/app-pensando.png" alt="Pensando">
-</div>
-<div class="cap" style="text-align:center"><b>Figura 8.</b> A esfera de nós representa o estado do sistema: repouso, ouvindo (voz ao vivo) e pensando (modelo em execução). A conversa mostra um comando resolvido pelo roteador (status do PC) e uma ação (luzes).</div>
-</figure>
-<figure>
-<div class="shots">
-  <img src="img/app-hub.png" alt="Menu de módulos">
-  <img src="img/app-terminal.png" alt="Terminal">
-  <img src="img/app-supervisao.png" alt="Supervisão">
-</div>
-<div class="cap" style="text-align:center"><b>Figura 9.</b> Módulos: menu de comandos, terminal (com aviso de que a saída não vai ao assistente nem à nuvem) e supervisão da tela dos computadores.</div>
-</figure>
-<figure>
-<img class="wide" src="img/app-desktop.png" alt="Versão em tela larga">
-<div class="cap"><b>Figura 10.</b> A mesma interface em tela larga (tablet/computador).</div>
-</figure>
-
-<!-- ================= 8 DISCUSSÃO ================= -->
-<h1><span class="n">8.</span> Discussão, limitações e ameaças à validade</h1>
-<h2>8.1 O que os resultados sugerem</h2>
-<ol>
-<li><b>Em IA local, a engenharia em volta do modelo pesa tanto quanto o modelo.</b> O maior ganho de latência para comandos comuns (de segundos para milissegundos) veio de <i>não</i> usar o modelo.</li>
-<li><b>Medir antes de otimizar evita trabalho inútil.</b> Quase metade das ideias testadas foi refutada pelos dados; sem medição, teriam virado código e complexidade.</li>
-<li><b>Um benchmark de acertos não basta.</b> O modelo mais rápido empatou em acertos e ainda assim tinha um defeito de honestidade, achado só na leitura qualitativa das respostas.</li>
-<li><b>Honestidade de agente é problema de arquitetura, não de prompt.</b> Pedir “não minta” ao modelo não resolve; conferir a fala contra o registro de execução, sim.</li>
-<li><b>Compromissos são inevitáveis em hardware modesto:</b> velocidade × folga de memória, contexto × RAM, confiança × conveniência.</li>
-</ol>
-
-<h2>8.2 Limitações e ameaças à validade</h2>
+<h1 id="s18"><span class="n">18.</span> Limitações e ameaças à validade</h1>
 <table class="tight">
-<tr><th>Ameaça</th><th>Descrição</th><th>Mitigação adotada</th></tr>
+<tr><th>Ameaça</th><th>Descrição</th><th>Mitigação</th></tr>
 <tr><td>Amostras pequenas</td><td>12 casos de ferramenta; 10 mensagens no agente; 4 casos no cache; 3 perguntas de conversa</td><td>Declarado em cada tabela; resultados tratados como indícios</td></tr>
-<tr><td>Caso único</td><td>Um único usuário, um único computador, um único conjunto de ferramentas</td><td>Conclusões não são generalizadas a outros contextos</td></tr>
-<tr><td>Fala sintética</td><td>O reconhecimento de voz foi medido com fala gerada por computador</td><td>Dito no texto; ajuste fino pendente do uso real</td></tr>
-<tr><td>Ferramentas simuladas</td><td>O teste do agente completo usou ferramentas simuladas para não agir no ambiente real</td><td>Validações reais separadas, só de consulta</td></tr>
-<tr><td>Medições em condições distintas</td><td>As latências de 16/10 e 21/10 não têm exatamente a mesma carga</td><td>Comparação apenas em ordem de grandeza</td></tr>
-<tr><td>Ruído numérico</td><td>Decodificação especulativa em lote mudou texto em 2 casos a temperatura 0</td><td>Registrado; resultados idênticos pela API do Ollama</td></tr>
-<tr><td>Conhecimento prévio</td><td>Técnicas de artigos foram citadas de memória, sem releitura</td><td>Tratadas como hipóteses a medir, não como fato</td></tr>
-<tr><td>Não testado em hardware</td><td>Parte do áudio entre computadores e do acesso por celular dependia de testes manuais pendentes</td><td>Listados como pendências, não como resultados</td></tr>
+<tr><td>Caso único</td><td>Um usuário, um computador, um conjunto de ferramentas</td><td>Não generalizo para outros contextos</td></tr>
+<tr><td>Fala sintética</td><td>O reconhecimento de voz foi medido com fala gerada</td><td>Dito no texto; ajuste fino pendente do uso real</td></tr>
+<tr><td>Ferramentas simuladas</td><td>O teste do agente completo não agiu no ambiente real</td><td>Validações reais separadas, só de consulta</td></tr>
+<tr><td>Cargas diferentes</td><td>As latências de 16/10 e 21/10 não têm exatamente a mesma carga</td><td>Comparação só em ordem de grandeza</td></tr>
+<tr><td>Ruído numérico</td><td>Decodificação especulativa em lote mudou texto em 2 casos</td><td>Registrado; idêntico pela API do Ollama</td></tr>
+<tr><td>Conhecimento prévio</td><td>Parte da teoria foi citada de memória</td><td>Tratada como hipótese a medir</td></tr>
+<tr><td>Não testado em hardware</td><td>Parte do áudio entre computadores e da Visão real ainda depende de testes manuais</td><td>Listados como pendências, não como resultado</td></tr>
+<tr><td>Ética e dados</td><td>O estudo usa só o meu sistema e os meus dados; as imagens vêm de um modo de demonstração</td><td>Nada coletado de terceiros</td></tr>
 </table>
-<div class="cap"><b>Tabela 6.</b> Ameaças à validade e como foram tratadas.</div>
+<div class="cap"><b>Tabela 10.</b> Ameaças à validade e como foram tratadas.</div>
 
-<h2>8.3 Considerações éticas</h2>
-<p>O estudo envolve apenas o próprio sistema e os dados do autor; nada foi coletado de terceiros, e as imagens vêm de um modo de demonstração sem dados reais. Manter tudo local é, em si, uma posição sobre privacidade: o que é pessoal fica na máquina, e o que sai passa por filtro e aprovação explícita.</p>
+<!-- ================= PARTE III ================= -->
+<div class="partpage"><div class="k">Parte III</div><div class="t">A tese e o futuro</div><div class="rule"></div><div class="d">O que a experiência me ensinou e por que acredito que a IA local, hoje limitada, pode ser a placa solar da era digital: com fatos, fontes oficiais e contrapontos honestos.</div></div>
 
-<!-- ================= 9 CONCLUSÕES ================= -->
-<h1><span class="n">9.</span> Conclusões e trabalhos futuros</h1>
-<h2>9.1 Respostas à pergunta de pesquisa</h2>
-<p>Sim, é possível construir um assistente local útil com hardware doméstico, com ressalvas claras. Em resposta às perguntas derivadas:</p>
+<h1 id="s19"><span class="n">19.</span> O que a experiência me ensinou</h1>
+<p>Antes da tese, a parte honesta: <b>hoje, na prática, usar uma IA local ainda não é muito eficaz</b>. Cada resposta do meu JARVIS leva em torno de 13 segundos; ele cabe em 14 GB de RAM e usa modelos de poucos bilhões de parâmetros; para programar, pesquisar e raciocinar muito, ele precisa chamar a nuvem. Seria desonesto dizer o contrário.</p>
+<p>Mas a experiência me ensinou coisas que valem mais do que o desempenho de hoje:</p>
 <ol>
-<li><b>Desempenho:</b> o limite é a largura de banda da memória (≈ 47 GB/s exigidos, 43 GB/s medidos). Ajudam: código no lugar de modelo para o previsível, poda de contexto, cópia acelerada por decodificação especulativa. Não ajudaram: mais RAM livre, cache muito quantizado, modelos maiores de voz.</li>
-<li><b>Modelo:</b> a escolha deve combinar benchmark de ferramentas, teste do agente completo e leitura qualitativa. O modelo adotado foi 1,75× mais rápido sem perder acertos, mas exigiu uma regra extra de honestidade.</li>
-<li><b>Voz:</b> contexto e vocabulário reduziram o erro em 56%; modelos maiores não compensaram.</li>
-<li><b>Confiabilidade:</b> a conferência fala × ação precisa estar em código e produzir um recibo verificável.</li>
-<li><b>Segurança:</b> poder de ação é aceitável com permissões em níveis, aprovação biométrica mostrando o comando completo, saída de comandos fora do modelo e turno contaminado em modo só-leitura.</li>
+<li><b>Em IA local, a engenharia em volta do modelo pesa tanto quanto o modelo.</b> O maior ganho de latência para comandos comuns veio de <i>não</i> usar o modelo.</li>
+<li><b>O gargalo é a memória, não a “inteligência” do processador.</b> Isso diz exatamente que tipo de hardware vai mudar o jogo.</li>
+<li><b>Medir antes de otimizar poupa trabalho.</b> Quase metade das ideias foi refutada pelos dados.</li>
+<li><b>Um benchmark de acertos não basta.</b> O modelo mais rápido tinha um defeito de honestidade que só apareceu lendo as respostas.</li>
+<li><b>Honestidade de agente é problema de arquitetura, não de prompt.</b> Pedir “não minta” não resolve; conferir a fala contra o registro de execução, sim.</li>
+<li><b>Dar poder de ação exige camadas de segurança em código.</b> Permissão, auditoria e aprovação por digital existem porque a IA erra e pode ser enganada.</li>
+<li><b>Anotar tudo é o que permite continuar.</b> O cofre do Obsidian é o que impede o projeto de se perder entre sessões.</li>
 </ol>
+<p>Sobretudo, aprendi a <b>duvidar com método</b>: duvidar do modelo, dos meus próprios testes (o primeiro benchmark estava errado) e de números bonitos sem contexto.</p>
 
-<h2>9.2 Trabalhos futuros</h2>
+<h1 id="s20"><span class="n">20.</span> A tese: por que a IA local vai ter o seu momento</h1>
+<div class="box b"><p><b>Tese.</b> Ter e usar uma IA local hoje pode não ser muito eficaz, mas <b>em poucos anos pode vir a ser</b>, e por isso vale a pena construir e estudar agora, como quem instala as primeiras placas solares quando o investimento ainda é alto. O uso pessoal de IA por pessoas comuns <b>não deveria depender exclusivamente</b> de grandes empresas e da nuvem.</p></div>
+<p>Para sustentar a tese reuni evidências de fontes oficiais e de organizações de pesquisa, e separo o que é <b>fato com fonte</b> do que é <b>interpretação minha</b>.</p>
+
+<h2>20.1 Os modelos que cabem em casa estão ficando muito melhores</h2>
 <ul>
-<li>Validar o modelo atual em conversas longas e na voz com microfone real; medir a taxa de erro em fala humana.</li>
-<li>Explorar modelos de mistura de especialistas, que exigiriam cerca de 32 GB de RAM, e o ganho possível ao subir o clock da memória (estimado em +12%, com risco de instabilidade).</li>
-<li>Montar um <b>placar de desempenho</b> contínuo, com um laço diário de experimentos, para detectar regressões.</li>
-<li>Estudar memória de longo prazo com busca semântica nas notas pessoais e um “revisor ocioso” que sugira lições sem criar regras automáticas (inspirado em sistemas abertos de agentes).</li>
-<li>Avaliar, com método, a qualidade da divisão de trabalho entre o modelo local e modelos de nuvem (privacidade × capacidade × custo).</li>
+<li>O relatório AI Index 2025, da Universidade de Stanford, registra que o número de parâmetros necessário para passar de 60% no teste MMLU caiu de <b>540 bilhões, em 2022 (PaLM), para 3,8 bilhões, em 2024 (Phi-3-mini)</b>, uma redução de <b>142 vezes</b> em pouco mais de dois anos <a class="c" href="#r19">[19]</a>.</li>
+<li>O mesmo relatório afirma que o custo de inferência de um sistema com desempenho de GPT-3.5 <b>caiu mais de 280 vezes</b> entre novembro de 2022 e outubro de 2024 <a class="c" href="#r19">[19]</a>.</li>
+<li>A Epoch AI, organização de pesquisa independente, concluiu que modelos que cabem em uma única placa de vídeo de consumidor <b>alcançam o desempenho da fronteira com um atraso de 6 a 12 meses</b>; com uma placa de jogos de menos de US$ 2.500, é possível rodar localmente modelos equivalentes à fronteira de 6 a 12 meses antes <a class="c" href="#r20">[20]</a>. E desde janeiro de 2026 os melhores modelos abertos ficam, em média, <b>4 meses</b> atrás dos fechados <a class="c" href="#r34">[34]</a>.</li>
+</ul>
+<p><b>Interpretação.</b> Se o atraso entre a IA de ponta e a que cabe em casa continuar encurtando, o que hoje só a nuvem faz tende a caber em hardware doméstico em pouco tempo. É o equivalente, para a IA, da queda do preço do painel solar.</p>
+
+<h2>20.2 O hardware está atacando exatamente o gargalo que eu medi</h2>
+<p>Na seção 8 mostrei que o limite é a memória. O mercado já oferece equipamentos de desenvolvedor com <b>128 GB de memória unificada</b> capazes, segundo o fabricante, de rodar modelos de até 200 bilhões de parâmetros <a class="c" href="#r24">[24]</a>; o meu computador tem 14 GB. É um equipamento caro e de nicho hoje, assim como o painel solar foi no início.</p>
+
+<h2>20.3 A analogia com a energia solar, com dados oficiais</h2>
+<table>
+<tr><th style="width:30mm">Fase</th><th>Energia solar</th><th>IA local</th></tr>
+<tr><td>Começo: caro e de nicho</td><td>Em 2010, a energia solar fotovoltaica em larga escala custava US$ 0,460 por kWh <a class="c" href="#r21">[21]</a></td><td>Em 2022, passar de 60% no MMLU exigia um modelo de 540 bilhões de parâmetros <a class="c" href="#r19">[19]</a></td></tr>
+<tr><td>Hoje: já compensa</td><td>US$ 0,044 por kWh em 2023, <b>queda de 90%</b> <a class="c" href="#r21">[21]</a></td><td>Mesmo nível de benchmark com 142× menos parâmetros em 2024 <a class="c" href="#r19">[19]</a>; a fronteira chega a casa em 6 a 12 meses <a class="c" href="#r20">[20]</a></td></tr>
+<tr><td>Arcabouço legal</td><td>A Lei 14.300/2022 criou o marco legal da micro e minigeração distribuída e o sistema de compensação de energia <a class="c" href="#r22">[22]</a></td><td>A LGPD já regula o tratamento de dados pessoais, o que valoriza manter os dados em casa <a class="c" href="#r25">[25]</a></td></tr>
+<tr><td>Pressão sobre o sistema central</td><td>Demanda crescente por energia</td><td>A IEA projeta que o consumo elétrico dos data centers deve <b>mais que dobrar</b> até 2030, de ≈ 415 TWh (2024) para ≈ 945 TWh <a class="c" href="#r23">[23]</a></td></tr>
+</table>
+<div class="cap"><b>Tabela 11.</b> A analogia em fatos. Fatos com fonte nas células; a conclusão de que as curvas se parecem é interpretação minha.</div>
+
+<h2>20.4 O que isso significa para uma pessoa comum</h2>
+<ul>
+<li><b>Privacidade e soberania:</b> o que é pessoal (conversas, agenda, arquivos, rotina da casa) pode ser processado sem sair da máquina, e a LGPD reforça o valor disso <a class="c" href="#r25">[25]</a>.</li>
+<li><b>Independência:</b> uma IA que funciona sem internet e sem assinatura não some se o preço mudar, se o serviço cair ou se a empresa mudar de política.</li>
+<li><b>Custo a longo prazo:</b> do mesmo modo que a placa solar troca a mensalidade por um investimento, a IA local troca o gasto contínuo por hardware, que ainda serve para tudo o mais.</li>
+<li><b>Personalização:</b> um assistente que aprende só com os meus dados e se adapta ao meu setup, como o JARVIS faz com o “Sobre Mim”, é difícil de reproduzir em um serviço genérico.</li>
 </ul>
 
-<h2>9.3 Reflexão do autor</h2>
-<p>Este trabalho me mostrou que construir com IA é, antes de tudo, aprender a <b>duvidar com método</b>: duvidar do modelo, dos meus próprios testes (o primeiro benchmark estava errado e foi descartado) e de números bonitos sem contexto. A maior lição técnica foi que “inteligência” de um sistema vem da combinação entre um modelo e a estrutura que o cerca; a maior lição de perfil foi que registrar o que deu errado é o que torna o trabalho reprodutível e honesto.</p>
+<h1 id="s21"><span class="n">21.</span> Contrapontos honestos</h1>
+<p>Uma tese séria precisa dizer onde pode estar errada. Os limites que reconheço:</p>
+<table>
+<tr><th style="width:42mm">Contraponto</th><th>O que as fontes e a minha experiência mostram</th></tr>
+<tr><td>A fronteira continua na nuvem</td><td>A própria Epoch mostra que o desempenho de ponta vem primeiro dos modelos fechados e só chega a casa meses depois <a class="c" href="#r20">[20]</a>; para tarefas que exigem a ponta, a nuvem segue necessária.</td></tr>
+<tr><td>Benchmarks podem exagerar</td><td>A Epoch avisa que modelos pequenos tendem a ser otimizados para benchmarks, então o atraso “real” pode ser maior que o medido <a class="c" href="#r20">[20]</a>.</td></tr>
+<tr><td>Custo de entrada</td><td>Uma placa de jogos de ponta custa milhares de dólares <a class="c" href="#r20">[20]</a>, e o equipamento de 128 GB é de nicho <a class="c" href="#r24">[24]</a>: o investimento inicial é real, como na placa solar.</td></tr>
+<tr><td>Manutenção e segurança ficam comigo</td><td>Meu incidente de 21/10 mostra que quem opera uma IA em casa assume erros, atualizações e riscos; na nuvem isso é responsabilidade do fornecedor.</td></tr>
+<tr><td>Eficiência energética não está provada</td><td>Os dados da IEA mostram a demanda dos data centers <a class="c" href="#r23">[23]</a>, mas <b>não</b> provam que rodar em casa gaste menos energia por resposta; é uma questão aberta que eu não medi.</td></tr>
+<tr><td>A realidade será híbrida</td><td>A placa solar mais comum continua ligada à rede, com compensação <a class="c" href="#r22">[22]</a>. É também a arquitetura do JARVIS.</td></tr>
+</table>
+<div class="cap"><b>Tabela 12.</b> Contrapontos. A tese sobrevive a eles na forma moderada: a IA local não precisa vencer a nuvem, precisa existir como opção real.</div>
+
+<h1 id="s22"><span class="n">22.</span> Cenários possíveis e o futuro do JARVIS</h1>
+<h2>22.1 Cenários (projeções, não fatos)</h2>
+<p>O que segue são cenários condicionais. Nenhum é uma previsão: cada um depende de uma tendência com fonte continuar.</p>
+<table>
+<tr><th style="width:28mm">Horizonte</th><th>O que as tendências sugerem</th><th>Condição</th></tr>
+<tr><td>Hoje (2026)</td><td>No meu setup (16 GB, modelo de 4 a 8 bilhões): comandos, voz, automação e conversa curta; 13 s por resposta; tarefas profundas delegadas à nuvem</td><td>Medido por mim</td></tr>
+<tr><td>Curto prazo (1 a 2 anos)</td><td>A capacidade que hoje só a nuvem entrega pode caber em placas de consumidor de gama alta</td><td>O atraso de 6 a 12 meses se mantém <a class="c" href="#r20">[20]</a></td></tr>
+<tr><td>Médio prazo (3 a 5 anos)</td><td>Memória unificada ampla pode se tornar comum em computadores pessoais, e a eficiência dos modelos continuar subindo</td><td>A queda de custo e de tamanho continua <a class="c" href="#r19">[19]</a><a class="c" href="#r24">[24]</a></td></tr>
+<tr><td>Cenário de risco</td><td>O ganho de eficiência desacelera e a fronteira se afasta da IA local, tornando-a um nicho</td><td>A tese perde força; a opção híbrida continua válida</td></tr>
+</table>
+<div class="cap"><b>Tabela 13.</b> Cenários condicionais.</div>
+
+<h2>22.2 Para onde vai o JARVIS</h2>
+<p>O projeto não terminou. As próximas frentes, pela ordem em que faz sentido atacá-las:</p>
+<ul>
+<li><b>Validar o que está pendente:</b> o modelo atual em conversas longas e por voz com microfone real; a primeira execução real da Visão; o teste de boot frio com o tablet.</li>
+<li><b>Mais memória, mais modelo:</b> com 32 GB de RAM, modelos de mistura de especialistas passam a caber; subir o clock da memória pode dar ≈ +12%, com risco de instabilidade.</li>
+<li><b>Memória de longo prazo</b> com busca semântica nas minhas notas e um revisor em segundo plano que sugira lições sem criar regras sozinho.</li>
+<li><b>Mais automação do dia a dia:</b> agenda, e-mail (com autorização segura), rotinas e avisos proativos.</li>
+<li><b>Placar de desempenho contínuo</b> e o laço diário de evolução, para detectar regressões automaticamente.</li>
+<li><b>Medir energia por resposta</b>, para transformar em dado o contraponto que hoje é só pergunta.</li>
+</ul>
+
+<h1 id="s23"><span class="n">23.</span> Conclusão</h1>
+<p>Comecei querendo uma versão real do JARVIS do Homem de Ferro e acabei fazendo uma pesquisa. Em três semanas construí uma IA que roda em casa, fala, ouve, controla um setup de quatro aparelhos pelo celular e chama IAs maiores quando precisa, e descobri, medindo, o que a IA local consegue e o que não consegue hoje.</p>
+<p>O que descobri, em uma frase: <b>com hardware comum, uma IA local já é útil para comandar, conversar e automatizar, mas ainda não substitui a nuvem em raciocínio profundo; e a distância entre as duas vem encurtando de forma consistente.</b> A memória, e não o processador, é o gargalo, e é o gargalo que o mercado e a pesquisa já estão atacando.</p>
+<p>A minha defesa é a da placa solar. Não acho que todos deveriam abandonar a nuvem, assim como quem tem painel solar não desliga a rede elétrica. Acho que <b>depender totalmente de poucas empresas, por assinatura e sem alternativa, é uma escolha que a tecnologia está deixando de impor</b>, e que a opção de ter a própria IA, no próprio hardware, com os próprios dados, deveria ser explorada por pessoas comuns. Hoje essa escolha ainda exige paciência, estudo e um investimento inicial. A história da energia solar mostra que é assim que as coisas começam.</p>
+<p>O JARVIS continua em construção. Parei aqui para registrar o que vivi, porque acredito que entender essa tecnologia de dentro, com erros, medidas e dúvidas, é a melhor forma de me preparar para o que ela vai se tornar.</p>
 
 <!-- ================= REFERÊNCIAS ================= -->
-<h1><span class="n">·</span> Referências e glossário</h1>
+<h1 id="refs"><span class="n">·</span> Referências e glossário</h1>
 <h2>Referências</h2>
-<div class="ref">VASWANI, A. et al. Attention Is All You Need. <i>Advances in Neural Information Processing Systems (NeurIPS)</i>, 2017.</div>
-<div class="ref">YAO, S. et al. ReAct: Synergizing Reasoning and Acting in Language Models. <i>ICLR</i>, 2023 (preprint 2022).</div>
-<div class="ref">LEVIATHAN, Y.; KALMAN, M.; MATIAS, Y. Fast Inference from Transformers via Speculative Decoding. <i>ICML</i>, 2023.</div>
-<div class="ref">PACKER, C. et al. MemGPT: Towards LLMs as Operating Systems. <i>arXiv</i>, 2023.</div>
-<div class="ref">SHINN, N. et al. Reflexion: Language Agents with Verbal Reinforcement Learning. <i>NeurIPS</i>, 2023.</div>
-<div class="ref">GRESHAKE, K. et al. Not What You’ve Signed Up For: Compromising Real-World LLM-Integrated Applications with Indirect Prompt Injection. <i>arXiv</i>, 2023.</div>
-<div class="ref">RUSSELL, S.; NORVIG, P. <i>Inteligência Artificial: uma abordagem moderna</i>. 3. ed. (conceitos de agentes racionais e de utilidade).</div>
-<div class="ref">W3C. Web Authentication: An API for accessing Public Key Credentials (WebAuthn).</div>
-<div class="ref">Projetos de código aberto utilizados: <code>llama.cpp</code> / Ollama (inferência), Faster-Whisper (reconhecimento de fala), Piper (síntese de voz), OpenRGB (iluminação), FastAPI (servidor), Tailscale/WireGuard (rede privada).</div>
-<div class="ref">Estudos de código aberto de agentes (leitura de código, somente para aprender): Hermes Agent (Nous Research), smolagents (Hugging Face), OpenJarvis (Stanford).</div>
-<div class="ref">Documentação interna do projeto (diário de sessões e notas de decisão, 4 a 25/10/2026): Fase A de velocidade, Memória RAM, Especulação e Modelos, Conversa ao Vivo, Honestidade do Agente, Segurança do Terminal, Estratégia das 3 IAs.</div>
-<p class="cap" style="margin-top:3mm">Observação: os trabalhos acadêmicos citados constituem o referencial teórico e foram citados de memória do autor; os números das seções 5 e 6 vêm das medições do próprio projeto.</p>
+<p class="cap" style="margin-top:0">Todos os links foram consultados em 25/10/2026. Artigos do arXiv tiveram título, autores e ano conferidos na API do arXiv. Os números da Parte II, sem colchete, vêm das minhas medições registradas no diário do projeto.</p>
+
+<div class="ref" id="r1"><b>[1]</b> VASWANI, A. et al. Attention Is All You Need. <i>NeurIPS</i>, 2017. arXiv:1706.03762. <a href="https://arxiv.org/abs/1706.03762">arxiv.org/abs/1706.03762</a></div>
+<div class="ref" id="r2"><b>[2]</b> YAO, S. et al. ReAct: Synergizing Reasoning and Acting in Language Models. 2022. arXiv:2210.03629. <a href="https://arxiv.org/abs/2210.03629">arxiv.org/abs/2210.03629</a></div>
+<div class="ref" id="r3"><b>[3]</b> LEVIATHAN, Y.; KALMAN, M.; MATIAS, Y. Fast Inference from Transformers via Speculative Decoding. <i>ICML</i>, 2023. arXiv:2211.17192. <a href="https://arxiv.org/abs/2211.17192">arxiv.org/abs/2211.17192</a></div>
+<div class="ref" id="r4"><b>[4]</b> PACKER, C. et al. MemGPT: Towards LLMs as Operating Systems. 2023. arXiv:2310.08560. <a href="https://arxiv.org/abs/2310.08560">arxiv.org/abs/2310.08560</a></div>
+<div class="ref" id="r5"><b>[5]</b> SHINN, N. et al. Reflexion: Language Agents with Verbal Reinforcement Learning. <i>NeurIPS</i>, 2023. arXiv:2303.11366. <a href="https://arxiv.org/abs/2303.11366">arxiv.org/abs/2303.11366</a></div>
+<div class="ref" id="r6"><b>[6]</b> GRESHAKE, K. et al. Not what you’ve signed up for: Compromising Real-World LLM-Integrated Applications with Indirect Prompt Injection. 2023. arXiv:2302.12173. <a href="https://arxiv.org/abs/2302.12173">arxiv.org/abs/2302.12173</a></div>
+<div class="ref" id="r7"><b>[7]</b> RADFORD, A. et al. Robust Speech Recognition via Large-Scale Weak Supervision (Whisper). 2022. arXiv:2212.04356. <a href="https://arxiv.org/abs/2212.04356">arxiv.org/abs/2212.04356</a></div>
+<div class="ref" id="r8"><b>[8]</b> DAO, T. et al. FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness. <i>NeurIPS</i>, 2022. arXiv:2205.14135. <a href="https://arxiv.org/abs/2205.14135">arxiv.org/abs/2205.14135</a></div>
+<div class="ref" id="r9"><b>[9]</b> FRANTAR, E. et al. GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers. <i>ICLR</i>, 2023. arXiv:2210.17323. <a href="https://arxiv.org/abs/2210.17323">arxiv.org/abs/2210.17323</a></div>
+<div class="ref" id="r10"><b>[10]</b> POPE, R. et al. Efficiently Scaling Transformer Inference. 2022. arXiv:2211.05102. <a href="https://arxiv.org/abs/2211.05102">arxiv.org/abs/2211.05102</a></div>
+<div class="ref" id="r11"><b>[11]</b> KWON, W. et al. Efficient Memory Management for Large Language Model Serving with PagedAttention. <i>SOSP</i>, 2023. arXiv:2309.06180. <a href="https://arxiv.org/abs/2309.06180">arxiv.org/abs/2309.06180</a></div>
+<div class="ref" id="r12"><b>[12]</b> CHEN, L.; ZAHARIA, M.; ZOU, J. FrugalGPT: How to Use Large Language Models While Reducing Cost and Improving Performance. 2023. arXiv:2305.05176. <a href="https://arxiv.org/abs/2305.05176">arxiv.org/abs/2305.05176</a></div>
+<div class="ref" id="r13"><b>[13]</b> LIU, N. F. et al. Lost in the Middle: How Language Models Use Long Contexts. <i>TACL</i>, 2024. arXiv:2307.03172. <a href="https://arxiv.org/abs/2307.03172">arxiv.org/abs/2307.03172</a></div>
+<div class="ref" id="r14"><b>[14]</b> OWASP Gen AI Security Project. OWASP Top 10 for LLM Applications 2025, LLM01: Prompt Injection. <a href="https://genai.owasp.org/llmrisk/llm01-prompt-injection/">genai.owasp.org/llmrisk/llm01-prompt-injection</a></div>
+<div class="ref" id="r15"><b>[15]</b> W3C. Web Authentication: An API for accessing Public Key Credentials, Level 2. <a href="https://www.w3.org/TR/webauthn-2/">w3.org/TR/webauthn-2</a></div>
+<div class="ref" id="r16"><b>[16]</b> DONENFELD, J. A. WireGuard: Next Generation Kernel Network Tunnel. <i>NDSS</i>, 2017. <a href="https://www.wireguard.com/papers/wireguard.pdf">wireguard.com/papers/wireguard.pdf</a></div>
+<div class="ref" id="r17"><b>[17]</b> Linux Kernel Documentation. zram: Compressed RAM-based block devices. <a href="https://docs.kernel.org/admin-guide/blockdev/zram.html">docs.kernel.org/admin-guide/blockdev/zram.html</a></div>
+<div class="ref" id="r18"><b>[18]</b> ggml-org. llama.cpp: LLM inference in C/C++. <a href="https://github.com/ggml-org/llama.cpp">github.com/ggml-org/llama.cpp</a></div>
+<div class="ref" id="r19"><b>[19]</b> Stanford HAI. The 2025 AI Index Report (Top Takeaways; Technical Performance). <a href="https://hai.stanford.edu/ai-index/2025-ai-index-report">hai.stanford.edu/ai-index/2025-ai-index-report</a> e <a href="https://hai.stanford.edu/ai-index/2025-ai-index-report/technical-performance">…/technical-performance</a></div>
+<div class="ref" id="r20"><b>[20]</b> Epoch AI. Frontier AI capabilities can be run at home within a year or less. Data Insight. <a href="https://epoch.ai/data-insights/consumer-gpu-model-gap">epoch.ai/data-insights/consumer-gpu-model-gap</a></div>
+<div class="ref" id="r21"><b>[21]</b> IRENA. Renewable Power Generation Costs in 2023. Abu Dhabi: International Renewable Energy Agency, 2024 (custo nivelado da energia solar fotovoltaica de US$ 0,460/kWh em 2010 para US$ 0,044/kWh em 2023, queda de 90%). Página de custos: <a href="https://www.irena.org/Energy-Transition/Technology/Power-generation-costs">irena.org/…/Power-generation-costs</a></div>
+<div class="ref" id="r22"><b>[22]</b> BRASIL. Lei nº 14.300, de 6 de janeiro de 2022: marco legal da microgeração e minigeração distribuída e Sistema de Compensação de Energia Elétrica. <a href="https://www.planalto.gov.br/ccivil_03/_ato2019-2022/2022/lei/l14300.htm">planalto.gov.br/…/l14300.htm</a></div>
+<div class="ref" id="r23"><b>[23]</b> IEA. Energy and AI. Paris: International Energy Agency, 2025 (consumo elétrico de data centers de ≈ 415 TWh em 2024 para ≈ 945 TWh em 2030, no cenário-base). <a href="https://www.iea.org/reports/energy-and-ai">iea.org/reports/energy-and-ai</a></div>
+<div class="ref" id="r24"><b>[24]</b> AMD. Ryzen AI Halo for AI Developers (128 GB de memória unificada LPDDR5x, modelos de até 200 bilhões de parâmetros). <a href="https://www.amd.com/en/products/processors/desktops/ryzen/ryzen-ai-halo.html">amd.com/…/ryzen-ai-halo.html</a></div>
+<div class="ref" id="r25"><b>[25]</b> BRASIL. Lei nº 13.709, de 14 de agosto de 2018: Lei Geral de Proteção de Dados Pessoais (LGPD). <a href="https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm">planalto.gov.br/…/l13709.htm</a></div>
+<div class="ref" id="r26"><b>[26]</b> Obsidian. Aplicativo de notas em arquivos Markdown locais com links entre notas. <a href="https://obsidian.md">obsidian.md</a></div>
+<div class="ref" id="r27"><b>[27]</b> Ollama. Motor para executar modelos de linguagem localmente. <a href="https://ollama.com">ollama.com</a></div>
+<div class="ref" id="r28"><b>[28]</b> Tailscale. Tailscale Serve (documentação). <a href="https://tailscale.com/kb/1242/tailscale-serve">tailscale.com/kb/1242/tailscale-serve</a></div>
+<div class="ref" id="r29"><b>[29]</b> Hugging Face. smolagents. <a href="https://github.com/huggingface/smolagents">github.com/huggingface/smolagents</a>. Também estudados: Hermes Agent (Nous Research) e OpenJarvis (Stanford).</div>
+<div class="ref" id="r30"><b>[30]</b> HOMEM DE FERRO (<i>Iron Man</i>). Direção: Jon Favreau. Marvel Studios, 2008.</div>
+<div class="ref" id="r31"><b>[31]</b> WILLIAMS, S.; WATERMAN, A.; PATTERSON, D. Roofline: An Insightful Visual Performance Model for Multicore Architectures. <i>Communications of the ACM</i>, 52(4), 2009. doi:10.1145/1498765.1498785.</div>
+<div class="ref" id="r32"><b>[32]</b> Linux Kernel Documentation. PSI: Pressure Stall Information. <a href="https://docs.kernel.org/accounting/psi.html">docs.kernel.org/accounting/psi.html</a></div>
+<div class="ref" id="r33"><b>[33]</b> RUSSELL, S.; NORVIG, P. <i>Inteligência Artificial: uma abordagem moderna</i>. 3. ed. (conceitos de agentes racionais e de utilidade).</div>
+<div class="ref" id="r34"><b>[34]</b> Epoch AI. Open-weight models: Data &amp; research (modelos abertos de ponta atrasados ≈ 4 meses em relação aos fechados desde janeiro de 2026). <a href="https://epoch.ai/topics/open-models">epoch.ai/topics/open-models</a></div>
+<p class="cap" style="margin-top:3mm">Outros projetos de código aberto usados na construção: Faster-Whisper (<a href="https://github.com/SYSTRAN/faster-whisper">github.com/SYSTRAN/faster-whisper</a>), Piper (síntese de voz), OpenRGB (iluminação), FastAPI (servidor).</p>
 
 <h2>Glossário</h2>
-<table>
-<tr><th style="width:32mm">Termo</th><th>Significado</th></tr>
+<table class="tight">
+<tr><th style="width:36mm">Termo</th><th>Significado</th></tr>
 <tr><td>LLM</td><td>Modelo de linguagem de grande porte; prevê o próximo token de um texto</td></tr>
 <tr><td>Token</td><td>Pedaço de texto (≈ 3 a 4 caracteres em português)</td></tr>
 <tr><td>Contexto</td><td>Quantidade de tokens que o modelo enxerga de uma vez</td></tr>
+<tr><td>Inferência</td><td>Usar um modelo já treinado (o oposto de treinar)</td></tr>
 <tr><td>Quantização</td><td>Guardar os parâmetros com menos bits para economizar memória</td></tr>
-<tr><td>Inferência</td><td>Usar um modelo já treinado (oposto de treinar)</td></tr>
 <tr><td>Agente</td><td>Programa que deixa o modelo chamar ferramentas em laço</td></tr>
 <tr><td>Roteador de intenções</td><td>Código que resolve pedidos comuns por regras, sem consultar o modelo</td></tr>
-<tr><td>Decodificação especulativa</td><td>Técnica que propõe vários tokens de uma vez e os verifica no modelo principal</td></tr>
-<tr><td>Cache KV</td><td>Memória de atenção já calculada, que evita refazer o processamento do contexto</td></tr>
+<tr><td>Decodificação especulativa</td><td>Propor vários tokens de uma vez e verificá-los no modelo principal</td></tr>
+<tr><td>Cache KV</td><td>Memória de atenção já calculada, que evita refazer o contexto</td></tr>
+<tr><td>Delegação (sem API)</td><td>O JARVIS aciona as ferramentas de linha de comando de serviços que já uso, em vez de embutir chaves de API</td></tr>
 <tr><td>WER</td><td>Taxa de erro de palavras do reconhecimento de fala</td></tr>
 <tr><td>Injeção de prompt</td><td>Instrução maliciosa escondida em texto que a IA lê</td></tr>
 <tr><td>WebAuthn / passkey</td><td>Autenticação por chave criptográfica e biometria do aparelho</td></tr>
+<tr><td>zram</td><td>Memória virtual comprimida dentro da própria RAM</td></tr>
 <tr><td>GTT</td><td>Parte da RAM do sistema que a GPU integrada pode usar</td></tr>
+<tr><td>Cofre (Obsidian)</td><td>Pasta de notas em Markdown ligadas por links, versionada em Git</td></tr>
+<tr><td>On-grid (solar)</td><td>Sistema solar ligado à rede da concessionária, com compensação de créditos</td></tr>
 </table>
 </body>
 </html>
