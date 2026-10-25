@@ -93,3 +93,10 @@ Boots do dia (journal): -3 05:34 normal (travou no amdgpu), -2 05:36 recuperaç�
 - `sunshine-guard.sh`: reserva do Acer só liga se o HDMI-1 existe, usa o estado real do `xrandr` (não só a flag), `timeout` no gdctl, e só volta a só-tablet após 5 min de permanência (sem vai-e-volta).
 - Novos: `scripts/tablet-backup.sh` (guarda `sunshine.conf`, `portal_token`, `monitors.xml`, EDID, serviço em `~/.local/share/jarvis-backup-tablet/`, 8 últimas, fora do git) e `scripts/tablet-verificar.sh` (14 checagens, só leitura). `tests/test_scripts_tablet.py` (sintaxe + regra de ouro).
 - Reinstalar com `dp1-virtual-instalar.sh` (ele roda backup e verificação no fim).
+
+## Adendo (2026-10-25 07:10): boot "frio" falhou porque o Sunshine nunca subiu (autostart inválido)
+- Leitura errada minha antes: o boot de 06:45 não foi bom. `jarvis-dp1` tirou o Acer (layout só-tablet), mas **nada transmitia ao tablet**: tela preta nos dois; "conserta o tablet" falhou e o usuário foi ao recovery (`nomodeset`, onde DP-1/encoder não existem e o reparo falha por definição).
+- Causa: `~/.config/autostart/dev.lizardbyte.app.Sunshine.desktop` e `jarvis-boot-check.desktop` tinham `Exec=.../Projeto\ Jarvis/...`; o parser do systemd rejeita (`Undefined escape sequence \ `, "Failed to parse file ... ignoring it") e o GNOME também. Sunshine-guard e boot-check não rodaram em nenhum boot recente.
+- Correção (arquivos do usuário, sem sudo): `Exec="/home/usuario/Projeto Jarvis/scripts/..."` entre aspas; backup em `~/.local/share/jarvis-backup-tablet/`. O gerador `systemd-xdg-autostart-generator` agora cria os dois serviços sem erro.
+- Lição: o antigo "boot frio travou" de 22/10 ainda pode ter outra causa; este caso específico não foi travamento de GPU. Teste pendente: reiniciar em modo normal e conferir `journalctl -b | grep autostart` sem erro e Sunshine ativo.
+- Risco a considerar: com o Acer fora do layout, se o Sunshine falhar o usuário fica sem tela; o guardião só cobre falha de captura com o Sunshine rodando.
