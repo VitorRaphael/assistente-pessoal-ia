@@ -100,3 +100,7 @@ Boots do dia (journal): -3 05:34 normal (travou no amdgpu), -2 05:36 recuperaç�
 - Correção (arquivos do usuário, sem sudo): `Exec="/home/usuario/Projeto Jarvis/scripts/..."` entre aspas; backup em `~/.local/share/jarvis-backup-tablet/`. O gerador `systemd-xdg-autostart-generator` agora cria os dois serviços sem erro.
 - Lição: o antigo "boot frio travou" de 22/10 ainda pode ter outra causa; este caso específico não foi travamento de GPU. Teste pendente: reiniciar em modo normal e conferir `journalctl -b | grep autostart` sem erro e Sunshine ativo.
 - Risco a considerar: com o Acer fora do layout, se o Sunshine falhar o usuário fica sem tela; o guardião só cobre falha de captura com o Sunshine rodando.
+
+## Adendo (2026-10-25 07:30): layout final Acer | tablet (principal) | notebook
+- Pedido do usuário: Acer volta como tela secundária à ESQUERDA do tablet (Acer -> tablet principal -> notebook via Deskflow). Substitui o "setup só com o tablet".
+- `dp1-virtual.sh`: aplica `gdctl set --persistent` com HDMI-1 em 0,0 e DP-1 `--primary --right-of HDMI-1`; sem HDMI-1, só o tablet. `sunshine-guard.sh`: `acer_off` virou no-op (o Acer nunca sai); `acer_on` religa no layout novo se ele cair. Reinstalar o serviço: `scripts/dp1-virtual-instalar.sh` (sudo).

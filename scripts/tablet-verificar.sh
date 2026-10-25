@@ -15,6 +15,6 @@ chk "áudio: audio_sink no sunshine.conf" 'grep -q "^audio_sink = sink-sunshine-
 chk "portal_token presente" '[ -s "$S/portal_token" ]'
 chk "guardião do Sunshine rodando" 'pgrep -f "scripts/sunshine-guard.sh"'
 chk "Jarvis no ar" 'curl -s -m3 localhost:8000/health | grep -q ok'
-if [ -e "$HOME/.cache/acer-fallback" ]; then echo "AVISO  Acer está em modo reserva (tablet falhou); volta sozinho quando o tablet normalizar"; fi
+
 chk "backup do tablet existe" 'ls "$HOME"/.local/share/jarvis-backup-tablet/*/sunshine.conf'
 exit $bad

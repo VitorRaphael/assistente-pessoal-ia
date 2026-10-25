@@ -19,9 +19,9 @@ def test_layout_so_tablet_depois_de_confirmar_dp1():
     assert "desfazendo e deixando o Acer" in s  # falha => reverte e não apaga o Acer
 
 
-def test_guardiao_tem_reserva_acer_com_intervalo_minimo():
+def test_guardiao_mantem_acer_a_esquerda_do_tablet():
     s = (SCRIPTS / "sunshine-guard.sh").read_text()
-    assert "acer_on" in s and "acer_off" in s and "-ge 300" in s
+    assert "acer_on" in s and "acer_off() { return 0; }" in s and "--right-of HDMI-1" in s
 
 
 def test_servico_tem_limite_de_tentativas():

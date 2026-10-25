@@ -32,24 +32,16 @@ healthy()   { running && grep -q 'Found H.264 encoder' "$LOG" 2>/dev/null \
 FALLBACK="$HOME/.cache/acer-fallback"
 gd() { env PATH=/usr/bin:/bin timeout 20 /usr/bin/gdctl "$@" >/dev/null 2>&1; }
 acer_active() { xrandr 2>/dev/null | grep -qE '^HDMI-1 connected (primary )?[0-9]+x'; }
-acer_on() {
+acer_on() {   # Acer à esquerda, tablet principal; só relevante se o Acer saiu do layout
   acer_active && return 0
   xrandr 2>/dev/null | grep -q '^HDMI-1 connected' || { say "reserva: HDMI-1 não está conectado; sem Acer para ligar"; return 1; }
   if dp1_ready; then
-    gd set --logical-monitor --primary --monitor HDMI-1 --x 0 --y 0 --logical-monitor --monitor DP-1 --right-of HDMI-1
+    gd set --logical-monitor --monitor HDMI-1 --x 0 --y 0 --logical-monitor --primary --monitor DP-1 --mode 1920x1200@59.950 --right-of HDMI-1
   else
     gd set --logical-monitor --primary --monitor HDMI-1 --x 0 --y 0
-  fi && { touch "$FALLBACK"; say "reserva: monitor Acer ligado no lugar do tablet"; } \
-    || say "reserva: gdctl falhou ao ligar o Acer"
+  fi && say "Acer religado ao layout" || say "gdctl falhou ao ligar o Acer"
 }
-acer_off() {
-  [ -e "$FALLBACK" ] || return 0
-  [ $(( $(date +%s) - $(stat -c %Y "$FALLBACK") )) -ge 300 ] || return 0
-  dp1_ready || return 0   # sem tablet, o Acer continua sendo a única tela
-  gd set --logical-monitor --primary --monitor DP-1 --mode 1920x1200@59.950 --x 0 --y 0 \
-    && { rm -f "$FALLBACK"; say "tablet de volta: monitor Acer fora do setup"; } \
-    || say "reserva: gdctl falhou ao tirar o Acer (segue ligado)"
-}
+acer_off() { return 0; }   # o Acer agora é tela fixa à esquerda do tablet; nunca é retirado
 start_sun() {
   flatpak kill "$APP" 2>/dev/null; sleep 3
   : > /dev/null

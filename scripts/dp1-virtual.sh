@@ -54,12 +54,22 @@ case "${1:-on}" in
       as_user "$U" /usr/bin/gdctl show 2>/dev/null | grep -q 'Monitor DP-1' && { seen=1; break; }; sleep 2
     done
     [ -n "$seen" ] || { log "GNOME não listou o DP-1; layout intocado (Acer segue ligado)"; exit 0; }
-    if as_user "$U" /usr/bin/gdctl set --persistent --logical-monitor --primary --monitor DP-1 \
-         --mode 1920x1200@59.950 --x 0 --y 0; then
-      rm -f "$(getent passwd "$U" | cut -d: -f6)/.cache/acer-fallback"
-      log "layout só-tablet aplicado"
+    # Layout: Acer (HDMI-1) à esquerda, tablet (DP-1) principal ao lado; o notebook fica à direita pelo Deskflow.
+    if as_user "$U" /usr/bin/xrandr 2>/dev/null | grep -q '^HDMI-1 connected'; then
+      as_user "$U" /usr/bin/gdctl set --persistent --logical-monitor --monitor HDMI-1 --x 0 --y 0 \
+        --logical-monitor --primary --monitor DP-1 --mode 1920x1200@59.950 --right-of HDMI-1 \
+        && ok=1 || ok=""
+      msg="layout Acer | tablet(principal) aplicado"
     else
-      log "gdctl falhou; layout intocado (Acer segue ligado)"
+      as_user "$U" /usr/bin/gdctl set --persistent --logical-monitor --primary --monitor DP-1 \
+        --mode 1920x1200@59.950 --x 0 --y 0 && ok=1 || ok=""
+      msg="HDMI-1 ausente; layout só-tablet aplicado"
+    fi
+    if [ -n "$ok" ]; then
+      rm -f "$(getent passwd "$U" | cut -d: -f6)/.cache/acer-fallback"
+      log "$msg"
+    else
+      log "gdctl falhou; layout intocado"
     fi
     ;;
   off)
