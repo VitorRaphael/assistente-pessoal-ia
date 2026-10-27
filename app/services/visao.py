@@ -101,7 +101,8 @@ class VisaoSession:
             argv = sexta_feira._ssh_argv(f"claude visao {exp} {nonce} {mac} {b}", reuse=False)
         else:
             argv = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-                    "--permission-mode", "manual", "--permission-prompts", "host", "--append-system-prompt", persona("pc"), "--name", "Visão"]
+                    "--permission-mode", "manual", "--permission-prompts", "host", "--permission-prompt-tool", "stdio",
+                    "--append-system-prompt", persona("pc"), "--name", "Visão"]
         log_dir = PROJECT_DIR / "logs"
         log_dir.mkdir(exist_ok=True)
         err = open(log_dir / "visao.err", "ab")   # erros do Claude (login, flag recusada...) para diagnóstico; nunca vai ao app

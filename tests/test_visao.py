@@ -298,3 +298,29 @@ def test_notebook_sobe_pelo_ssh_com_selo_e_persona(monkeypatch, tmp_path):
     remote = seen["argv"][2]
     assert remote.startswith("claude visao ") and len(remote.split()) == 6
     assert "Iniciar" not in remote and "--permission" not in remote   # só selo + persona assinada; as flags ficam no script do notebook
+
+
+def test_claude_sobe_com_o_canal_de_permissao_stdio(monkeypatch, tmp_path):
+    """Sem `--permission-prompt-tool stdio` o Claude NEGA sozinho ("requires approval") e nenhum botão chega ao app (falha real de 25/10)."""
+    seen = {}
+
+    async def fake_exec(*argv, **kw):
+        seen["argv"] = list(argv)
+        return FakeProc()
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
+    monkeypatch.setattr(visao_mod, "PROJECT_DIR", tmp_path)
+
+    async def go():
+        v = VisaoSession()
+        await v.start()
+        await v.stop()
+    run(go())
+    argv = seen["argv"]
+    assert argv[argv.index("--permission-prompt-tool") + 1] == "stdio"
+    assert argv[argv.index("--permission-mode") + 1] == "manual"
+
+
+def test_script_do_notebook_tambem_liga_o_canal_stdio():
+    from pathlib import Path
+    text = (Path(__file__).resolve().parents[1] / "scripts" / "sexta-feira").read_text(encoding="utf-8")
+    assert "--permission-prompts host --permission-prompt-tool stdio" in text

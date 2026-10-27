@@ -1475,7 +1475,7 @@ claude_visao() {
   [[ -d "$HOME/Projetos/Projeto Jarvis" ]] || die "clone do projeto não encontrado em ~/Projetos/Projeto Jarvis"
   cd "$HOME/Projetos/Projeto Jarvis" || die "sem o clone do projeto"
   exec claude -p --input-format stream-json --output-format stream-json --verbose \
-    --permission-mode manual --permission-prompts host --append-system-prompt "${SEALED#visao:}" --name "Visão (notebook)"
+    --permission-mode manual --permission-prompts host --permission-prompt-tool stdio --append-system-prompt "${SEALED#visao:}" --name "Visão (notebook)"
 }
 
 # Versão e autoatualização. O sha256 vem do PC (a máquina mais confiável): mesmo que o GitHub fosse alterado, o
