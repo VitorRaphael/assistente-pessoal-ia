@@ -48,6 +48,9 @@ Firewall em LAN: Sunshine TCP 47984/47989/48010 e UDP 47998–48000 + porta da A
 - **Resolução do VR = 1920x1080** (modo que o DP-1 já oferece; sem sudo, sem mexer no EDID): `.env` com `JARVIS_WORKSPACE_VR_MODE=1920x1080` e `JARVIS_WORKSPACE_VR_SCALE=1.0` (vale após reiniciar o Jarvis). EDID maior (2560x1440) só se a nitidez não agradar; é arriscado (ver [[Incidente-2026-10-21-Tablet]]).
 - **Notebook** (LAN `192.168.50.233`, descoberto pelo `tailscale status`): **sem Sunshine** (nenhum processo, porta 47989 fechada); `ufw` ativo. Para o Artemis funcionar é preciso instalar/rodar o Sunshine no notebook e liberar as portas no `ufw` de lá (sudo do usuário). Rodar depois `scripts/vr_rede_verificar.sh 192.168.50.233`.
 
+- **Notebook atualizado (2026-10-27, mesmo dia):** Sunshine (Flatpak) instalado e rodando, regras do `ufw` criadas, encoders VAAPI (H.264/HEVC/AV1) da Intel detectados, e `vr_rede_verificar.sh 192.168.50.233` dá OK. Falta o usuário criar usuário/senha no painel `https://localhost:47990` do notebook e parear Moonlight/Artemis no Quest (aba PIN). Obs.: no notebook o Sunshine foi iniciado à mão (`flatpak run`), sem autostart; a captura usa o portal do Wayland.
+- Bug corrigido no verificador: dentro de `chk`, `$1` era o rótulo, então o teste do notebook sempre falhava.
+
 ## Pontos de atenção
 - Endpoint `loginctl unlock-sessions` remoto destrava a sessão: é risco de segurança; exigir digital (passkey) e auditoria, conforme [[Seguranca-Acesso]].
 - Resolução 3840×1080@90 Hz na iGPU Vega pode competir com a inferência ([[Memoria-RAM]]).

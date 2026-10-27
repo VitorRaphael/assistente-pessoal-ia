@@ -23,8 +23,9 @@ else
   echo "         sudo ufw allow from $NET to any port 47984,47989,48010 proto tcp && sudo ufw allow from $NET to any port 47998:48000 proto udp"
 fi
 ss -ltnH 2>/dev/null | grep -q '0.0.0.0:47990' && warn "painel do Sunshine (47990) está aberto na LAN; é protegido por senha, mas na casa de terceiros convém não ligar o Quest em rede de visitantes"
-if [ -n "${1:-}" ]; then
-  chk "Sunshine do notebook ($1) responde na LAN" 'curl -sk -m3 "http://$1:47989/serverinfo" | grep -q "<root"'
+NB="${1:-}"   # (dentro de chk, $1 seria o rótulo; por isso a variável)
+if [ -n "$NB" ]; then
+  chk "Sunshine do notebook ($NB) responde na LAN" 'curl -sk -m3 "http://$NB:47989/serverinfo" | grep -q "<root"'
 else
   warn "IP de LAN do notebook não informado: rode de novo com o IP para checar o Sunshine dele (necessário para o Artemis)"
 fi
