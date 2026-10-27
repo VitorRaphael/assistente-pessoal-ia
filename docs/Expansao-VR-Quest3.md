@@ -67,6 +67,8 @@ Motivo: Quest emprestado, o dono pode não aceitar o modo desenvolvedor (precisa
 
 - **`scripts/vr_web.sh start|stop|status`** (escrito, NÃO executado ainda): sobe o Moonlight Web em `https://<IP da LAN>:8443` com certificado autoassinado de 7 dias (openssl), STUN do Google desligado, WebRTC em UDP 40000-40010 e IP de LAN anunciado; imprime o comando do `ufw` (sudo do usuário, só a sub-rede). Para o dia do Quest: janela privada, usuário temporário no Moonlight Web (trocar/apagar depois), esquecer o Wi-Fi ao devolver; `vr_sandbox.sh` e APKs não são necessários neste plano.
 
+- **2026-10-27 11:49 — via LAN (`https://192.168.50.8:8443`, HTTPS autoassinado, STUN do Google desligado):** o `vr_web.sh start` subiu (1ª tentativa falhou por a flag do STUN exigir `true`/`false`; corrigido); PC e notebook aparecem pareados (ícone "!" do PC sumiu com **Reload**); **o Desktop do notebook foi transmitido** ao navegador do PC (tela dele, com o painel do Sunshine à mostra). Ainda não medido: som, atraso do notebook, teclado, PC via 8443, celular. No notebook apareceu o ícone de microfone na barra superior durante a transmissão (a investigar se é só o Sunshine).
+
 ## Roteiro do teste no Quest (plano C), na ordem
 **Antes (no PC/notebook, uma vez):**
 1. Notebook: Sunshine rodando (`flatpak run dev.lizardbyte.app.Sunshine`) e `vr_rede_verificar.sh 192.168.50.233` em OK.
