@@ -21,7 +21,7 @@ case "${1:-}" in
         -keyout "$SRV/vr-key.pem" -out "$SRV/vr-cert.pem" 2>/dev/null && chmod 600 "$SRV/vr-key.pem" || { echo "ERRO ao gerar o certificado"; exit 1; }
     fi
     cd "$DIR/package" && BIND_ADDRESS="0.0.0.0:$PORT" SSL_PRIVATE_KEY="$SRV/vr-key.pem" SSL_CERTIFICATE="$SRV/vr-cert.pem" \
-      WEBRTC_PORT_RANGE="40000:40010" DISABLE_DEFAULT_WEBRTC_ICE_SERVERS=1 WEBRTC_NAT_1TO1_HOST="$LAN" \
+      WEBRTC_PORT_RANGE="40000:40010" DISABLE_DEFAULT_WEBRTC_ICE_SERVERS=true WEBRTC_NAT_1TO1_HOST="$LAN" \
       setsid nohup ./web-server > "$DIR/server.log" 2>&1 &
     sleep 3
     if ss -ltn | grep -q ":$PORT "; then
