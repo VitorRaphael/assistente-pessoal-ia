@@ -44,6 +44,10 @@ Firewall em LAN: Sunshine TCP 47984/47989/48010 e UDP 47998–48000 + porta da A
 - **Descoberta importante:** o EDID virtual do DP-1 só oferece até **1920x1200** (27 modos). `2560x1440`/`3840x1080` NÃO existem hoje: o perfil `vr` recusa com mensagem clara e **não muda nada**. Para funcionar, gerar um EDID novo com esses modos (`scripts/gen_edid_tablet.py` + `edid-tablet-instalar.sh`, exige sudo do usuário e cuidado com o histórico do boot, ver [[Incidente-2026-10-21-Tablet]]). Alternativa sem sudo: usar no VR um modo que já existe (ex.: 1920x1080).
 - Desvios do blueprint: não há `POST /workspace/mode` (trocar de perfil passa pela ferramenta, com confirmação e digital, por mexer em tela e destravar sessão); Wake-on-LAN não implementado (depende de BIOS/sudo); o Jarvis em execução ainda tem o código antigo até um `scripts/reiniciar_jarvis.sh`.
 
+## Decisões de 2026-10-27 (EDID e notebook)
+- **Resolução do VR = 1920x1080** (modo que o DP-1 já oferece; sem sudo, sem mexer no EDID): `.env` com `JARVIS_WORKSPACE_VR_MODE=1920x1080` e `JARVIS_WORKSPACE_VR_SCALE=1.0` (vale após reiniciar o Jarvis). EDID maior (2560x1440) só se a nitidez não agradar; é arriscado (ver [[Incidente-2026-10-21-Tablet]]).
+- **Notebook** (LAN `192.168.50.233`, descoberto pelo `tailscale status`): **sem Sunshine** (nenhum processo, porta 47989 fechada); `ufw` ativo. Para o Artemis funcionar é preciso instalar/rodar o Sunshine no notebook e liberar as portas no `ufw` de lá (sudo do usuário). Rodar depois `scripts/vr_rede_verificar.sh 192.168.50.233`.
+
 ## Pontos de atenção
 - Endpoint `loginctl unlock-sessions` remoto destrava a sessão: é risco de segurança; exigir digital (passkey) e auditoria, conforme [[Seguranca-Acesso]].
 - Resolução 3840×1080@90 Hz na iGPU Vega pode competir com a inferência ([[Memoria-RAM]]).
