@@ -55,7 +55,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   padding: env(safe-area-inset-top) max(14px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(14px, env(safe-area-inset-left));
 }
-.topbar { display: grid; grid-template-columns: 48px 1fr auto; align-items: center; gap: 10px; padding: 10px 0 0; }
+.topbar { display: grid; grid-template-columns: 48px 1fr 42px auto; align-items: center; gap: 10px; padding: 10px 0 0; }
 .brand { text-align: center; min-width: 0; }
 .brand b { display: block; font: 600 13px/1.2 var(--mono); letter-spacing: .5em; text-indent: .5em; color: var(--c); text-shadow: 0 0 16px color-mix(in srgb, var(--c) 55%, transparent); }
 #curTitle { display: block; font: 11px/1.3 var(--mono); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 14px; letter-spacing: .04em; }
@@ -273,18 +273,62 @@ textarea::placeholder { color: var(--faint); }
 body.still *, body.still *::before, body.still *::after { transition: none !important; animation: none !important; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; } }
 
-/* Visão */
-.item.visao .ic { color: #ffd166; }
-#vLog { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r); background: rgba(0, 4, 8, .7); }
-#vLog .vb { max-width: 92%; padding: 9px 13px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; border-radius: 12px; }
-#vLog .vb.voce { align-self: flex-end; border: 1px solid color-mix(in srgb, var(--arc) 38%, transparent); background: rgba(95, 216, 255, .08); }
-#vLog .vb.visao { align-self: flex-start; border-left: 2px solid #ffd166; background: linear-gradient(90deg, rgba(255, 209, 102, .10), transparent 85%); border-radius: 3px 12px 12px 3px; }
-#vLog .vt { align-self: flex-start; font: 12px/1.5 var(--mono); color: var(--dim); overflow-wrap: anywhere; }
-#vLog .vs { align-self: center; font: 12px/1.5 var(--mono); color: var(--dim); text-align: center; }
+/* Visão: terminal roxo com verde-musgo e dourado (as cores do personagem). O tema vale só dentro do módulo e no botão do topo. */
+.item.visao .ic { color: #e6b422; }
+.visao-top { width: 42px; height: 42px; border-radius: 50%; border: 1px solid rgba(230, 180, 34, .55); background: linear-gradient(160deg, #3b1450, #1f0a2c); display: grid; place-items: center; position: relative; padding: 0; transition: transform .3s var(--ease), box-shadow .3s; box-shadow: 0 0 14px rgba(155, 176, 105, .22); }
+.visao-top:hover { box-shadow: 0 0 18px rgba(230, 180, 34, .45); }
+.visao-top:active { transform: scale(.93); }
+.visao-top svg { width: 25px; height: 25px; fill: none; stroke: #9bb069; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.visao-top .gem { fill: #e6b422; stroke: #e6b422; }
+.visao-top .badge { position: absolute; top: 0; right: 0; width: 10px; height: 10px; border-radius: 50%; background: #e6b422; box-shadow: 0 0 10px #e6b422; animation: beat 1s ease-in-out infinite; }
+#visao {
+  --void: #1b0627; --glass: rgba(70, 28, 96, .55); --glass-hi: rgba(90, 40, 120, .7);
+  --line: rgba(155, 176, 105, .26); --line-hi: rgba(155, 176, 105, .58);
+  --text: #dfe8c2; --dim: #a3b27a; --faint: #7d6a95;
+  --arc: #9bb069; --c: #e6b422; --crimson: #ff6b7a;
+  --moss: #9bb069; --moss-hi: #c6d58f; --vgold: #e6b422; --vbg: #2b0a3d; --vbg2: #1d0629;
+  background: radial-gradient(ellipse 90% 45% at 50% 0%, rgba(230, 180, 34, .13), transparent 70%), linear-gradient(180deg, #2a0b3b, #170420);
+}
+#visao .back svg { stroke: var(--moss); }
+#visao .btn.go { background: var(--moss); border-color: var(--moss); color: #1d0629; }
+#visao .btn.go:hover:not(:disabled) { background: var(--moss-hi); border-color: var(--vgold); }
+#visao .seg button.on { background: var(--vgold); color: #2b0a3d; }
+#visao .seg button:disabled { opacity: .55; cursor: default; }
+#visao .pill { color: var(--moss-hi); border-color: var(--line-hi); }
+.vtabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.vtabs::-webkit-scrollbar { display: none; }
+.vtab { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 12px; border-radius: 10px 10px 0 0; border: 1px solid var(--line); border-bottom: 0; background: rgba(43, 10, 61, .6);
+        color: var(--dim); font: 600 12px/1 var(--mono); }
+.vtab.on { background: var(--vbg); color: var(--moss-hi); border-color: var(--vgold); }
+.vtab .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+.vtab.live .dot { background: var(--moss); box-shadow: 0 0 8px var(--moss); }
+.vtab.ask .dot { background: var(--vgold); box-shadow: 0 0 8px var(--vgold); animation: beat 1s ease-in-out infinite; }
+.vtab .x { margin-left: 2px; padding: 0 3px; color: var(--faint); font-size: 15px; line-height: 1; }
+.vtab.add { color: var(--vgold); font-size: 17px; padding: 0 14px; }
+#vTerm { flex: 1; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--line-hi); border-radius: 0 10px 10px 10px; overflow: hidden; background: var(--vbg); box-shadow: 0 10px 34px rgba(0, 0, 0, .45); }
+.vbar { flex: none; display: flex; align-items: center; gap: 6px; padding: 7px 10px; background: #4a2468; border-bottom: 1px solid rgba(0, 0, 0, .35); }
+.vbar i { width: 10px; height: 10px; border-radius: 50%; background: #7d6a95; }
+.vbar i:nth-child(1) { background: #e6b422; } .vbar i:nth-child(2) { background: #9bb069; }
+.vbar span { flex: 1; text-align: center; font: 600 12px/1 var(--mono); color: #e9d7f7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 40px; }
+#vLogs { flex: 1; min-height: 0; position: relative; }
+.vlog { position: absolute; inset: 0; overflow: auto; padding: 10px 12px; font: 13.5px/1.55 var(--mono); color: var(--moss); }
+.vlog[hidden] { display: none; }
+.vlog .tl { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 7px; }
+.vlog .pr { color: var(--moss-hi); font-weight: 700; } .vlog .pd { color: var(--vgold); font-weight: 700; margin-right: 6px; }
+.vlog .cmd { color: #f1e7c6; }
+.vlog .ps { color: var(--vgold); font-weight: 700; margin-right: 8px; }
+.vlog .say { color: var(--moss-hi); }
+.vlog .tool { color: #9a86b0; font-size: 12.5px; }
+.vlog .sys { color: #8d79a6; font-style: italic; }
+.vlog.busy::after { content: "▌"; color: var(--vgold); animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
 #vPerm { display: flex; flex-direction: column; gap: 8px; }
-#vPerm .vcard { border: 1px solid #ffd166; border-radius: 12px; padding: 10px 12px; background: rgba(255, 209, 102, .08); }
-#vPerm .vcard code { display: block; margin: 4px 0 8px; font: 13px/1.4 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: #ffe9b0; }
+#vPerm .vcard { border: 1px solid var(--vgold); border-radius: 12px; padding: 10px 12px; background: rgba(230, 180, 34, .09); }
+#vPerm .vcard b { color: var(--vgold); }
+#vPerm .vcard code { display: block; margin: 4px 0 8px; font: 13px/1.4 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: #f6e7b0; }
 #vPerm .vcard .row { display: flex; gap: 8px; }
 #vPerm .vcard .btn { flex: 1; height: 46px; }
-#vForm { display: flex; gap: 8px; }
-#vForm input { flex: 1; min-width: 0; height: 46px; padding: 0 12px; border-radius: 11px; border: 1px solid var(--line-hi); background: var(--glass); color: inherit; font-size: 16px; }
+#vForm { display: flex; gap: 8px; align-items: center; }
+.vprompt { font: 700 16px/1 var(--mono); color: var(--vgold); }
+#vForm input { flex: 1; min-width: 0; height: 46px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line-hi); background: var(--vbg2); color: #f1e7c6; font: 16px var(--mono); }
+#vForm input::placeholder { color: #8d79a6; }

@@ -443,4 +443,5 @@ def test_visao_exige_pareamento_e_digital(api):
     assert c.post("/visao/send", json={**body, "text": "oi"}).status_code == 403
     assert c.post("/visao/approve", json={**body, "rid": "x", "allow": True}).status_code == 403
     assert c.get("/visao/events?session=s1&wait=0").status_code == 403
+    assert c.get("/visao/list?session=s1").status_code == 403
     assert c.post("/visao/stop", json=body).status_code == 200            # parar nunca exige digital

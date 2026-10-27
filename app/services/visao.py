@@ -27,15 +27,23 @@ log = logging.getLogger(__name__)
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 MAX_EVENTS = 600
 MAX_TEXT = 4000
-START_MESSAGE = "Iniciar Projeto Jarvis"
+START_MESSAGE = ("Iniciar Projeto Jarvis. Leia o contexto como de costume, mas NÃO mostre código, listas nem resumos: "
+                 "responda só 'Pronto.' e aguarde o meu pedido.")
+TARGETS = {"pc": "PC", "notebook": "notebook"}
+VID_RE = re.compile(r"^[a-z0-9]{1,8}$")
+NOTEBOOK_SEAL_TAG = "visao:"   # o selo do notebook cobre "visao:"+persona, então não serve para o `exec run` (que roda texto como comando)
 
-PERSONA = (
+_PERSONA = (
     "Você é o Visão, como o Visão dos Vingadores: uma inteligência com mais raciocínio e poder que o Jarvis, aliada e AMIGA do Vitor "
     "(o 'Stark' desta história). Você NÃO é a IA dele; o Jarvis (local, no PC) é. Você é o amigo que o ajuda. O Vitor fala com você "
     "pelo app do Jarvis no celular: o Jarvis só leva as mensagens de um lado para o outro (pombo-correio), sem interpretá-las. "
     "Cada ação que precisa de permissão aparece como um botão Permitir/Negar no celular dele; espere a resposta e, se negarem, "
     "não insista nem tente outro caminho para o mesmo fim. Responda em português, direto e curto, pois ele lê numa tela pequena. "
-    "Nunca peça nem mostre senhas, tokens ou chaves.")
+    "Nunca peça nem mostre senhas, tokens ou chaves. Não despeje código nem textos longos sem que ele peça.")
+
+
+def persona(target: str = "pc") -> str:
+    return _PERSONA + f" Você está rodando no {TARGETS.get(target, 'PC')} dele."
 
 # Arquivos de segredo do Jarvis: a Visão nunca os lê nem altera, mesmo com o botão (um toque cego no celular não pode vazá-los)
 _SECRETS = re.compile(
@@ -55,10 +63,10 @@ def blocked_reason(tool: str, tool_input: dict) -> str | None:
     return None
 
 
-def describe(tool: str, tool_input: dict) -> str:
+def describe(tool: str, tool_input: dict, target: str = "pc") -> str:
     """Resumo curto e sem segredos do que o Claude quer fazer (vai ao cartão de permissão e à auditoria)."""
     if tool == "Bash":
-        return f"Rodar no PC: {redact(str(tool_input.get('command', '')))}"[:600]
+        return f"Rodar no {TARGETS.get(target, 'PC')}: {redact(str(tool_input.get('command', '')))}"[:600]
     path = tool_input.get("file_path") or tool_input.get("path") or tool_input.get("notebook_path")
     if path:
         return f"{tool}: {path}"[:300]
@@ -68,8 +76,10 @@ def describe(tool: str, tool_input: dict) -> str:
 class VisaoSession:
     """Uma sessão do Claude Code por vez (o usuário é um só). `spawn` é injetável para teste: devolve o processo."""
 
-    def __init__(self, spawn=None) -> None:
+    def __init__(self, spawn=None, target: str = "pc") -> None:
+        self.target = target if target in TARGETS else "pc"
         self._spawn = spawn or self._spawn_claude
+        self._silent = False   # a resposta à mensagem de partida não aparece: o app mostra só "pronta"
         self._proc = None
         self._reader: asyncio.Task | None = None
         self._watch: asyncio.Task | None = None
@@ -83,10 +93,15 @@ class VisaoSession:
         self.claude_session: str | None = None
 
     # --- processo ------------------------------------------------------------------------------------------------------------
-    @staticmethod
-    async def _spawn_claude():
-        argv = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-                "--permission-mode", "manual", "--permission-prompts", "host", "--append-system-prompt", PERSONA, "--name", "Visão"]
+    async def _spawn_claude(self):
+        if self.target == "notebook":   # ação fixa do script restrito do notebook, com selo HMAC do PC; o processo vive lá, o stream-json vem pelo SSH
+            from app.services.skills.shell import seal
+            from app.services.skills.sexta_feira import sexta_feira
+            exp, nonce, mac, b = seal(NOTEBOOK_SEAL_TAG + persona("notebook"))
+            argv = sexta_feira._ssh_argv(f"claude visao {exp} {nonce} {mac} {b}", reuse=False)
+        else:
+            argv = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+                    "--permission-mode", "manual", "--permission-prompts", "host", "--append-system-prompt", persona("pc"), "--name", "Visão"]
         log_dir = PROJECT_DIR / "logs"
         log_dir.mkdir(exist_ok=True)
         err = open(log_dir / "visao.err", "ab")   # erros do Claude (login, flag recusada...) para diagnóstico; nunca vai ao app
@@ -106,16 +121,17 @@ class VisaoSession:
         if self.running:
             return {"ok": True, "already": True}
         self._events, self._n, self._pending, self.busy = [], 0, {}, False
+        self._silent = True
         try:
             self._proc = await self._spawn()
         except (OSError, FileNotFoundError) as exc:
-            audit.record(session="visao", tool="visao_iniciar", tier="sensitive", ok=False, error=str(exc)[:200])
+            audit.record(session="visao", tool="visao_iniciar", tier="sensitive", ok=False, error=str(exc)[:200], alvo=self.target)
             return {"ok": False, "error": f"Não consegui abrir o Claude no PC: {exc}"}
         self.started_at = self.last_activity = time.time()
         self._reader = asyncio.create_task(self._read_loop())
         self._watch = asyncio.create_task(self._idle_watch())
-        audit.record(session="visao", tool="visao_iniciar", tier="sensitive", ok=True)
-        await self._emit("sistema", "Visão acordou. Abrindo o Projeto Jarvis…")
+        audit.record(session="visao", tool="visao_iniciar", tier="sensitive", ok=True, alvo=self.target)
+        await self._emit("sistema", f"Visão acordou no {TARGETS[self.target]}. Abrindo o Projeto Jarvis…")
         await self._write({"type": "user", "message": {"role": "user", "content": START_MESSAGE}})
         self.busy = True
         return {"ok": True}
@@ -139,7 +155,7 @@ class VisaoSession:
                     pass
         self.busy = False
         if was:
-            audit.record(session="visao", tool="visao_encerrar", tier="action", ok=True, motivo=why)
+            audit.record(session="visao", tool="visao_encerrar", tier="action", ok=True, motivo=why, alvo=self.target)
             await self._emit("sistema", f"Visão encerrada ({why}).")
         return {"ok": True, "was_running": was}
 
@@ -170,6 +186,8 @@ class VisaoSession:
             return {"ok": False, "error": "Mensagem vazia."}
         if not self.running:
             return {"ok": False, "error": "A Visão não está rodando. Toque em Acordar."}
+        if self._silent:
+            return {"ok": False, "error": "A Visão ainda está abrindo o projeto. Espere o aviso de pronta."}
         self.last_activity = time.time()
         audit.record(session="visao", tool="visao_mensagem", tier="action", ok=True, chars=len(text))   # só o tamanho: o texto é privado
         await self._emit("voce", text)
@@ -195,7 +213,7 @@ class VisaoSession:
             return {"ok": False, "error": "Esse pedido já foi respondido ou expirou."}
         self.last_activity = time.time()
         audit.record(session="visao", tool="visao_permissao", tier="sensitive", ok=True, decisao="permitiu" if allow else "negou",
-                     acao=describe(pend["tool"], pend["input"]))
+                     acao=describe(pend["tool"], pend["input"], self.target))
         done = await self._answer(rid, allow)
         await self._emit("sistema", ("✔ Permitido: " if allow else "✘ Negado: ") + pend["resumo"], rid=rid)
         return {"ok": done}
@@ -223,11 +241,13 @@ class VisaoSession:
         if kind == "system" and msg.get("subtype") == "init":
             self.claude_session = msg.get("session_id")
         elif kind == "assistant":
+            if self._silent:   # resposta à partida ("Iniciar Projeto Jarvis"): nada de código nem resumo no app
+                return
             for block in (msg.get("message") or {}).get("content") or []:
                 if block.get("type") == "text" and block.get("text", "").strip():
                     await self._emit("visao", block["text"][:MAX_TEXT])
                 elif block.get("type") == "tool_use":
-                    await self._emit("ferramenta", describe(block.get("name", "?"), block.get("input") or {}))
+                    await self._emit("ferramenta", describe(block.get("name", "?"), block.get("input") or {}, self.target))
         elif kind == "control_request":
             req = msg.get("request") or {}
             if req.get("subtype") == "can_use_tool":
@@ -235,19 +255,22 @@ class VisaoSession:
         elif kind == "result":
             self.busy = False
             self.last_activity = time.time()
+            if self._silent:
+                self._silent = False
+                await self._emit("sistema", f"Visão pronta no {TARGETS[self.target]}. Pode falar.")
             await self._emit("fim", "—")
 
     async def _permission(self, rid: str, req: dict) -> None:
         tool, tool_input = str(req.get("tool_name", "?")), req.get("input") or {}
         why = blocked_reason(tool, tool_input)
         if why:
-            self._pending[rid] = {"tool": tool, "input": tool_input, "resumo": describe(tool, tool_input)}
+            self._pending[rid] = {"tool": tool, "input": tool_input, "resumo": describe(tool, tool_input, self.target)}
             audit.record(session="visao", tool="visao_permissao", tier="sensitive", ok=False, decisao="negou sozinho", motivo=why,
-                         acao=describe(tool, tool_input))
+                         acao=describe(tool, tool_input, self.target))
             await self._answer(rid, allow=False, message=f"O Jarvis barrou: {why}. Não tente outro caminho para o mesmo fim.")
-            await self._emit("sistema", f"✘ Barrado pelo Jarvis ({why}): {describe(tool, tool_input)}")
+            await self._emit("sistema", f"✘ Barrado pelo Jarvis ({why}): {describe(tool, tool_input, self.target)}")
             return
-        resumo = describe(tool, tool_input)
+        resumo = describe(tool, tool_input, self.target)
         self._pending[rid] = {"tool": tool, "input": tool_input, "resumo": resumo}
         await self._emit("permissao", resumo, rid=rid, tool=tool)
         try:   # app fechado/em segundo plano: aviso genérico (nunca o conteúdo)
@@ -257,7 +280,7 @@ class VisaoSession:
 
     # --- consulta pelo app -----------------------------------------------------------------------------------------------------
     def snapshot(self, after: int = 0) -> dict:
-        return {"running": self.running, "busy": self.busy and self.running,
+        return {"running": self.running, "busy": self.busy and self.running, "target": self.target,
                 "events": [e for e in self._events if e["i"] > after],
                 "pending": [{"rid": r, "tool": p["tool"], "resumo": p["resumo"]} for r, p in self._pending.items()],
                 "last": self._n}
@@ -273,4 +296,61 @@ class VisaoSession:
         return self.snapshot(after)
 
 
-visao = VisaoSession()
+class VisaoHub:
+    """Várias janelas do Visão ao mesmo tempo (como abas de terminal), cada uma no PC ou no notebook. `factory` é injetável para teste."""
+
+    def __init__(self, factory=VisaoSession) -> None:
+        self._factory = factory
+        self.sessions: dict[str, VisaoSession] = {}
+
+    @staticmethod
+    def _check(vid: str) -> None:
+        if not VID_RE.match(vid or ""):
+            raise ValueError("Janela inválida.")
+
+    async def start(self, vid: str = "1", target: str = "pc") -> dict:
+        self._check(vid)
+        if target not in TARGETS:
+            return {"ok": False, "error": "Aparelho inválido: use pc ou notebook."}
+        cur = self.sessions.get(vid)
+        if cur and cur.running:
+            return {"ok": True, "already": True}
+        if sum(1 for x in self.sessions.values() if x.running) >= settings.visao_max_sessions:
+            return {"ok": False, "error": f"Limite de {settings.visao_max_sessions} janelas do Visão abertas. Feche uma."}
+        sess = self.sessions[vid] = self._factory(target=target)
+        out = await sess.start()
+        if not out.get("ok"):
+            self.sessions.pop(vid, None)
+        return out
+
+    async def send(self, vid: str, text: str) -> dict:
+        self._check(vid)
+        sess = self.sessions.get(vid)
+        return await sess.send(text) if sess else {"ok": False, "error": "Essa janela do Visão não está aberta."}
+
+    async def approve(self, vid: str, rid: str, allow: bool) -> dict:
+        self._check(vid)
+        sess = self.sessions.get(vid)
+        return await sess.approve(rid, allow) if sess else {"ok": False, "error": "Essa janela do Visão não está aberta."}
+
+    async def stop(self, vid: str = "1") -> dict:
+        self._check(vid)
+        sess = self.sessions.get(vid)
+        out = await sess.stop() if sess else {"ok": True, "was_running": False}
+        if sess and not sess.running:
+            self.sessions.pop(vid, None)
+        return out
+
+    async def wait(self, vid: str, after: int, timeout: float = 20) -> dict:
+        self._check(vid)
+        sess = self.sessions.get(vid)
+        if sess is None:
+            return {"running": False, "busy": False, "target": None, "events": [], "pending": [], "last": 0}
+        return await sess.wait(after, timeout)
+
+    def listing(self) -> list[dict]:
+        return [{"vid": v, "target": x.target, "running": x.running, "busy": x.busy and x.running, "pending": len(x._pending)}
+                for v, x in sorted(self.sessions.items())]
+
+
+visao = VisaoHub()

@@ -1,6 +1,6 @@
 ---
 tags: [jarvis, visao, claude, seguranca]
-atualizado: 2026-10-22
+atualizado: 2026-10-27
 ---
 # Visão — sessão remota do Claude Code pelo app do Jarvis
 
@@ -26,3 +26,13 @@ Ao tocar em Visão: o app abre a tela e, se a sessão não existe, acorda o Clau
 - O texto que o Vitor manda ao Visão vai à nuvem (é o Claude); o filtro de saída do Jarvis (nível A) **não** se aplica a esse canal. Não escreva senhas.
 - Uma sessão por vez. A conversa do Claude não é retomada após encerrar (cada "Acordar" começa uma nova).
 - App instalado: o service worker serve o JS antigo uma vez; **feche e abra o app duas vezes** para o item Visão aparecer (cache `jarvis-shell-v11`).
+
+## Melhorias de 2026-10-27 (pedido do usuário)
+- **Botão no topo do app** (ícone do Visão, ao lado do status): leva direto à tela do Visão, e o ambiente muda de tema: fundo **roxo**, texto **verde-musgo** e detalhes **dourados**. O mesmo menu "Módulos" continua tendo o item.
+- **Conversa em forma de terminal**: janela com barra de título (`visão@pc: ~/Projeto Jarvis`), suas falas como `vitor@pc:~/Projeto Jarvis$ …`, respostas como `visão› …`, ferramentas em cinza-lilás e avisos como `# comentário`; cursor piscando enquanto pensa.
+- **Partida silenciosa**: "Iniciar Projeto Jarvis" agora pede ao Claude para responder só "Pronto." e o app **descarta** a resposta dessa primeira rodada (nada de código nem resumo); mostra só "Visão pronta no PC/notebook". Pedidos de permissão feitos durante a partida continuam aparecendo. Enviar antes da hora é recusado com aviso.
+- **PC ou Notebook**: seletor antes de acordar (travado enquanto a janela está viva). No PC roda `claude -p` direto; no **notebook** o PC chama a ação fixa `claude visao <validade> <nonce> <selo> <persona>` do script restrito (`scripts/sexta-feira`), que confere o selo HMAC (cobre `"visao:"+persona`, então selo de `exec run` não abre o Visão), entra em `~/Projetos/Projeto Jarvis` e executa o `claude` com flags fixas; o stream-json volta pelo SSH e as permissões continuam sendo botões no app. Auditoria registra `alvo`.
+- **Várias janelas**: abas `1 · pc`, `2 · notebook`… (botão **+**, limite `JARVIS_VISAO_MAX_SESSIONS`=3 vivas), cada uma com sua conversa; aba acesa = viva, piscando = pedindo permissão; "×" fecha aba dormente. Rotas novas/alteradas: `vid` em `/visao/start|send|approve|stop|events`, `target` em `start`, `GET /visao/list`.
+- Código: `VisaoHub` (`app/services/visao.py`), tela em `app/static/index.html` + `pwa/app.js`/`app.css` (cache do service worker `v12`). Testes: `tests/test_visao.py` (partida silenciosa, janelas, notebook por SSH com selo) e `tests/test_shell.py::test_notebook_claude_visao_so_com_selo_proprio` (script rodado com HOME falso e `claude` falso). 850 testes.
+- **Não validado com Claude real nem no notebook real.** Para o notebook funcionar o usuário precisa **atualizar o script lá** (depois do push: `script update` pelo PC, ou `scp scripts/sexta-feira` ao notebook) e ter o `claude` logado nele. Se a janela do notebook cair, o erro aparece no próprio terminal ("desconectou"); para ver a causa: `ssh` manual não funciona (comando forçado), então olhar `~/.cache/sexta-feira` no notebook.
+- Aplicativo instalado: feche e abra o app duas vezes para pegar o JS novo.

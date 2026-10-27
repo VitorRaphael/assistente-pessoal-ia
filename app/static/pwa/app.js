@@ -634,80 +634,172 @@ $("pushLink").addEventListener("click", async () => {
 if (!DEMO) pushState();
 
 
-// ---------------------------------------------------------------- Visão: sessão remota do Claude Code. O JARVIS só leva as mensagens (texto puro, sem modelo no meio)
-const vis = { after: 0, running: false, busy: false, poll: 0, starting: false };
-const vLog = $("vLog");
-function visBubble(cls, text) {
-  const d = document.createElement("div"); d.className = cls; d.textContent = text; vLog.appendChild(d);
-  while (vLog.childNodes.length > 400) vLog.removeChild(vLog.firstChild);
-  vLog.scrollTop = vLog.scrollHeight;
+// ---------------------------------------------------------------- Visão: sessão remota do Claude Code (PC ou notebook, várias janelas). O JARVIS só leva as mensagens (texto puro, sem modelo no meio)
+const VMAX = 3;
+const vs = { cur: null, wins: {}, tok: 0, listTimer: 0, starting: false, max: VMAX };
+const vTargetName = (t) => (t === "notebook" ? "notebook" : "pc");
+const vCwd = (t) => (t === "notebook" ? "~/Projetos/Projeto Jarvis" : "~/Projeto Jarvis");
+function vWin(vid, target) {
+  let w = vs.wins[vid];
+  if (!w) {
+    const el = document.createElement("div"); el.className = "vlog"; el.hidden = true; $("vLogs").appendChild(el);
+    w = vs.wins[vid] = { vid, target: target || "pc", after: 0, running: false, busy: false, pending: [], el };
+  } else if (target && !w.running) w.target = target;
+  return w;
 }
-function visRender(snap) {
+function vLine(w, cls, build) {
+  const d = document.createElement("div"); d.className = "tl " + cls; build(d); w.el.appendChild(d);
+  while (w.el.childNodes.length > 400) w.el.removeChild(w.el.firstChild);
+  w.el.scrollTop = w.el.scrollHeight;
+}
+const vSpan = (cls, t) => { const s = document.createElement("span"); s.className = cls; s.textContent = t; return s; };
+function visBubble(w, kind, text) {
+  if (kind === "voce") vLine(w, "cmd", (d) => d.append(vSpan("pr", "vitor@" + vTargetName(w.target)), vSpan("pd", ":" + vCwd(w.target) + "$"), document.createTextNode(text)));
+  else if (kind === "visao") vLine(w, "say", (d) => d.append(vSpan("ps", "visão›"), document.createTextNode(text)));
+  else if (kind === "ferramenta") vLine(w, "tool", (d) => (d.textContent = "⚙ " + text));
+  else if (kind === "sistema") vLine(w, "sys", (d) => (d.textContent = "# " + text));
+}
+const vNote = (w, text) => visBubble(w, "sistema", text);
+function visRender(w, snap) {
   for (const e of snap.events) {
-    vis.after = Math.max(vis.after, e.i);
-    if (e.k === "voce") visBubble("vb voce", e.t);
-    else if (e.k === "visao") visBubble("vb visao", e.t);
-    else if (e.k === "ferramenta") visBubble("vt", "⚙ " + e.t);
-    else if (e.k === "sistema") visBubble("vs", e.t);
+    w.after = Math.max(w.after, e.i);
+    if (e.k !== "fim") visBubble(w, e.k, e.t);
   }
-  vis.running = !!snap.running; vis.busy = !!snap.busy;
-  $("vWake").hidden = vis.running; $("vStop").hidden = !vis.running;
-  $("vState").textContent = !vis.running ? "DORMINDO" : vis.busy ? "PENSANDO…" : "PRONTO";
-  $("visaoPill").textContent = vis.running ? "ACORDADO" : "";
-  $("vSend").disabled = !vis.running;
+  w.running = !!snap.running; w.busy = !!snap.busy; w.pending = snap.pending || [];
+  if (snap.target) w.target = snap.target;
+  w.el.classList.toggle("busy", w.running && w.busy);
+  if (w.vid === vs.cur) vPaint();
+}
+function vPaint() {
+  const w = vs.wins[vs.cur]; if (!w) return;
+  for (const o of Object.values(vs.wins)) o.el.hidden = o !== w;
+  $("vSeg").querySelectorAll("button").forEach((b) => { b.classList.toggle("on", b.dataset.dev === w.target); b.disabled = w.running; });
+  $("vWake").hidden = w.running; $("vStop").hidden = !w.running;
+  $("vState").textContent = !w.running ? "DORMINDO" : w.busy ? "PENSANDO…" : "PRONTO";
+  $("vSend").disabled = !w.running;
+  $("vTitle").textContent = "visão@" + vTargetName(w.target) + ": " + vCwd(w.target);
+  $("vPrompt").textContent = "$";
+  const live = Object.values(vs.wins).filter((o) => o.running).length;
+  $("visaoPill").textContent = live ? "ACORDADO" : "";
+  $("visaoBadge").hidden = !Object.values(vs.wins).some((o) => o.pending.length);
+  // abas
+  const tabs = $("vTabs"); tabs.textContent = "";
+  for (const o of Object.values(vs.wins)) {
+    const t = document.createElement("button"); t.type = "button"; t.setAttribute("role", "tab");
+    t.className = "vtab" + (o === w ? " on" : "") + (o.pending.length ? " ask" : o.running ? " live" : "");
+    t.append(vSpan("dot", ""), document.createTextNode(`${o.vid} · ${vTargetName(o.target)}`));
+    t.addEventListener("click", () => vSelect(o.vid));
+    if (!o.running && Object.keys(vs.wins).length > 1) {
+      const x = vSpan("x", "×"); x.addEventListener("click", (ev) => { ev.stopPropagation(); vClose(o.vid); }); t.appendChild(x);
+    }
+    tabs.appendChild(t);
+  }
+  if (Object.keys(vs.wins).length < vs.max) {
+    const add = document.createElement("button"); add.type = "button"; add.className = "vtab add"; add.textContent = "+"; add.setAttribute("aria-label", "Nova janela do Visão"); add.title = "Nova janela (outro Visão, no PC ou no notebook)";
+    add.addEventListener("click", vNew); tabs.appendChild(add);
+  }
   const box = $("vPerm"); box.textContent = "";
-  for (const p of snap.pending || []) {
+  for (const p of w.pending) {
     const c = document.createElement("div"); c.className = "vcard";
     const t = document.createElement("b"); t.textContent = "O Visão pede permissão";
     const code = document.createElement("code"); code.textContent = p.resumo;
     const row = document.createElement("div"); row.className = "row";
     for (const [label, allow, cls] of [["Permitir", true, "go"], ["Negar", false, "stop"]]) {
       const b = document.createElement("button"); b.type = "button"; b.className = "btn " + cls; b.textContent = label;
-      b.addEventListener("click", async () => { row.querySelectorAll("button").forEach((x) => (x.disabled = true)); await visCall("/visao/approve", { rid: p.rid, allow }); });
+      b.addEventListener("click", async () => { row.querySelectorAll("button").forEach((x) => (x.disabled = true)); await visCall("/visao/approve", { vid: w.vid, rid: p.rid, allow }, w); });
       row.appendChild(b);
     }
     c.append(t, code, row); box.appendChild(c);
   }
-  if (snap.pending && snap.pending.length) box.scrollIntoView({ block: "nearest" });
+  if (w.pending.length) box.scrollIntoView({ block: "nearest" });
+}
+function vSelect(vid) { if (vs.cur === vid) return; vs.cur = vid; vPaint(); visLoop(); }
+function vClose(vid) {
+  const w = vs.wins[vid]; if (!w || w.running) return;
+  w.el.remove(); delete vs.wins[vid];
+  if (vs.cur === vid) { vs.cur = Object.keys(vs.wins)[0]; visLoop(); }
+  vPaint();
+}
+function vNew() {
+  const free = ["1", "2", "3", "4", "5", "6"].find((i) => !vs.wins[i]); if (!free || Object.keys(vs.wins).length >= vs.max) return;
+  const w = vWin(free, "pc"); vNote(w, "Nova janela. Escolha PC ou Notebook e toque em Acordar."); vs.cur = free; vPaint(); visLoop();
 }
 // POST com a digital pedida uma vez, se a conversa ainda estiver travada
-async function visCall(path, body, depth = 0) {
+async function visCall(path, body, w, depth = 0) {
   const r = await apiJson(path, "POST", { session: sid(), ...body });
+  const win = w || vs.wins[vs.cur];
   if (r.status === 403 && depth < 1 && path !== "/visao/stop") {
-    try { await jarvisPasskey.unlock(sid()); } catch (e) { visBubble("vs", "Não consegui liberar com a digital."); return r; }
-    return visCall(path, body, depth + 1);
+    try { await jarvisPasskey.unlock(sid()); } catch (e) { if (win) vNote(win, "Não consegui liberar com a digital."); return r; }
+    return visCall(path, body, w, depth + 1);
   }
-  if (!r.ok && r.body && (r.body.detail || r.body.error)) visBubble("vs", String(r.body.detail || r.body.error));
+  if (!r.ok && win && r.body && (r.body.detail || r.body.error)) vNote(win, String(r.body.detail || r.body.error));
   return r;
 }
 async function visLoop() {
-  if (vis.poll) return;
-  const my = (vis.poll = Date.now());
-  while (openMod === "visao" && vis.poll === my) {
+  const my = ++vs.tok;
+  while (openMod === "visao" && vs.tok === my && vs.cur) {
+    const w = vs.wins[vs.cur]; if (!w) break;
     try {
-      const r = await apiJson("/visao/events?session=" + encodeURIComponent(sid()) + "&after=" + vis.after + "&wait=20");
-      if (vis.poll !== my) break;
-      if (r.ok) visRender(r.body);
-      else { if (r.status === 403) { await new Promise((ok) => setTimeout(ok, 4000)); } else await new Promise((ok) => setTimeout(ok, 3000)); }
+      const r = await apiJson("/visao/events?session=" + encodeURIComponent(sid()) + "&vid=" + w.vid + "&after=" + w.after + "&wait=" + (w.running ? 20 : 3));
+      if (vs.tok !== my) break;
+      if (r.ok) visRender(w, r.body);
+      await new Promise((ok) => setTimeout(ok, r.ok ? (w.running ? 0 : 2500) : r.status === 403 ? 4000 : 3000));
     } catch (e) { await new Promise((ok) => setTimeout(ok, 3000)); }
   }
-  if (vis.poll === my) vis.poll = 0;
+}
+// estado das outras janelas (aba acesa, pedido de permissão pendente) sem manter uma consulta aberta por janela
+async function visList() {
+  const r = await apiJson("/visao/list?session=" + encodeURIComponent(sid()));
+  if (!r.ok) return null;
+  vs.max = r.body.max || VMAX;
+  for (const x of r.body.windows) {
+    const w = vWin(x.vid, x.target);
+    if (w.vid !== vs.cur) { w.running = x.running; w.busy = x.busy; if (!x.pending) w.pending = []; else if (!w.pending.length) w.pending = Array.from({ length: x.pending }, (_, i) => ({ rid: "?" + i, resumo: "(abra esta janela para ver)" })); }
+  }
+  return r.body.windows;
 }
 async function visWake() {
-  if (vis.starting) return;
-  vis.starting = true; $("vWake").disabled = true;
+  const w = vs.wins[vs.cur]; if (!w || vs.starting || w.running) return;
+  vs.starting = true; $("vWake").disabled = true;
   try {
-    const r = await visCall("/visao/start", {});
-    if (r.ok && r.body && r.body.ok === false) visBubble("vs", r.body.error || "Não consegui acordar o Visão.");
-  } finally { vis.starting = false; $("vWake").disabled = false; }
+    const r = await visCall("/visao/start", { vid: w.vid, target: w.target }, w);
+    if (r.ok && r.body && r.body.ok === false) vNote(w, r.body.error || "Não consegui acordar o Visão.");
+    visLoop();
+  } finally { vs.starting = false; $("vWake").disabled = false; }
 }
-ON_OPEN.visao = async () => { vis.after = 0; vLog.textContent = ""; visLoop(); const r = await apiJson("/visao/events?session=" + encodeURIComponent(sid()) + "&after=0&wait=0"); if (r.ok) { visRender(r.body); if (!r.body.running) visWake(); } else if (r.status === 403) visWake(); };
-ON_CLOSE.visao = () => { vis.poll = 0; };   // fechar a tela não encerra a sessão: ela continua (e o aviso push chega se algo pedir permissão)
+function visTheme(on) {
+  document.body.classList.toggle("vis", on);
+  const m = $("themeColor"); if (m) m.content = on ? "#2a0b3b" : "#02060b";
+  document.title = on ? "VISÃO" : "JARVIS";
+}
+function visDemo() {   // ?demo: duas janelas de exemplo, sem rede (para ver e fotografar o visual)
+  const a = vWin("1", "pc"), b = vWin("2", "notebook"); a.running = b.running = true; vs.cur = "1";
+  visBubble(a, "sistema", "Visão acordou no PC. Abrindo o Projeto Jarvis…"); visBubble(a, "sistema", "Visão pronta no PC. Pode falar.");
+  visBubble(a, "voce", "como está o estado do projeto?"); visBubble(a, "visao", "Tudo em ordem, amigo. 850 testes passando e o Jarvis ativo.");
+  visBubble(a, "ferramenta", "Read: docs/contexto.md"); a.pending = [{ rid: "d", resumo: "Rodar no PC: git status" }];
+  visBubble(b, "sistema", "Visão pronta no notebook. Pode falar."); vPaint();
+}
+ON_OPEN.visao = async () => {
+  visTheme(true);
+  if (DEMO) { visDemo(); return; }
+  const list = await visList();
+  if (!Object.keys(vs.wins).length) vWin("1", "pc");
+  for (const w of Object.values(vs.wins)) { w.after = 0; w.el.textContent = ""; }
+  vs.cur = vs.wins[vs.cur] ? vs.cur : Object.keys(vs.wins)[0];
+  vPaint(); visLoop();
+  clearInterval(vs.listTimer); vs.listTimer = setInterval(async () => { if (await visList()) vPaint(); }, 8000);
+  if (list === null || !list.length) visWake();   // nenhuma janela viva (ou conversa ainda travada: visCall pede a digital): abre o Visão no PC, como antes
+};
+ON_CLOSE.visao = () => { vs.tok++; clearInterval(vs.listTimer); visTheme(false); };   // fechar a tela não encerra a sessão: ela continua (e o aviso push chega se algo pedir permissão)
+$("visaoTop").addEventListener("click", () => openModule("visao"));
+$("vSeg").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+  const w = vs.wins[vs.cur]; if (!w || w.running) return; w.target = b.dataset.dev; vPaint();
+}));
 $("vWake").addEventListener("click", visWake);
-$("vStop").addEventListener("click", async () => { await visCall("/visao/stop", {}); });
+$("vStop").addEventListener("click", async () => { const w = vs.wins[vs.cur]; if (w) await visCall("/visao/stop", { vid: w.vid }, w); });
 $("vForm").addEventListener("submit", async (e) => {
-  e.preventDefault(); const t = $("vText").value.trim(); if (!t || !vis.running) return;
-  $("vText").value = ""; await visCall("/visao/send", { text: t });
+  e.preventDefault(); const w = vs.wins[vs.cur]; const t = $("vText").value.trim(); if (!t || !w || !w.running) return;
+  $("vText").value = ""; await visCall("/visao/send", { vid: w.vid, text: t }, w);
 });
 
 // ---------------------------------------------------------------- Terminal: comandos do usuário no PC/notebook; digital uma vez por conversa

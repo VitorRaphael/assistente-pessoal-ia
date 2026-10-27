@@ -2,7 +2,7 @@ import asyncio
 from contextlib import aclosing
 from urllib.parse import quote
 
-from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, File, HTTPException, Query, Request, Response, UploadFile, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
 from app.core.config import origin_allowed, settings
@@ -732,40 +732,60 @@ def _visao_gate(session: str, request: Request) -> None:
         raise HTTPException(403, "Libere esta conversa com a digital.")
 
 
+_VID = Field(default="1", pattern=r"^[a-z0-9]{1,8}$")
+
+
+class VisaoStart(PasskeySession):
+    vid: str = _VID
+    target: str = Field(default="pc", pattern=r"^(pc|notebook)$")
+
+
 class VisaoMsg(PasskeySession):
+    vid: str = _VID
     text: str = Field(min_length=1, max_length=4000)
 
 
 class VisaoApprove(PasskeySession):
+    vid: str = _VID
     rid: str = Field(min_length=1, max_length=120)
     allow: bool
 
 
+class VisaoStop(PasskeySession):
+    vid: str = _VID
+
+
 @router.post("/visao/start")
-async def visao_start(req: PasskeySession, request: Request):
+async def visao_start(req: VisaoStart, request: Request):
     _visao_gate(req.session, request)
-    return await visao.start()
+    return await visao.start(req.vid, req.target)
 
 
 @router.post("/visao/send")
 async def visao_send(req: VisaoMsg, request: Request):
     _visao_gate(req.session, request)
-    return await visao.send(req.text)
+    return await visao.send(req.vid, req.text)
 
 
 @router.post("/visao/approve")
 async def visao_approve(req: VisaoApprove, request: Request):
     _visao_gate(req.session, request)
-    return await visao.approve(req.rid, req.allow)
+    return await visao.approve(req.vid, req.rid, req.allow)
 
 
 @router.post("/visao/stop")
-async def visao_stop(req: PasskeySession, request: Request):
+async def visao_stop(req: VisaoStop, request: Request):
     _device_of(request)   # parar nunca exige digital
-    return await visao.stop()
+    return await visao.stop(req.vid)
+
+
+@router.get("/visao/list")
+async def visao_list(session: str, request: Request):
+    _visao_gate(session, request)
+    return {"windows": visao.listing(), "max": settings.visao_max_sessions}
 
 
 @router.get("/visao/events")
-async def visao_events(session: str, request: Request, after: int = 0, wait: float = 20):
+async def visao_events(session: str, request: Request, after: int = 0, wait: float = 20, vid: str = Query("1", pattern=r"^[a-z0-9]{1,8}$")):
     _visao_gate(session, request)
-    return await visao.wait(max(0, after), min(max(wait, 0), 25))
+    return await visao.wait(vid, max(0, after), min(max(wait, 0), 25))

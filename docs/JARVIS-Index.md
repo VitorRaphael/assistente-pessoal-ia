@@ -21,6 +21,7 @@ Bem-vindo ao núcleo de documentação do JARVIS, um assistente inteligente e pr
 * [[Plano-App-e-Tri-IA]] - Checklist: app melhor e união Jarvis + Claude + Gemini.
 * [[Estrategia-IA-Tripla]] - Debate e decisões da estratégia das 3 IAs.
 * [[Pendencias-do-Usuario]] - O que depende de você (sem bloquear o desenvolvimento).
+* [[Visao]] - Claude Code como "amigo" pelo app: terminal roxo, PC ou notebook, várias janelas; [[Honestidade-do-Agente]] - o que o Jarvis diz tem de bater com o que executou.
 * [[Expansao-VR-Quest3]] - (experimental/temporário) Meta Quest 3 como terminal espacial + 2 câmeras RTSP.
 * [[contexto]] - Estado atual completo do projeto (fonte da verdade).
 * [[Diario-de-Sessoes]] - Registro cronológico do que foi conversado, decidido e feito.
@@ -62,6 +63,9 @@ graph LR
     Script1 -->|RTP áudio| Fone
     DFC <-->|teclado e mouse| DFS
     Script2 --> Scrcpy
+    API -->|/visao pombo-correio| Visao[VisaoHub: janelas do Claude]
+    Visao -->|claude -p| ClaudePC[Claude no PC]
+    Visao -->|SSH claude visao + selo| Script2
     Scrcpy -->|adb sem fio| Tablet[Tablet / celular Android]
     SF -.->|experimental| VR[Expansão VR: Meta Quest 3 + 2 câmeras RTSP]
     style VR stroke-dasharray: 5 5

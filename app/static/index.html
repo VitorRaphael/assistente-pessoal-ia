@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#02060b">
+<meta name="theme-color" content="#02060b" id="themeColor">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" type="image/png" href="/pwa/icon-192.png">
 <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="JARVIS">
 <title>JARVIS</title>
-<link rel="stylesheet" href="/pwa/app.css?v=6">
+<link rel="stylesheet" href="/pwa/app.css?v=7">
 </head>
 <body data-state="offline">
 
@@ -22,6 +22,10 @@
       <span class="badge" id="hubBadge" hidden></span>
     </button>
     <div class="brand"><b>J.A.R.V.I.S</b><span id="curTitle"></span></div>
+    <button type="button" class="visao-top" id="visaoTop" aria-label="Trocar para o Visão" title="Falar com o Visão (Claude)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c3.4 0 5.8 2.3 5.8 5.4v3.3c0 2.2-1 4-2.6 5.2V20H8.8v-3.6c-1.6-1.2-2.6-3-2.6-5.2V7.9c0-3.1 2.4-5.4 5.8-5.4z"/><path class="gem" d="M12 5.2l1.6 2.1L12 9.4 10.4 7.3z"/><path d="M9.2 12.2h1.8M13 12.2h1.8"/></svg>
+      <span class="badge" id="visaoBadge" hidden></span>
+    </button>
     <div class="conn" id="conn" data-on="false"><span class="dot"></span><span id="route" title="Por onde você está conectado"></span><span id="connText">conectando</span></div>
   </header>
 
@@ -134,21 +138,26 @@
   <form id="tForm" autocomplete="off"><input id="tCmd" placeholder="comando…" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" aria-label="Comando"><button type="submit" class="btn go" id="tRun">Rodar</button></form>
 </section>
 
-<!-- Visão: sessão remota do Claude Code; o Jarvis só leva as mensagens -->
+<!-- Visão: sessão remota do Claude Code (PC ou notebook, várias janelas); o Jarvis só leva as mensagens -->
 <section class="module" id="visao" hidden aria-label="Visão">
   <div class="mhead">
     <button type="button" class="back" data-back aria-label="Voltar ao JARVIS"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>Voltar</button>
     <h2>Visão</h2>
-  </div>
-  <div class="mbar">
-    <button type="button" class="btn go" id="vWake">Acordar</button>
-    <button type="button" class="btn stop" id="vStop" hidden>Dispensar</button>
     <span class="pill" id="vState">DORMINDO</span>
   </div>
-  <div id="vLog" aria-live="polite"></div>
+  <div class="vtabs" id="vTabs" role="tablist" aria-label="Janelas do Visão"></div>
+  <div class="mbar">
+    <div class="seg" id="vSeg" aria-label="Onde o Visão roda"><button type="button" data-dev="pc" class="on">PC</button><button type="button" data-dev="notebook">Notebook</button></div>
+    <button type="button" class="btn go" id="vWake">Acordar</button>
+    <button type="button" class="btn stop" id="vStop" hidden>Dispensar</button>
+  </div>
+  <div id="vTerm">
+    <div class="vbar"><i></i><i></i><i></i><span id="vTitle">visão@pc: ~/Projeto Jarvis</span></div>
+    <div id="vLogs" aria-live="polite"></div>
+  </div>
   <div id="vPerm"></div>
-  <div class="mfoot">O Visão é o Claude rodando no PC. O JARVIS só leva as mensagens, sem interpretar. Tudo o que muda algo pede o seu toque em Permitir.</div>
-  <form id="vForm" autocomplete="off"><input id="vText" placeholder="Fale com o Visão…" enterkeyhint="send" aria-label="Mensagem para o Visão"><button type="submit" class="btn go" id="vSend" disabled>Enviar</button></form>
+  <div class="mfoot">O Visão é o Claude rodando no aparelho escolhido. O JARVIS só leva as mensagens, sem interpretar. Tudo o que muda algo pede o seu toque em Permitir.</div>
+  <form id="vForm" autocomplete="off"><span class="vprompt" id="vPrompt">$</span><input id="vText" placeholder="Fale com o Visão…" enterkeyhint="send" autocapitalize="off" spellcheck="false" aria-label="Mensagem para o Visão"><button type="submit" class="btn go" id="vSend" disabled>Enviar</button></form>
 </section>
 
 <!-- Supervisão -->
@@ -209,6 +218,6 @@
 <script src="/pwa/passkey.js?v=2"></script>
 <script src="/pwa/orb.js?v=5"></script>
 <script src="/pwa/live.js?v=2"></script>
-<script src="/pwa/app.js?v=14"></script>
+<script src="/pwa/app.js?v=15"></script>
 </body>
 </html>

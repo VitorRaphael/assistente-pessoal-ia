@@ -6,7 +6,7 @@ import pytest
 
 from app.core.security import audit
 from app.services import visao as visao_mod
-from app.services.visao import VisaoSession, blocked_reason, describe
+from app.services.visao import VisaoHub, VisaoSession, blocked_reason, describe
 
 
 class FakeStdin:
@@ -61,6 +61,14 @@ def make():
     return VisaoSession(spawn=spawn), proc
 
 
+async def ready(v, proc):
+    """Termina a partida silenciosa ("Iniciar Projeto Jarvis" -> "Pronto.") como o Claude faria."""
+    await v.start()
+    proc.feed({"type": "assistant", "message": {"content": [{"type": "text", "text": "Pronto."}]}})
+    proc.feed({"type": "result", "subtype": "success"})
+    await settle()
+
+
 def run(coro):
     return asyncio.run(coro)
 
@@ -74,7 +82,8 @@ def test_start_manda_iniciar_projeto_jarvis():
     async def go():
         v, proc = make()
         assert (await v.start())["ok"]
-        assert proc.stdin.lines[0]["message"]["content"] == "Iniciar Projeto Jarvis"
+        assert proc.stdin.lines[0]["message"]["content"].startswith("Iniciar Projeto Jarvis")
+        assert "NÃO mostre código" in proc.stdin.lines[0]["message"]["content"]
         await v.stop()
     run(go())
 
@@ -82,7 +91,7 @@ def test_start_manda_iniciar_projeto_jarvis():
 def test_pombo_correio_leva_e_traz_sem_interpretar():
     async def go():
         v, proc = make()
-        await v.start()
+        await ready(v, proc)
         await v.send("Oi Visão, como está o projeto?")
         assert proc.stdin.lines[-1]["message"]["content"] == "Oi Visão, como está o projeto?"
         proc.feed({"type": "assistant", "message": {"content": [{"type": "text", "text": "Tudo em ordem, amigo."}]}})
@@ -175,7 +184,7 @@ def test_queda_do_claude_avisa():
 def test_auditoria_nao_guarda_o_texto_das_mensagens():
     async def go():
         v, proc = make()
-        await v.start()
+        await ready(v, proc)
         await v.send("minha senha secreta é 12345")
         await v.stop()
     run(go())
@@ -187,3 +196,105 @@ def test_desligada_nas_configuracoes(monkeypatch):
     monkeypatch.setattr(visao_mod.settings, "visao_enabled", False)
     v, _ = make()
     assert not run(v.start())["ok"]
+
+
+def test_partida_e_silenciosa_so_avisa_que_esta_pronta():
+    async def go():
+        v, proc = make()
+        await v.start()
+        proc.feed({"type": "assistant", "message": {"content": [
+            {"type": "text", "text": "Aqui está o resumo enorme do projeto..."},
+            {"type": "tool_use", "name": "Read", "input": {"file_path": "docs/contexto.md"}}]}})
+        await settle()
+        assert not (await v.send("oi"))["ok"]   # ainda abrindo o projeto
+        proc.feed({"type": "result", "subtype": "success"})
+        await settle()
+        texts = [e["t"] for e in v.snapshot()["events"]]
+        assert not any("resumo enorme" in t or "contexto.md" in t for t in texts)
+        assert any("Visão pronta no PC" in t for t in texts)
+        assert (await v.send("oi"))["ok"]
+        await v.stop()
+    run(go())
+
+
+def test_permissao_na_partida_continua_aparecendo():
+    async def go():
+        v, proc = make()
+        await v.start()
+        proc.feed({"type": "control_request", "request_id": "p1",
+                   "request": {"subtype": "can_use_tool", "tool_name": "Bash", "input": {"command": "ls"}}})
+        await settle()
+        assert [p["rid"] for p in v.snapshot()["pending"]] == ["p1"]
+        await v.stop()
+    run(go())
+
+
+def test_resumo_diz_onde_roda():
+    assert describe("Bash", {"command": "ls"}).startswith("Rodar no PC:")
+    assert describe("Bash", {"command": "ls"}, "notebook").startswith("Rodar no notebook:")
+
+
+def make_hub():
+    procs = {}
+
+    def factory(target="pc"):
+        proc = FakeProc()
+        procs[len(procs) + 1] = (proc, target)
+
+        async def spawn():
+            return proc
+        return VisaoSession(spawn=spawn, target=target)
+    return VisaoHub(factory=factory), procs
+
+
+def test_varias_janelas_cada_uma_no_seu_aparelho_com_limite():
+    async def go():
+        hub, procs = make_hub()
+        assert (await hub.start("1", "pc"))["ok"] and (await hub.start("2", "notebook"))["ok"]
+        assert (await hub.start("1", "pc")).get("already")
+        assert [(w["vid"], w["target"]) for w in hub.listing()] == [("1", "pc"), ("2", "notebook")]
+        assert (await hub.wait("2", 0, 0))["target"] == "notebook"
+        assert (await hub.start("3", "pc"))["ok"]
+        out = await hub.start("4", "pc")
+        assert not out["ok"] and "Limite" in out["error"]
+        await hub.send("1", "oi")   # ainda abrindo: recusa, mas só a janela 1
+        await hub.stop("3")
+        assert [w["vid"] for w in hub.listing()] == ["1", "2"]
+        assert not (await hub.start("5", "tablet"))["ok"]
+        with pytest.raises(ValueError):
+            await hub.start("../x", "pc")
+        for vid in ("1", "2"):
+            await hub.stop(vid)
+    run(go())
+
+
+def test_janela_inexistente_nao_quebra():
+    async def go():
+        hub, _ = make_hub()
+        assert not (await hub.send("9", "oi"))["ok"]
+        assert (await hub.wait("9", 0, 0))["events"] == []
+        assert (await hub.stop("9"))["was_running"] is False
+    run(go())
+
+
+def test_notebook_sobe_pelo_ssh_com_selo_e_persona(monkeypatch, tmp_path):
+    from app.services.skills import shell as sh
+    from app.services.skills.sexta_feira import sexta_feira
+    seen = {}
+
+    async def fake_exec(*argv, **kw):
+        seen["argv"] = argv
+        return FakeProc()
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
+    monkeypatch.setattr(sh.settings, "shell_exec_secret_path", str(tmp_path / "secret"))
+    monkeypatch.setattr(sexta_feira, "_ssh_argv", lambda remote, reuse=True: ["ssh", "nb", remote])
+    monkeypatch.setattr(visao_mod, "PROJECT_DIR", tmp_path)
+
+    async def go():
+        v = VisaoSession(target="notebook")
+        assert (await v.start())["ok"]
+        await v.stop()
+    run(go())
+    remote = seen["argv"][2]
+    assert remote.startswith("claude visao ") and len(remote.split()) == 6
+    assert "Iniciar" not in remote and "--permission" not in remote   # só selo + persona assinada; as flags ficam no script do notebook

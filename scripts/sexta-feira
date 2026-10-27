@@ -1435,7 +1435,8 @@ network_powersave() {
 
 # Comando livre, mas só com selo do PC (docs/Plano-Comandos-pelo-Telefone.md): o PC só assina depois da digital do usuário.
 # Sem o segredo ou com selo errado/vencido/repetido, nada roda. Saída (stdout+stderr) volta pelo SSH; tempo máximo 120 s.
-exec_run() {
+# Confere o selo do PC (validade, assinatura HMAC, nonce de uso único) e deixa o texto assinado, já decodificado, em SEALED.
+check_seal() {
   need_args 4 4
   local exp=${REST[0]} nonce=${REST[1]} mac=${REST[2]} b64=${REST[3]} secret_file="${XDG_CONFIG_HOME:-$HOME/.config}/sexta-feira/exec-secret" now
   [[ "$exp" =~ ^[0-9]{10}$ && "$nonce" =~ ^[0-9a-f]{16}$ && "$mac" =~ ^[0-9a-f]{64}$ && "$b64" =~ ^[A-Za-z0-9_-]{1,3200}$ ]] || die "selo malformado"
@@ -1446,13 +1447,35 @@ exec_run() {
   local used="$STATE/exec-nonces" rc=0
   ( flock -x 9; grep -qx "$nonce" "$used" 2>/dev/null && exit 3; echo "$nonce" >>"$used"; tail -n 200 "$used" >"$used.tmp" && mv "$used.tmp" "$used" ) 9>>"$used.lock" || rc=$?
   (( rc == 0 )) || die "selo já usado"   # a trava (flock) impede dois pedidos com o mesmo selo ao mesmo tempo
-  local pad="" cmd
+  local pad=""
   case $(( ${#b64} % 4 )) in 2) pad="==" ;; 3) pad="=" ;; 1) die "comando ilegível" ;; esac
-  cmd="$(printf '%s%s' "$b64" "$pad" | tr '_-' '/+' | base64 -d)" || die "comando ilegível"
+  SEALED="$(printf '%s%s' "$b64" "$pad" | tr '_-' '/+' | base64 -d)" || die "comando ilegível"
+}
+
+# Comando livre, mas só com selo do PC (docs/Plano-Comandos-pelo-Telefone.md): o PC só assina depois da digital do usuário.
+# Sem o segredo ou com selo errado/vencido/repetido, nada roda. Saída (stdout+stderr) volta pelo SSH; tempo máximo 120 s.
+exec_run() {
+  local SEALED
+  check_seal
   mkdir -p "$HOME/Jarvis"; cd "$HOME/Jarvis" || die "sem ~/Jarvis"
   set +e
-  timeout -k 3 120 bash --noprofile --norc -c "$cmd" </dev/null 2>&1
+  timeout -k 3 120 bash --noprofile --norc -c "$SEALED" </dev/null 2>&1
   exit $?
+}
+
+# Visão no notebook (docs/Visao.md): o Claude Code roda aqui, na cópia do projeto, e fala stream-json pelo stdin/stdout do SSH.
+# O selo do PC cobre "visao:" + a persona (texto), então um selo de `exec run` não abre isto e vice-versa. As flags são fixas:
+# permissões continuam indo ao PC (--permission-prompts host), que as mostra no app do usuário.
+claude_visao() {
+  local SEALED
+  check_seal
+  [[ "$SEALED" == visao:* ]] || die "selo não é de Visão"
+  export PATH="$HOME/.local/bin:/usr/local/bin:$PATH"
+  command -v claude >/dev/null || die "claude não está instalado neste aparelho"
+  [[ -d "$HOME/Projetos/Projeto Jarvis" ]] || die "clone do projeto não encontrado em ~/Projetos/Projeto Jarvis"
+  cd "$HOME/Projetos/Projeto Jarvis" || die "sem o clone do projeto"
+  exec claude -p --input-format stream-json --output-format stream-json --verbose \
+    --permission-mode manual --permission-prompts host --append-system-prompt "${SEALED#visao:}" --name "Visão (notebook)"
 }
 
 # Versão e autoatualização. O sha256 vem do PC (a máquina mais confiável): mesmo que o GitHub fosse alterado, o
@@ -1526,6 +1549,7 @@ case "$KEY" in
   "android off") android_off ;;
   "terminal open") terminal_open ;;
   "exec run") exec_run ;;
+  "claude visao") claude_visao ;;
   "script version") script_version ;;
   "script update") script_update ;;
   *) die "ação não permitida" ;;

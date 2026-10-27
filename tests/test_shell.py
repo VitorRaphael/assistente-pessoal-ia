@@ -101,6 +101,34 @@ def test_notebook_executa_com_selo_valido_e_recusa_o_resto(env):
     assert rc == 2 and "inválido" in out
 
 
+def run_visao(home, args, path="/usr/bin:/bin"):
+    r = subprocess.run([str(SCRIPT), "claude", "visao", *args], capture_output=True, text=True, timeout=30,
+                       env={"HOME": str(home), "PATH": path, "XDG_CACHE_HOME": str(home / "cache")})
+    return r.returncode, r.stdout + r.stderr
+
+
+def test_notebook_claude_visao_so_com_selo_proprio(env):
+    home = env / "home"
+    home.mkdir()
+    install_secret(home, env)
+    clone = home / "Projetos" / "Projeto Jarvis"
+    clone.mkdir(parents=True)
+    fake = home / ".local" / "bin"
+    fake.mkdir(parents=True)
+    (fake / "claude").write_text('#!/bin/sh\necho "cwd=$(pwd)"\nfor a in "$@"; do echo "arg=$a"; done\n')
+    (fake / "claude").chmod(0o755)
+    exp, nonce, mac, b = sh.seal("visao:Você é o Visão. Roda no notebook.")
+    rc, out = run_visao(home, [exp, nonce, mac, b])
+    assert rc == 0 and "cwd=" + str(clone) in out and "arg=Você é o Visão. Roda no notebook." in out
+    assert "arg=--permission-prompts" in out and "arg=host" in out
+    rc, out = run_visao(home, [exp, nonce, mac, b])
+    assert rc == 2 and "já usado" in out
+    # selo de `exec run` (sem o prefixo) não abre o Visão
+    e2, n2, m2, b2 = sh.seal("echo oi")
+    rc, out = run_visao(home, [e2, n2, m2, b2])
+    assert rc == 2 and "não é de Visão" in out and "arg=" not in out
+
+
 def test_notebook_sem_segredo_ou_com_permissao_aberta_nao_executa(env):
     home = env / "home"
     home.mkdir()
