@@ -69,6 +69,8 @@ Motivo: Quest emprestado, o dono pode não aceitar o modo desenvolvedor (precisa
 
 - **2026-10-27 11:49 — via LAN (`https://192.168.50.8:8443`, HTTPS autoassinado, STUN do Google desligado):** o `vr_web.sh start` subiu (1ª tentativa falhou por a flag do STUN exigir `true`/`false`; corrigido); PC e notebook aparecem pareados (ícone "!" do PC sumiu com **Reload**); **o Desktop do notebook foi transmitido** ao navegador do PC (tela dele, com o painel do Sunshine à mostra). Ainda não medido: som, atraso do notebook, teclado, PC via 8443, celular. No notebook apareceu o ícone de microfone na barra superior durante a transmissão (a investigar se é só o Sunshine).
 
+- **2026-10-27 12:0x — preparo final:** criado o usuário temporário `vrteste` no Moonlight Web (a tela de admin travou ao trocar o perfil, então, com autorização do usuário, o `role_id` foi trocado para `User` direto no `data.json`; backup em `data.json.bak-antes-vrteste`, fora do git). `JarvisVR` segue admin. O servidor travou no desligamento normal e precisou de `kill -KILL`. Sem som e sem teste de celular (decisão do usuário: ir direto ao Quest). **Ao devolver o Quest:** apagar `vrteste` e, se usado, tirar o Global dos hosts.
+
 ## Roteiro do teste no Quest (plano C), na ordem
 **Antes (no PC/notebook, uma vez):**
 1. Notebook: Sunshine rodando (`flatpak run dev.lizardbyte.app.Sunshine`) e `vr_rede_verificar.sh 192.168.50.233` em OK.
