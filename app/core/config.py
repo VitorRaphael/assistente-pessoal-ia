@@ -111,6 +111,11 @@ class Settings(BaseSettings):
     sleep_window_start: str = "20:00"
     sleep_window_end: str = "05:00"
     sleep_state_path: str = "data/sleep_mode.json"
+    # Expansão VR (experimental, docs/Expansao-VR-Quest3.md): perfis de área de trabalho do monitor virtual DP-1
+    workspace_state_path: str = "data/workspace.json"
+    workspace_vr_mode: str = "2560x1440"  # o EDID virtual atual só vai até 1920x1200: sem esse modo o perfil vr recusa e nada muda
+    workspace_vr_scale: str = "1.25"
+    workspace_tablet_mode: str = "1920x1200@59.950"
     stt_beam: int = 2  # beam 2 + vocabulário: 28% -> 12% de erro de palavras no mesmo tempo (scripts/bench_voz.py)
     stt_prompt: str = "Jarvis, Sexta Feira, notebook, PC, Tailscale, Spotify, YouTube, Gmail, WhatsApp, terminal, Gemini, Claude, RAM."
     voice_preload: bool = True  # carrega o reconhecimento e a voz ao subir (a 1ª fala não paga o carregamento)

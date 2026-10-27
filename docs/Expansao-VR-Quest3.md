@@ -23,7 +23,7 @@ Firewall em LAN: Sunshine TCP 47984/47989/48010 e UDP 47998–48000 + porta da A
 | # | Módulo | Arquivos propostos | Observação |
 |---|---|---|---|
 | 1 | Dual-network + janela flutuante | `app/static/pwa/` (manifest: `display_override`), seletor LAN↔Tailscale em `app/static/pwa/auth.js` | **Não existe APK no repo**: o app é PWA. Decidir: PWA no navegador do Quest (o blueprint proíbe o navegador interno) ou APK/TWA novo. O serviço já escuta em 0.0.0.0 e o CORS já aceita 192.168/16. |
-| 2 | WorkspaceManager (`modo_tablet`/`modo_vr`) | `app/services/skills/workspace.py`, tool em `tools.py`, rota `POST /workspace/mode` | Reusa `desktop.py`, `scripts/dp1-virtual.sh`, `sunshine-guard.sh`. Tier SENSITIVE; mexe em tela, logo só com pedido do usuário. Cuidado: `lan-mouse` concorre com o Deskflow da Sexta Feira. |
+| 2 | WorkspaceManager (`tablet`/`vr`) | `app/services/skills/workspace.py`, tools `workspace_modo`/`workspace_status` em `tools.py`, rota `GET /workspace`, `tests/test_workspace.py` | **FEITO (2026-10-27)**, ver abaixo. Plano original: Reusa `desktop.py`, `scripts/dp1-virtual.sh`, `sunshine-guard.sh`. Tier SENSITIVE; mexe em tela, logo só com pedido do usuário. Cuidado: `lan-mouse` concorre com o Deskflow da Sexta Feira. |
 | 3 | Visão estéreo 2 câmeras | `app/services/skills/spatial_vision.py` (+ deps `opencv-python`, `mediapipe`) | Sem sudo; CPU do Ryzen é disputada com o Ollama (medir antes). Imagens de câmera = dado sensível: só local, nada à nuvem (`dataguard`), URL/senha RTSP em `.env`. |
 | 4 | `vr_sandbox.sh deploy/rollback` | `scripts/vr_sandbox.sh`, `tests/test_vr_sandbox.py` | **FEITO (2026-10-27)**, ver abaixo. |
 
@@ -33,6 +33,12 @@ Firewall em LAN: Sunshine TCP 47984/47989/48010 e UDP 47998–48000 + porta da A
 - `status` e `checklist` completam. Sem sudo. 5 testes (`tests/test_vr_sandbox.py`).
 - **Pendente do usuário:** colocar os APKs (Moonlight, Artemis, app da IA) em `data/vr_sandbox/apks/`. Nunca rodado com um Quest real; o logout do app da IA, o IPD e o Sunshine continuam manuais (checklist).
 
+## Módulo 2 — `workspace.py` (feito, testado com `gdctl`/`gsettings`/`loginctl` falsos; 843 testes passando)
+- `workspace_modo(perfil=tablet|vr)` (SENSITIVE, exige digital, **sem aprovação automática**) e `workspace_status` (leitura; também `GET /workspace`). Config: `workspace_vr_mode` (2560x1440), `workspace_vr_scale` (1.25), `workspace_tablet_mode`.
+- `vr`: troca só o modo/escala do DP-1 **preservando o layout** (Acer fica onde está; recusa se o DP-1 não for o mais à direita ou se houver espelhamento), destrava a sessão só se estiver bloqueada (`loginctl unlock-sessions`), guarda o `idle-delay` e põe 0. `tablet` desfaz e restaura o `idle-delay`. Resolução **sem `--persistent`**: reboot volta ao tablet. Avisa se o Sunshine não roda; mostra se Deskflow/lan-mouse rodam.
+- **Descoberta importante:** o EDID virtual do DP-1 só oferece até **1920x1200** (27 modos). `2560x1440`/`3840x1080` NÃO existem hoje: o perfil `vr` recusa com mensagem clara e **não muda nada**. Para funcionar, gerar um EDID novo com esses modos (`scripts/gen_edid_tablet.py` + `edid-tablet-instalar.sh`, exige sudo do usuário e cuidado com o histórico do boot, ver [[Incidente-2026-10-21-Tablet]]). Alternativa sem sudo: usar no VR um modo que já existe (ex.: 1920x1080).
+- Desvios do blueprint: não há `POST /workspace/mode` (trocar de perfil passa pela ferramenta, com confirmação e digital, por mexer em tela e destravar sessão); Wake-on-LAN não implementado (depende de BIOS/sudo); o Jarvis em execução ainda tem o código antigo até um `scripts/reiniciar_jarvis.sh`.
+
 ## Pontos de atenção
 - Endpoint `loginctl unlock-sessions` remoto destrava a sessão: é risco de segurança; exigir digital (passkey) e auditoria, conforme [[Seguranca-Acesso]].
 - Resolução 3840×1080@90 Hz na iGPU Vega pode competir com a inferência ([[Memoria-RAM]]).
@@ -40,4 +46,4 @@ Firewall em LAN: Sunshine TCP 47984/47989/48010 e UDP 47998–48000 + porta da A
 - Hardware para o teste: Quest, câmeras e IPs ainda não confirmados.
 
 ## Próximo passo
-Módulo 1 (dependente da decisão PWA x APK) ou Módulo 2.
+Decidir o EDID maior (Módulo 2) e PWA x APK (Módulo 1); depois Módulo 3 (visão).

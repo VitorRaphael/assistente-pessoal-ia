@@ -30,6 +30,8 @@ from app.services.lighting import LightingError, State, lighting
 from app.services.stt import STTError, stt
 from app.services.tts import TTSError, tts
 
+from app.services.skills.workspace import workspace  # noqa: E402
+
 router = APIRouter()
 
 STOPPED_TEXT = "Interrompido."
@@ -301,6 +303,12 @@ async def terminal_gemini(req: TerminalGemini, request: Request):
 
 class ScreenOn(BaseModel):
     minutes: float | None = Field(default=None, ge=0.5, le=120)
+
+
+@router.get("/workspace")
+async def workspace_status():
+    """Perfil atual da área de trabalho (tablet/vr) e daemons. Trocar de perfil só pela ferramenta `workspace_modo` (com confirmação e digital)."""
+    return workspace.status()
 
 
 @router.get("/screens")

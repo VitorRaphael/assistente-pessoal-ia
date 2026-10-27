@@ -26,6 +26,7 @@ from app.services.skills.sites import sites
 from app.services.skills.sleep import sleep
 from app.services.skills.presence import presence
 from app.services.skills.sysinfo import sysinfo
+from app.services.skills.workspace import workspace
 from app.services.skills.tablet_repair import repair as _repair_tablet
 from app.services.skills.system import APPS, system
 
@@ -237,6 +238,15 @@ async def _sexta_feira_configure(order) -> dict:
 
 async def _sexta_feira_status() -> dict:
     return {"ok": True, **sexta_feira.status()}
+
+
+async def _workspace_mode(perfil: str) -> dict:
+    result = await asyncio.to_thread(workspace.set_profile, perfil)
+    return result
+
+
+async def _workspace_status() -> dict:
+    return {"ok": True, **workspace.status()}
 
 
 async def _turn_off_screens() -> dict:
@@ -979,6 +989,26 @@ def build_default_registry() -> ToolRegistry:
         ),
         parameters={"type": "object", "properties": {}},
         handler=_turn_off_screens,
+    ))
+    registry.register(Tool(
+        name="workspace_modo",
+        description=("(Experimental, Meta Quest 3) Alterna o perfil da área de trabalho do PC: 'tablet' (padrão) ou 'vr' (monitor virtual em "
+                     "resolução maior, destrava a sessão e mantém a tela acordada para o Moonlight do Quest). Se o monitor virtual não oferece "
+                     "a resolução, recusa e nada muda. Use para 'modo vr', 'modo quest', 'voltar ao modo tablet'."),
+        parameters={"type": "object", "properties": {"perfil": {"type": "string", "enum": ["tablet", "vr"]}}, "required": ["perfil"]},
+        handler=_workspace_mode,
+        tier=Tier.SENSITIVE,
+        title='Perfil da área de trabalho',
+        effect='Muda a área de trabalho do PC para o perfil "{perfil}" (resolução do monitor virtual, destrava a sessão e mantém a tela acordada no vr).',
+        reversible=True,
+        needs_unlock=True,
+    ))
+    registry.register(Tool(
+        name="workspace_status",
+        description="Diz qual perfil da área de trabalho está ativo (tablet ou vr) e se Sunshine/Deskflow/lan-mouse estão rodando.",
+        parameters={"type": "object", "properties": {}},
+        handler=_workspace_status,
+        tier=Tier.READ,
     ))
     registry.register(Tool(
         name="listar_comandos",
