@@ -62,6 +62,9 @@ Motivo: Quest emprestado, o dono pode não aceitar o modo desenvolvedor (precisa
 
 - **Baixado (2026-10-27, com aval do usuário):** release v3.0.1 `moonlight-web-x86_64-unknown-linux-gnu.tar.gz` (10 618 941 bytes, igual ao tamanho publicado; sha256 `a46acb1f…99f1a`) em `data/vr_web/moonlight-web/` (fora do git), extraído em `package/` (`web-server` ELF x86-64 de 26 MB + `static/`). **Ainda NÃO executado.** Próximo: gerar certificado autoassinado, rodar só em localhost e medir; depois LAN/`ufw`.
 
+- **Teste local (2026-10-27, PC, `127.0.0.1:8080`, sem LAN):** Moonlight Web rodando; pareado com o Sunshine do PC (a 1ª tentativa deu 409 "pairing session already exists": sessão pendente por cartões duplicados; resolveu removendo o duplicado e esperando). **A transmissão do Desktop apareceu no navegador** (cursor e relógio atualizando; imagem em "túnel" por espelhamento). 1ª tentativa de vídeo no Firefox 158 falhou: ~3000 erros `Failed to send RTP: unsupported codec type by this transceiver` (WebRTC conectou, canais de mouse/teclado criados, mas o codec do vídeo não casou); depois o vídeo funcionou (o usuário não disse se foi trocando para Chrome/WebSockets). O Sunshine usa `h264_vulkan` no PC (tela DP-1, a do tablet). **Pendente:** medir atraso, mouse/teclado e nitidez; repetir pelo celular na LAN (Chromium) com HTTPS autoassinado e o `ufw`.
+- Atenção operacional: uma notificação "Claude: open Jarvis-Machine in Moonlight Web, click Desktop…" apareceu no teste e não veio desta sessão (provavelmente outra sessão do Claude). Registrar para o usuário conferir.
+
 ## Pontos de atenção
 - Endpoint `loginctl unlock-sessions` remoto destrava a sessão: é risco de segurança; exigir digital (passkey) e auditoria, conforme [[Seguranca-Acesso]].
 - Resolução 3840×1080@90 Hz na iGPU Vega pode competir com a inferência ([[Memoria-RAM]]).
