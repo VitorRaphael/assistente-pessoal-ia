@@ -21,6 +21,7 @@ Bem-vindo ao núcleo de documentação do JARVIS, um assistente inteligente e pr
 * [[Plano-App-e-Tri-IA]] - Checklist: app melhor e união Jarvis + Claude + Gemini.
 * [[Estrategia-IA-Tripla]] - Debate e decisões da estratégia das 3 IAs.
 * [[Pendencias-do-Usuario]] - O que depende de você (sem bloquear o desenvolvimento).
+* [[Expansao-VR-Quest3]] - (experimental/temporário) Meta Quest 3 como terminal espacial + 2 câmeras RTSP.
 * [[contexto]] - Estado atual completo do projeto (fonte da verdade).
 * [[Diario-de-Sessoes]] - Registro cronológico do que foi conversado, decidido e feito.
 
@@ -62,6 +63,8 @@ graph LR
     DFC <-->|teclado e mouse| DFS
     Script2 --> Scrcpy
     Scrcpy -->|adb sem fio| Tablet[Tablet / celular Android]
+    SF -.->|experimental| VR[Expansão VR: Meta Quest 3 + 2 câmeras RTSP]
+    style VR stroke-dasharray: 5 5
 ```
 
 - [[Roadmap-Upgrade]] — projeto de evolução: rapidez e precisão, autoconsciência, permissões, tablet como rosto, modelos.
