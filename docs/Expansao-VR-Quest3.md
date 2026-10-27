@@ -22,7 +22,7 @@ Firewall em LAN: Sunshine TCP 47984/47989/48010 e UDP 47998–48000 + porta da A
 ## Módulos (ordem do blueprint) e onde caem no repo
 | # | Módulo | Arquivos propostos | Observação |
 |---|---|---|---|
-| 1 | Dual-network + janela flutuante | `app/static/pwa/` (manifest: `display_override`), seletor LAN↔Tailscale em `app/static/pwa/auth.js` | **Não existe APK no repo**: o app é PWA. Decidir: PWA no navegador do Quest (o blueprint proíbe o navegador interno) ou APK/TWA novo. O serviço já escuta em 0.0.0.0 e o CORS já aceita 192.168/16. |
+| 1 | Dual-network + janela flutuante (**decisão 2026-10-27: sem app**, ver abaixo) | `app/static/pwa/` (manifest: `display_override`), seletor LAN↔Tailscale em `app/static/pwa/auth.js` | **Não existe APK no repo**: o app é PWA. Decidir: PWA no navegador do Quest (o blueprint proíbe o navegador interno) ou APK/TWA novo. O serviço já escuta em 0.0.0.0 e o CORS já aceita 192.168/16. |
 | 2 | WorkspaceManager (`tablet`/`vr`) | `app/services/skills/workspace.py`, tools `workspace_modo`/`workspace_status` em `tools.py`, rota `GET /workspace`, `tests/test_workspace.py` | **FEITO (2026-10-27)**, ver abaixo. Plano original: Reusa `desktop.py`, `scripts/dp1-virtual.sh`, `sunshine-guard.sh`. Tier SENSITIVE; mexe em tela, logo só com pedido do usuário. Cuidado: `lan-mouse` concorre com o Deskflow da Sexta Feira. |
 | 3 | Visão estéreo 2 câmeras | `app/services/skills/spatial_vision.py` (+ deps `opencv-python`, `mediapipe`) | Sem sudo; CPU do Ryzen é disputada com o Ollama (medir antes). Imagens de câmera = dado sensível: só local, nada à nuvem (`dataguard`), URL/senha RTSP em `.env`. |
 | 4 | `vr_sandbox.sh deploy/rollback` | `scripts/vr_sandbox.sh`, `tests/test_vr_sandbox.py` | **FEITO (2026-10-27)**, ver abaixo. |
@@ -32,6 +32,11 @@ Firewall em LAN: Sunshine TCP 47984/47989/48010 e UDP 47998–48000 + porta da A
 - `rollback`: desinstala só o que está nesse registro, confere que a lista de apps ficou idêntica à de antes e imprime o checklist de devolução (IPD, Wi-Fi/Bluetooth, logout, revogar mTLS do Sunshine). Sem registro, não remove nada.
 - `status` e `checklist` completam. Sem sudo. 5 testes (`tests/test_vr_sandbox.py`).
 - **Pendente do usuário:** colocar os APKs (Moonlight, Artemis, app da IA) em `data/vr_sandbox/apks/`. Nunca rodado com um Quest real; o logout do app da IA, o IPD e o Sunshine continuam manuais (checklist).
+
+## Módulo 1 — decisão: nenhum app no Quest (feito)
+- Uso do VR será **só na LAN**, na mesma rede do PC e do notebook. Escolhido o caminho mais simples: o Quest roda apenas **Moonlight** (PC) e **Artemis** (notebook); o Jarvis é visto como janela dentro do stream do PC (`/tablet`, `/ui`). Sem APK próprio, sem PWA no navegador do VR (regra 4 do Zero-Trace), sem mudança no backend. Voltar à ideia do APK só se o teste mostrar falta de uma janela flutuante própria (limite: passkey/WebAuthn provavelmente não roda em WebView no Quest).
+- `scripts/vr_rede_verificar.sh [IP_LAN_notebook]` (só leitura, sem sudo): confere IP de LAN, as 6 portas do Sunshine ouvindo, resposta do Sunshine pelo IP da LAN (PC e notebook) e avisa do `ufw` (não dá para ler sem sudo; imprime o comando pronto com a sub-rede certa).
+- Medido hoje: Sunshine do PC OK nas 6 portas e respondendo em `192.168.50.8`. **A API do Jarvis escuta só em 127.0.0.1:8000** (o contexto antigo dizia 0.0.0.0; hoje o acesso é por Tailscale Serve): irrelevante para esta opção, relevante se um dia houver app no Quest. O painel do Sunshine (47990) está aberto na LAN. Pendente: IP de LAN do notebook, regra do `ufw` (sudo do usuário, só se o Moonlight não achar o PC).
 
 ## Módulo 2 — `workspace.py` (feito, testado com `gdctl`/`gsettings`/`loginctl` falsos; 843 testes passando)
 - `workspace_modo(perfil=tablet|vr)` (SENSITIVE, exige digital, **sem aprovação automática**) e `workspace_status` (leitura; também `GET /workspace`). Config: `workspace_vr_mode` (2560x1440), `workspace_vr_scale` (1.25), `workspace_tablet_mode`.
