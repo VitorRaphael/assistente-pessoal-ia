@@ -60,6 +60,8 @@ Motivo: Quest emprestado, o dono pode não aceitar o modo desenvolvedor (precisa
 - Teste previsto: tudo no PC e no celular com navegador normal antes do dia do Quest; no dia o Quest só abre a URL em janela privada. Latência e nitidez serão piores que o Moonlight nativo (medir).
 - Incógnitas: o navegador do Quest suporta WebCodecs/WebRTC o bastante? Várias janelas lado a lado (PC e notebook)? Teclado Bluetooth e captura do mouse funcionam? Só o teste responde.
 
+- **Baixado (2026-10-27, com aval do usuário):** release v3.0.1 `moonlight-web-x86_64-unknown-linux-gnu.tar.gz` (10 618 941 bytes, igual ao tamanho publicado; sha256 `a46acb1f…99f1a`) em `data/vr_web/moonlight-web/` (fora do git), extraído em `package/` (`web-server` ELF x86-64 de 26 MB + `static/`). **Ainda NÃO executado.** Próximo: gerar certificado autoassinado, rodar só em localhost e medir; depois LAN/`ufw`.
+
 ## Pontos de atenção
 - Endpoint `loginctl unlock-sessions` remoto destrava a sessão: é risco de segurança; exigir digital (passkey) e auditoria, conforme [[Seguranca-Acesso]].
 - Resolução 3840×1080@90 Hz na iGPU Vega pode competir com a inferência ([[Memoria-RAM]]).
