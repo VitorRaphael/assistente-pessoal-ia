@@ -324,3 +324,17 @@ def test_script_do_notebook_tambem_liga_o_canal_stdio():
     from pathlib import Path
     text = (Path(__file__).resolve().parents[1] / "scripts" / "sexta-feira").read_text(encoding="utf-8")
     assert "--permission-prompts host --permission-prompt-tool stdio" in text
+
+
+def test_queda_mostra_o_motivo_do_erro(tmp_path):
+    async def go():
+        v, proc = make()
+        v._err_path = tmp_path / "visao.err"
+        v._err_path.write_text("lixo de antes\n")
+        v._err_from = v._err_path.stat().st_size
+        await v.start()
+        v._err_path.write_text("lixo de antes\nerro: ação não permitida\n")
+        proc.q.put_nowait(None)
+        await settle()
+        assert any("desconectou (erro: ação não permitida)" in e["t"] for e in v.snapshot()["events"])
+    run(go())

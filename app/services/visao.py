@@ -79,6 +79,8 @@ class VisaoSession:
     def __init__(self, spawn=None, target: str = "pc") -> None:
         self.target = target if target in TARGETS else "pc"
         self._spawn = spawn or self._spawn_claude
+        self._err_path: Path | None = None
+        self._err_from = 0
         self._silent = False   # a resposta à mensagem de partida não aparece: o app mostra só "pronta"
         self._proc = None
         self._reader: asyncio.Task | None = None
@@ -105,12 +107,24 @@ class VisaoSession:
                     "--append-system-prompt", persona("pc"), "--name", "Visão"]
         log_dir = PROJECT_DIR / "logs"
         log_dir.mkdir(exist_ok=True)
+        self._err_path = log_dir / "visao.err"
+        self._err_from = self._err_path.stat().st_size if self._err_path.exists() else 0   # o que for escrito daqui em diante é desta janela
         err = open(log_dir / "visao.err", "ab")   # erros do Claude (login, flag recusada...) para diagnóstico; nunca vai ao app
         try:
             return await asyncio.create_subprocess_exec(
                 *argv, cwd=str(PROJECT_DIR), stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=err, limit=16 * 1024 * 1024)
         finally:
             err.close()
+
+    def _last_error(self) -> str:
+        """Última linha que o Claude (ou o SSH, no notebook) escreveu no erro desta janela: o motivo real da queda."""
+        try:
+            with open(self._err_path, "rb") as f:
+                f.seek(self._err_from)
+                lines = [ln.strip() for ln in f.read().decode("utf-8", "replace").splitlines() if ln.strip()]
+        except (OSError, TypeError):
+            return ""
+        return redact(lines[-1])[:240] if lines else ""
 
     @property
     def running(self) -> bool:
@@ -235,7 +249,8 @@ class VisaoSession:
         if self._proc is proc:   # o processo acabou sem o usuário pedir (queda do Claude): avisa e libera o app
             self.busy = False
             self._pending.clear()
-            await self._emit("sistema", "A Visão desconectou. Toque em Acordar para chamar de novo.")
+            why = self._last_error()
+            await self._emit("sistema", "A Visão desconectou" + (f" ({why})" if why else "") + ". Toque em Acordar para chamar de novo.")
 
     async def _handle(self, msg: dict) -> None:
         kind = msg.get("type")
