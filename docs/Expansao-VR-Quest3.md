@@ -51,6 +51,15 @@ Firewall em LAN: Sunshine TCP 47984/47989/48010 e UDP 47998–48000 + porta da A
 - **Notebook atualizado (2026-10-27, mesmo dia):** Sunshine (Flatpak) instalado e rodando, regras do `ufw` criadas, encoders VAAPI (H.264/HEVC/AV1) da Intel detectados, e `vr_rede_verificar.sh 192.168.50.233` dá OK. Falta o usuário criar usuário/senha no painel `https://localhost:47990` do notebook e parear Moonlight/Artemis no Quest (aba PIN). Obs.: no notebook o Sunshine foi iniciado à mão (`flatpak run`), sem autostart; a captura usa o portal do Wayland.
 - Bug corrigido no verificador: dentro de `chk`, `$1` era o rótulo, então o teste do notebook sempre falhava.
 
+## Plano C — cliente web no navegador do Quest (pesquisado em 2026-10-27, ainda NÃO instalado)
+Motivo: Quest emprestado, o dono pode não aceitar o modo desenvolvedor (precisa de conta registrada na Meta). O Horizon OS não tem instalador de APK, então sem `adb` não há Moonlight/Artemis; o que sobra é o navegador do VR em **janela privada**.
+- **Candidato principal: Moonlight Web** (`github.com/MrCreativ3001/moonlight-web-stream`, GPL-3.0, v3.0.1 de 26/10/2026, ~730 estrelas): servidor em Rust que recebe o tráfego do **Sunshine** (o que já temos) e entrega ao navegador por **WebRTC**. Instalação: binário da release ou Docker; roda em `:8080`; o 1º usuário criado vira admin; adiciona o host (`localhost`) e pareia com PIN no Sunshine. Aceita vários hosts (PC e notebook).
+- **HTTPS importa:** sem contexto seguro o navegador cai num decodificador de vídeo antigo, **com mais latência**, e perde teclado completo/gamepad. Solução: certificado autoassinado (`generate_certificate.py`, o navegador do VR vai avisar; aceitar). Tailscale não entra (o headset emprestado não deve ter Tailscale).
+- Rede: liberar no `ufw` do PC a porta do servidor web e a faixa UDP do WebRTC (`webrtc.port_range`, ex. 40000-40010), só para a sub-rede (**sudo do usuário**).
+- Outro candidato, descartado por ora: **Selkies** (WebRTC), suporte a Wayland ainda "planejado"; o PC usa GNOME/Wayland. `linckosz/moonlight-web` (motor próprio) fica como reserva.
+- Teste previsto: tudo no PC e no celular com navegador normal antes do dia do Quest; no dia o Quest só abre a URL em janela privada. Latência e nitidez serão piores que o Moonlight nativo (medir).
+- Incógnitas: o navegador do Quest suporta WebCodecs/WebRTC o bastante? Várias janelas lado a lado (PC e notebook)? Teclado Bluetooth e captura do mouse funcionam? Só o teste responde.
+
 ## Pontos de atenção
 - Endpoint `loginctl unlock-sessions` remoto destrava a sessão: é risco de segurança; exigir digital (passkey) e auditoria, conforme [[Seguranca-Acesso]].
 - Resolução 3840×1080@90 Hz na iGPU Vega pode competir com a inferência ([[Memoria-RAM]]).
