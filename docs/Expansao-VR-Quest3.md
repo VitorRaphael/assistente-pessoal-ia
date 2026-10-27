@@ -25,7 +25,13 @@ Firewall em LAN: Sunshine TCP 47984/47989/48010 e UDP 47998–48000 + porta da A
 | 1 | Dual-network + janela flutuante | `app/static/pwa/` (manifest: `display_override`), seletor LAN↔Tailscale em `app/static/pwa/auth.js` | **Não existe APK no repo**: o app é PWA. Decidir: PWA no navegador do Quest (o blueprint proíbe o navegador interno) ou APK/TWA novo. O serviço já escuta em 0.0.0.0 e o CORS já aceita 192.168/16. |
 | 2 | WorkspaceManager (`modo_tablet`/`modo_vr`) | `app/services/skills/workspace.py`, tool em `tools.py`, rota `POST /workspace/mode` | Reusa `desktop.py`, `scripts/dp1-virtual.sh`, `sunshine-guard.sh`. Tier SENSITIVE; mexe em tela, logo só com pedido do usuário. Cuidado: `lan-mouse` concorre com o Deskflow da Sexta Feira. |
 | 3 | Visão estéreo 2 câmeras | `app/services/skills/spatial_vision.py` (+ deps `opencv-python`, `mediapipe`) | Sem sudo; CPU do Ryzen é disputada com o Ollama (medir antes). Imagens de câmera = dado sensível: só local, nada à nuvem (`dataguard`), URL/senha RTSP em `.env`. |
-| 4 | `vr_sandbox.sh deploy/rollback` | `scripts/vr_sandbox.sh` | Só `adb` e pacotes; sem sudo. Deve listar o que instalou para o rollback ser exato. |
+| 4 | `vr_sandbox.sh deploy/rollback` | `scripts/vr_sandbox.sh`, `tests/test_vr_sandbox.py` | **FEITO (2026-10-27)**, ver abaixo. |
+
+## Módulo 4 — `scripts/vr_sandbox.sh` (feito, só testado com `adb` falso)
+- `deploy`: exige exatamente 1 aparelho autorizado, tira a foto dos apps de terceiros, instala cada `.apk` de `data/vr_sandbox/apks/` **sem `-r`** (nunca sobrescreve app do dono) e grava só o que apareceu a mais em `data/vr_sandbox/instalados.txt`.
+- `rollback`: desinstala só o que está nesse registro, confere que a lista de apps ficou idêntica à de antes e imprime o checklist de devolução (IPD, Wi-Fi/Bluetooth, logout, revogar mTLS do Sunshine). Sem registro, não remove nada.
+- `status` e `checklist` completam. Sem sudo. 5 testes (`tests/test_vr_sandbox.py`).
+- **Pendente do usuário:** colocar os APKs (Moonlight, Artemis, app da IA) em `data/vr_sandbox/apks/`. Nunca rodado com um Quest real; o logout do app da IA, o IPD e o Sunshine continuam manuais (checklist).
 
 ## Pontos de atenção
 - Endpoint `loginctl unlock-sessions` remoto destrava a sessão: é risco de segurança; exigir digital (passkey) e auditoria, conforme [[Seguranca-Acesso]].
@@ -34,4 +40,4 @@ Firewall em LAN: Sunshine TCP 47984/47989/48010 e UDP 47998–48000 + porta da A
 - Hardware para o teste: Quest, câmeras e IPs ainda não confirmados.
 
 ## Próximo passo
-Aprovar este plano de arquivos; depois começar pelo Módulo 1 (ou pelo 4, o mais isolado e seguro).
+Módulo 1 (dependente da decisão PWA x APK) ou Módulo 2.
