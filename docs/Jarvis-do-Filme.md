@@ -69,9 +69,23 @@ Cada pilar terá: objetivo, o que existe, lacunas, ideias, riscos. Preencher con
 ## 7. Registro de decisões
 | Data | Decisão |
 |---|---|
+| 2026-10-28 | Usuário aceita mudar a regra: **local por padrão, nuvem (Gemini) como cérebro opcional e auditado**, com reserva local. Antes de implementar, teste de bancada (seção 9). |
 | 2026-10-28 | Criado este documento; visão = Jarvis do filme (raciocínio, inteligência, memória, controle, humanização). |
 
 ## 8. Próximos passos
 - Responder as perguntas da seção 6 e priorizar os pilares.
 - Ler [[Plano-App-e-Tri-IA]], [[Gemini-Limites]] e [[Visao]] para ancorar o plano no que existe.
 - Transformar o plano priorizado em checklist de execução.
+
+## 9. Teste de bancada: Gemini como cérebro do modo conversa
+Script: `scripts/bench_gemini_cerebro.py` (precisa de `--confirmo-gastar`; ~17 falas, ~120 mil tokens da cota). Grava em `data/bench_gemini.jsonl`.
+**Descobertas sem gastar cota (sondagem de 2026-10-28, 2 chamadas mínimas):**
+- O `agy` aceita **sessão contínua**: `agy -p= --input-format stream-json --output-format stream-json`, uma linha `{"event":"user","message":{"content":"..."}}` por fala; a saída traz `step_update` com `text_delta` (dá para medir a 1ª palavra e, no futuro, falar frase a frase) e `result` com `usage`.
+- Uma fala mínima leva ~2,2 s e custa ~6,8 mil tokens (o prompt fixo do agy), menos que os ~11,8 mil do modo `--output-format json` medido antes.
+**O que o teste decide:**
+| Teste | Pergunta | Critério para seguir com Gemini na voz |
+|---|---|---|
+| A. partida fria | tempo e custo de um `agy` novo por pedido | informativo (é o que o handoff faz hoje) |
+| B. sessão contínua | 1ª palavra e custo por fala numa sessão; mantém persona e memória? | 1ª palavra ≲ 2 s e custo por fala estável/decrescente |
+| C. ferramentas em JSON | escolhe a ferramenta certa em 8 pedidos? | ≥ 7/8 e JSON sempre válido |
+Se B falhar na latência, o Gemini fica só no modo "pensar" (texto) e a voz segue local. **Situação: script pronto, ainda NÃO executado (aguarda ordem do usuário).**
