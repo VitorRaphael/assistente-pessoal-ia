@@ -682,6 +682,7 @@ PY
     for port in $found; do
       if adb_try "$port"; then SERIAL="$TARGET:$port"; mkdir -p "$STATE"; echo "$port" >"$cache"; return 0; fi
     done
+    [[ -n "$found" ]] && die "o aparelho $TARGET respondeu nas portas $found, mas recusou este notebook (falta o pareamento, ou a tela dele pede autorização). No celular: Opções do desenvolvedor > Depuração sem fio > Parear com código; aqui: adb pair $TARGET:<porta-do-pareamento> <código>"
   fi
   die "aparelho inacessível por adb em $TARGET (mDNS, porta $APORT e varredura 30000-50000). Ative a Depuração por Wi-Fi no aparelho (na mesma rede do notebook) e pareie uma vez aqui: adb pair IP:porta código (ou, com cabo USB, adb tcpip $APORT)"
 }
