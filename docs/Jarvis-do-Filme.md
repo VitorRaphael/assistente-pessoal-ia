@@ -88,4 +88,14 @@ Script: `scripts/bench_gemini_cerebro.py` (precisa de `--confirmo-gastar`; ~17 f
 | A. partida fria | tempo e custo de um `agy` novo por pedido | informativo (é o que o handoff faz hoje) |
 | B. sessão contínua | 1ª palavra e custo por fala numa sessão; mantém persona e memória? | 1ª palavra ≲ 2 s e custo por fala estável/decrescente |
 | C. ferramentas em JSON | escolhe a ferramenta certa em 8 pedidos? | ≥ 7/8 e JSON sempre válido |
-Se B falhar na latência, o Gemini fica só no modo "pensar" (texto) e a voz segue local. **Situação: script pronto, ainda NÃO executado (aguarda ordem do usuário).**
+Se B falhar na latência, o Gemini fica só no modo "pensar" (texto) e a voz segue local. 
+### Resultado (executado em 2026-10-28, `gemini-3.8-flash-low`, esforço low; ~167 mil tokens gastos)
+| Teste | Resultado |
+|---|---|
+| A. partida fria | 3,4 a 4,4 s até a 1ª palavra (uma vez 9,9 s); ~7,6 mil tokens por pedido |
+| B. sessão contínua | 1ª palavra **1,8 a 3,0 s** (média ~2,6 s) nas falas 2 a 4; persona e humor excelentes ("Devidamente registrado, senhor Tony"); **memória da sessão OK** (lembrou o nome). Um pico de **44,7 s** na fala 5 (resposta confusa), não explicado |
+| C. ferramentas em JSON | **8/8 certas**, JSON sempre válido (inclusive "nenhuma ferramenta" e escolha de dispositivo); 1ª palavra 1,6 a 2,7 s |
+**Custo (o ponto crítico):** o `usage` é cumulativo e a fala *n* custa ~7 mil tokens fixos do `agy` + ~0,9 mil por fala anterior (sem cache: `cache_read=0`). Falas 1 a 5 custaram 7,7 / 8,6 / 9,5 / 10,4 / 11,3 mil. Uma conversa de ~40 falas passaria de **~1 milhão de tokens**; em 18/10 ~1,7 milhão esgotou a janela de 5 h.
+**Leitura:** qualidade e escolha de ferramenta aprovadas; latência no limite (2 a 3 s, acima da meta de ~2 s para voz fluida); custo alto para conversa longa.
+**Caminhos para viabilizar (a testar):** (1) o roteador sem IA (camada 0) responde o que for comando, sem gastar cota; (2) reiniciar a sessão do `agy` a cada N falas levando só um resumo (corta o crescimento de ~0,9 mil por fala); (3) voz pronta enquanto o Gemini pensa ("um momento, senhor") para mascarar 2 a 3 s; (4) investigar o pico de 44 s (repetir e ver se é intermitência) e se há forma de reduzir o prompt fixo de ~7 mil tokens; (5) comparar `gemini-4-argon-low` e esforço `medium`; (6) sessões curtas de conversa por demanda, não sempre ligadas.
+**Situação:** teste concluído; decisão pendente do usuário sobre o desenho (seção 10).
