@@ -19,6 +19,7 @@ Bem-vindo ao núcleo de documentação do JARVIS, um assistente inteligente e pr
 * [[Comparativo-OpenJarvis]] - O que aprender do OpenJarvis (Stanford) e em que ordem.
 * [[Sobre-Mim-e-Integracoes]] - Pasta "Sobre Mim", agenda, relógio, memória de pedidos.
 * [[Plano-App-e-Tri-IA]] - Checklist: app melhor e união Jarvis + Claude + Gemini.
+* [[Jarvis-do-Filme]] - Idealização e plano de elevação: raciocínio, inteligência, memória, controle e humanização.
 * [[Estrategia-IA-Tripla]] - Debate e decisões da estratégia das 3 IAs.
 * [[Pendencias-do-Usuario]] - O que depende de você (sem bloquear o desenvolvimento).
 * [[Visao]] - Claude Code como "amigo" pelo app: terminal roxo, PC ou notebook, várias janelas; [[Honestidade-do-Agente]] - o que o Jarvis diz tem de bater com o que executou.
