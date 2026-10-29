@@ -902,3 +902,15 @@ def test_paginas_vao_comprimidas_com_etag_304_e_cabecalhos_de_seguranca():
     assert again.status_code == 304 and not again.content
     assert client.get("/pwa/auth.js").status_code == 200 and client.get("/pwa/inexistente.png").status_code == 404
     assert client.get("/sw.js").headers["content-type"].startswith("text/javascript")
+
+
+def test_app_novo_pagina_manifesto_e_scripts():
+    """App novo (`/novo`): página com CSP forte, sem script embutido, manifesto próprio e os arquivos que ela carrega."""
+    r = client.get("/novo")
+    assert r.status_code == 200 and "script-src 'self'" in r.headers["content-security-policy"]
+    import re
+    assert not re.search(r"<script(?![^>]*\bsrc=)", r.text) and " onclick=" not in r.text
+    m = client.get("/novo.webmanifest").json()
+    assert m["start_url"] == "/novo" and m["display"] == "standalone"
+    for url in re.findall(r'(?:src|href)="(/pwa/[^"?]+)', r.text):
+        assert client.get(url).status_code == 200, url

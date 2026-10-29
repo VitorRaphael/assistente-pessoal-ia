@@ -1,0 +1,269 @@
+"use strict";
+// JARVIS — app novo (docs/Novo-App-Jarvis.md). Uma tela só: o ícone vivo, a saudação falada e a conversa ao vivo já ligada.
+// Reaproveita o que já funciona no app atual: auth.js (aparelho pareado), passkey.js (digital), live.js (voz) e o mesmo protocolo do /ws.
+// Gestos: 1 toque interrompe · 2 toques alternam voz/texto · 3 toques chamam o Visão (por enquanto só uma prévia do mascote).
+const $ = (id) => document.getElementById(id);
+const Q = new URLSearchParams(location.search), DEMO = Q.has("demo");
+const blob = JarvisBlob.mount($("blob"));
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// mesma sessão do app atual (a memória da conversa continua de um para o outro)
+const sid = () => { try { return localStorage.getItem("jarvis.sid") || newSid(); } catch { return "web-temp"; } };
+const newSid = () => { const id = "web-" + Math.random().toString(36).slice(2, 10); try { localStorage.setItem("jarvis.sid", id); } catch {} return id; };
+const session = sid();
+const tokenStore = { get() { try { return localStorage.getItem("jarvis-token") || ""; } catch (e) { return ""; } } };
+
+let ws = null, ready = false, busy = false, retry = 0, reconnectTimer = 0, answer = "", pendingWav = null;
+let live = null, liveOn = false, needTap = false, mode = "voice", manualClaude = false, claudeBusy = false, speakingNow = false;
+
+// ---------------------------------------------------------------- estado e legenda
+const HINTS = { offline: "conectando…", error: "algo deu errado" };
+function setState(s) {
+  document.body.dataset.state = s; blob.setState(s);
+  if (!needTap) $("hint").textContent = HINTS[s] || "";
+}
+function hint(t) { $("hint").textContent = t; }
+let fadeTimer = 0;
+function caption(said, reply) {
+  const c = $("caption"); c.classList.remove("fade"); clearTimeout(fadeTimer);
+  if (said !== undefined) $("said").textContent = said;
+  if (reply !== undefined) $("reply").textContent = reply;   // textContent: nunca interpreta HTML vindo do modelo
+  fadeTimer = setTimeout(() => { if (!busy) c.classList.add("fade"); }, 16000);
+}
+function setMode(m) { mode = m; document.body.dataset.mode = m; }
+function paintClaude() { blob.setMode(manualClaude || claudeBusy ? "claude" : "core"); }
+
+// ---------------------------------------------------------------- saudação
+function greetingText(d = new Date()) {
+  const h = d.getHours();
+  const [oi, periodo] = h >= 5 && h < 12 ? ["Bom dia", "manhã"] : h >= 12 && h < 18 ? ["Boa tarde", "tarde"] : ["Boa noite", "noite"];
+  const dia = new Intl.DateTimeFormat("pt-BR", { weekday: "long" }).format(d);
+  return `${oi}, senhor. O que deseja fazer nesta linda ${periodo} de ${dia}?`;
+}
+async function fetchGreeting(text) {   // a voz é gerada enquanto a abertura roda: ao terminar, já está pronta
+  try {
+    const r = await fetch("/voice/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
+    return r.ok ? await r.arrayBuffer() : null;
+  } catch (e) { return null; }
+}
+
+// ---------------------------------------------------------------- conexão (mesmo protocolo do app atual)
+const pendingStore = {
+  get() { try { const p = JSON.parse(localStorage.getItem("jarvis.pending") || "null"); return p && p.sid === session && Date.now() - p.t < 20 * 60 * 1000 ? p : null; } catch (e) { return null; } },
+  set(q) { try { localStorage.setItem("jarvis.pending", JSON.stringify({ sid: session, q: q.slice(0, 200), t: Date.now() })); } catch (e) {} },
+  clear() { try { localStorage.removeItem("jarvis.pending"); } catch (e) {} },
+};
+if (pendingStore.get()) busy = true;
+
+async function connect() {
+  if (DEMO) return;
+  clearTimeout(reconnectTimer); setState("offline");
+  try { await jarvisAuth.ensure(); } catch (e) {}
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  const protocols = tokenStore.get() ? ["jarvis", "tk." + tokenStore.get()] : [];
+  const resume = pendingStore.get() ? "&resume=1" : "";
+  ws = new WebSocket(`${proto}://${location.host}/ws?session_id=${encodeURIComponent(session)}${resume}`, protocols);
+  ws.binaryType = "arraybuffer";
+  ws.onmessage = (ev) => { if (typeof ev.data === "string") handle(JSON.parse(ev.data)); else if (live) live.enqueue(ev.data); };   // binário = uma frase falada
+  ws.onclose = (ev) => {
+    if (ev.code === 4401 && !ready) { if (jarvisAuth.paired()) jarvisAuth.refresh(); else hint("Aparelho não pareado. Abra o link de pareamento gerado no PC."); }
+    ready = false; ws = null; setState("offline");
+    reconnectTimer = setTimeout(connect, Math.min(500 * 2 ** retry++, 8000));
+  };
+  ws.onerror = () => ws && ws.close();
+}
+function handle(m) {
+  switch (m.type) {
+    case "ready": ready = true; retry = 0; revalidateLock(); setState(busy ? "thinking" : "idle"); if (liveOn) ws.send("\x01live:on"); pollJobs(); break;
+    case "resume":
+      if (!m.found) { finishTurn("idle"); caption("", "Perdi a resposta desse pedido. Pode repetir, senhor?"); break; }
+      answer = ""; busy = true; setState("thinking"); caption(m.question || "", ""); break;
+    case "transcript": caption(m.message, ""); setState("thinking"); break;
+    case "token": answer += m.message; caption(undefined, answer); setState("speaking"); blob.token(); break;
+    case "done": caption(undefined, m.message); finishTurn("idle"); blob.burst(); break;
+    case "stopped": finishTurn("idle"); break;
+    case "error":
+      finishTurn(m.code === "no_speech" ? "idle" : "error");
+      if (m.code !== "no_speech") caption(undefined, m.message || "Erro do servidor."); break;
+  }
+}
+function finishTurn(state) {
+  pendingStore.clear(); busy = false; answer = "";
+  setState(liveOn && live && live.playing && state === "idle" ? "speaking" : state);
+  if (pendingWav) { const w = pendingWav; pendingWav = null; setTimeout(() => sendUtterance(w), 0); }
+}
+function beginTurn(said) { pendingStore.set(said); busy = true; answer = ""; setState("thinking"); caption(said, ""); blob.burst(); }
+function sendText(v) {
+  v = v.trim();
+  if (!v || !ready || busy) return;
+  beginTurn(v); ws.send(v);
+}
+function sendUtterance(wav) {
+  if (!ready || !ws) return;
+  if (busy) { pendingWav = wav; return; }
+  beginTurn("…"); ws.send(wav);
+}
+function stopAll() { fetch("/stop", { method: "POST" }).catch(() => {}); if (live) live.stopPlayback(); }
+
+// ---------------------------------------------------------------- conversa ao vivo (já vem ligada)
+async function startLive() {
+  if (liveOn) return true;
+  if (mode !== "voice") return false;
+  if (!JarvisLive.supported()) { hint("microfone indisponível aqui: abra por endereço seguro (https)"); return false; }
+  const l = new JarvisLive.Live({
+    onSpeechStart: () => { if (busy && ws && ws.readyState === 1) ws.send("\x01barge"); if (!busy || !l.playing) setState("listening"); },
+    onUtterance: (wav) => sendUtterance(wav),
+    onDiscard: () => { if (!busy) setState("idle"); },
+    onBarge: () => { if (ws && ws.readyState === 1) ws.send("\x01barge"); },
+    onLevel: (v) => blob.setLevel(v),
+    onPlayState: (p) => { speakingNow = p; if (p) setState("speaking"); else if (!busy) setState("idle"); },
+  });
+  try {
+    // sem um toque prévio o navegador pode deixar o áudio suspenso: não espera para sempre, pede um toque
+    await Promise.race([l.start(), wait(2500).then(() => { throw new Error("suspenso"); })]);
+    if (l.ctx.state !== "running") throw new Error("suspenso");
+  } catch (e) {
+    l.stop();
+    needTap = true; hint(e.name === "NotAllowedError" ? "microfone negado nas permissões do navegador" : "toque na tela para acordar o Jarvis");
+    return false;
+  }
+  live = l; liveOn = true; needTap = false; hint("");
+  if (ws && ws.readyState === 1) ws.send("\x01live:on");
+  setState(busy ? "thinking" : "idle");
+  return true;
+}
+function stopLive() {
+  if (!liveOn) return;
+  liveOn = false; if (live) live.stop(); live = null; pendingWav = null;
+  if (ws && ws.readyState === 1) ws.send("\x01live:off");
+  if (!busy) setState(ready ? "idle" : "offline");
+}
+async function wake() {
+  const ok = await startLive();
+  if (ok && greetPending) playGreeting();
+  return ok;
+}
+
+let greetPending = false, greetWav = null, greetText = "";
+async function playGreeting() {
+  greetPending = false;
+  caption("", greetText); blob.greet();
+  const wav = await greetWav;
+  if (wav && live) live.enqueue(wav);
+}
+
+// ---------------------------------------------------------------- gestos
+let taps = 0, tapTimer = 0;
+document.addEventListener("pointerup", (e) => {
+  if (e.target.closest("#tools,#jobs,#jobsPop,#toolsPop,#textbar,#lock")) return;
+  closePops();
+  if (needTap) { wake(); return; }   // o primeiro toque só acorda (libera o áudio do navegador)
+  taps++; clearTimeout(tapTimer);
+  tapTimer = setTimeout(() => { const n = taps; taps = 0; onTaps(n); }, 360);
+});
+function onTaps(n) {
+  if (n >= 3) visao();
+  else if (n === 2) toggleMode();
+  else if (busy || speakingNow) stopAll();
+}
+async function toggleMode() {
+  if (mode === "voice") { stopLive(); setMode("text"); hint(""); $("text").focus(); }
+  else { setMode("voice"); await wake(); }
+}
+function visao() {   // etapa 1: só a prévia visual; a ligação com a sessão do Visão vem na próxima etapa
+  manualClaude = !manualClaude; paintClaude(); blob.greet();
+  hint(manualClaude ? "Visão (prévia): ainda sem conexão com o Claude" : "");
+}
+$("textbar").addEventListener("submit", (e) => { e.preventDefault(); const t = $("text").value; $("text").value = ""; sendText(t); });
+$("blob").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleMode(); } });
+
+// ---------------------------------------------------------------- cantos: ferramentas e delegações
+function closePops() { $("jobsPop").hidden = true; $("toolsPop").hidden = true; }
+$("tools").addEventListener("click", () => { const o = $("toolsPop").hidden; closePops(); $("toolsPop").hidden = !o; });
+$("jobs").addEventListener("click", () => { const o = $("jobsPop").hidden; closePops(); $("jobsPop").hidden = !o; });
+async function pollJobs() {
+  if (DEMO || document.hidden || !ready) return;
+  try {
+    const r = await fetch("/delegations?limit=1"); if (!r.ok) return;
+    const act = (await r.json()).active || [], pop = $("jobsPop");
+    $("jobs").dataset.n = String(act.length); $("jobsN").textContent = String(act.length);
+    pop.replaceChildren(...(act.length ? act : [{ tarefa: "Nada em andamento." }]).map((a) => {
+      const d = document.createElement("div"); d.textContent = a.tarefa || a.task || "tarefa";
+      if (a.executor) { const s = document.createElement("small"); s.textContent = a.executor; d.append(s); }
+      return d;
+    }));
+    claudeBusy = act.some((a) => /claude/i.test(a.executor || "")); paintClaude();
+  } catch (e) {}
+}
+setInterval(pollJobs, 6000);
+
+// ---------------------------------------------------------------- trava por digital (igual ao app atual)
+const lockEl = $("lock");
+let locked = false, authBusy = false, hasPasskey = false, unlockWaiters = [];
+try { hasPasskey = localStorage.getItem("jarvis.haspk") === "1"; } catch (e) {}
+function released() { locked = false; lockEl.hidden = true; unlockWaiters.splice(0).forEach((f) => f()); }
+function showLock(msg) { locked = true; lockEl.hidden = false; if (liveOn) stopLive(); $("lockMsg").textContent = msg || "Toque para desbloquear com a sua digital."; }
+async function tryUnlock() {
+  if (authBusy) return;
+  authBusy = true; $("lockBtn").disabled = true;
+  try { await jarvisPasskey.unlock(session); released(); }
+  catch (e) { $("lockMsg").textContent = "Não consegui confirmar a digital. Toque para tentar de novo."; }
+  finally { authBusy = false; $("lockBtn").disabled = false; }
+}
+$("lockBtn").addEventListener("click", tryUnlock);
+const whenUnlocked = () => (locked ? new Promise((r) => unlockWaiters.push(r)) : Promise.resolve());
+function lockNow() {
+  if (!hasPasskey || authBusy || DEMO) return;
+  showLock(); fetch("/passkey/lock-device", { method: "POST", keepalive: true }).catch(() => {});
+}
+document.addEventListener("visibilitychange", async () => {
+  if (document.hidden) { stopLive(); lockNow(); return; }
+  if (locked && !authBusy) tryUnlock();
+  await whenUnlocked(); if (mode === "voice") wake(); pollJobs();
+});
+addEventListener("pagehide", lockNow);
+async function revalidateLock() {
+  if (DEMO || !hasPasskey || locked || authBusy) return;
+  try {
+    const st = await jarvisPasskey.status(session);
+    if (st.unlocked) return;
+    const a = await jarvisPasskey.attach(session);
+    if (!a.unlocked) { showLock(); tryUnlock(); }
+  } catch (e) {}
+}
+async function bootLock() {
+  if (DEMO) return;
+  if (hasPasskey) showLock("Verificando…");   // nunca mostra o app aberto antes da digital
+  try {
+    const st = await jarvisPasskey.status(session);
+    hasPasskey = !!st.registered;
+    try { localStorage.setItem("jarvis.haspk", hasPasskey ? "1" : "0"); } catch (e) {}
+    if (hasPasskey && !st.unlocked) { showLock(); tryUnlock(); } else released();
+  } catch (e) { if (hasPasskey) showLock("Sem conexão. Toque para tentar de novo."); else released(); }
+}
+
+// ---------------------------------------------------------------- partida
+const SPLASH_MS = matchMedia("(prefers-reduced-motion: reduce)").matches ? 1200 : 3200;
+async function boot() {
+  const splash = wait(SPLASH_MS);
+  const paired = await jarvisAuth.pairFromHash();
+  if (paired === false) hint("Código de pareamento inválido ou vencido. Gere outro no PC.");
+  await jarvisPasskey.registerFromHash((m) => hint(m));
+  greetText = greetingText(); greetWav = fetchGreeting(greetText); greetPending = true;
+  connect();
+  await Promise.all([splash, bootLock()]);
+  await whenUnlocked();
+  $("splash").remove();
+  await wake();   // liga o microfone e, assim que o áudio estiver liberado, fala a saudação
+}
+function demo() {
+  const s = Q.get("state") || "idle";
+  if (Q.has("nosplash")) $("splash").remove();
+  else setTimeout(() => $("splash").remove(), SPLASH_MS);
+  setState(s); if (Q.get("mode") === "claude") { manualClaude = true; paintClaude(); }
+  if (Q.get("view") === "text") setMode("text");
+  caption("Como está minha agenda para a semana?", greetingText());
+  if (Q.has("still")) { blob.stop(); blob.snap(); }
+  addEventListener("keydown", (e) => { const k = { 1: "idle", 2: "listening", 3: "thinking", 4: "speaking", 5: "error", 6: "offline" }[e.key]; if (k) setState(k); if (e.key === "c") visao(); });
+}
+if (DEMO) demo(); else boot();

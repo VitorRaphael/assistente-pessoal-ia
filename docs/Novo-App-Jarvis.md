@@ -40,3 +40,15 @@ Nova conversa; modo estudo (basta perguntar); conversa ao vivo como botão (vira
 4. **Histórico:** manter uma cópia invisível por tempo limitado como rede de segurança, enquanto o Palácio ainda é novo.
 5. **Voz ao vivo sempre ligada:** ruído ambiente pode disparar o cérebro (e a cota do Gemini); exige detecção de fala robusta.
 6. **Latência do Gemini (2 a 3 s):** o ícone "pensando" e a frase de preenchimento disfarçam a espera.
+
+## 7. Etapa 1 — esqueleto do app novo (2026-10-29)
+**Feito:** página separada `/novo` (o app atual em `/` continua intacto durante o desenvolvimento); arquivos `app/static/novo.html`, `pwa/novo.js`, `pwa/novo.css`, `pwa/blob.js`, `pwa/novo.webmanifest`; rotas em `app/main.py` (públicas, CSP forte); teste `test_app_novo_pagina_manifesto_e_scripts`.
+- Abertura de ~3,2 s (fundo metal branco, marca desenhada + letras J-A-R-V-I-S) e depois a tela única: **ícone azul vivo** (squircle que respira; cor nunca muda), **saudação falada** montada no aparelho (`Bom dia/Boa tarde/Boa noite, senhor… nesta linda manhã/tarde/noite de <dia>`) com a voz do `/voice/speak`, gerada enquanto a abertura roda.
+- **Conversa ao vivo já ligada** (reaproveita `live.js` e o protocolo do `/ws`; mesma sessão `jarvis.sid` do app atual, então a memória continua). Se o navegador bloquear o áudio sem toque, pede um toque ("toque na tela para acordar o Jarvis").
+- **Gestos:** 1 toque interrompe · 2 toques alternam voz/texto · 3 toques = prévia do mascote do Claude (**ainda sem ligar ao Visão**).
+- **Cantos:** ferramentas (esquerda; por enquanto leva ao painel clássico `/ui`) e círculo de delegações (direita; mostra quantas estão ativas e vira o mascote quando há uma do Claude).
+- **Digital:** mesma trava do app atual (pede ao abrir e ao sair da tela).
+- Mascote do Claude: o ícone morfa em um polvinho azul com olhos que piscam e seguem o toque (`blob.setMode("claude")`).
+- Teste: `/novo?demo&nosplash&still&state=<estado>&mode=claude&view=text` (sem rede nem som; teclas 1-6 trocam o estado, `c` o mascote).
+**Ainda não validado:** abertura animada (o Chrome headless não roda as animações CSS; falta ver no celular), áudio e microfone no S24+, atalho na tela de bloqueio, latência real do app aberto em menos de 5 s.
+**Próximas etapas:** ligar o Visão ao 3 toques; ferramentas (Terminal e Supervisão) dentro da própria tela; confirmação de ações de risco na tela principal; instalar no S24+ e testar; cérebro Gemini ([[Jarvis-do-Filme]]); Palácio de Memória ([[Palacio-de-Memoria]]).

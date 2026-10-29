@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#eef2f6">
+<link rel="manifest" href="/novo.webmanifest">
+<link rel="icon" type="image/png" href="/pwa/icon-192.png">
+<link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<title>JARVIS</title>
+<link rel="stylesheet" href="/pwa/novo.css?v=1">
+</head>
+<body data-state="offline" data-mode="voice">
+
+<div id="splash" aria-hidden="true">
+  <svg class="mark" viewBox="0 0 120 120"><rect x="14" y="14" width="92" height="92" rx="34" pathLength="1"/><rect x="34" y="34" width="52" height="52" rx="20" pathLength="1"/></svg>
+  <div class="word"><span>J</span><span>A</span><span>R</span><span>V</span><span>I</span><span>S</span></div>
+</div>
+
+<main id="stage">
+  <canvas id="blob" role="button" tabindex="0" aria-label="Jarvis. Dois toques alternam voz e texto; três toques chamam o Visão"></canvas>
+  <p id="hint" role="status"></p>
+  <section id="caption" aria-live="polite"><p id="said"></p><p id="reply"></p></section>
+</main>
+
+<form id="textbar" hidden autocomplete="off">
+  <input id="text" type="text" enterkeyhint="send" placeholder="Escreva ao Jarvis" aria-label="Mensagem">
+  <button type="submit" aria-label="Enviar"><svg viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-7z"/></svg></button>
+</form>
+
+<button type="button" id="tools" aria-label="Ferramentas" title="Ferramentas">
+  <svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5 5L4 17l3 3 5.7-5.7a4 4 0 0 0 5-5l-2.4 2.4-2.3-.7-.7-2.3z"/></svg>
+</button>
+<button type="button" id="jobs" aria-label="Delegações em andamento" title="Delegações"><b id="jobsN">0</b></button>
+<div id="jobsPop" hidden></div>
+<div id="toolsPop" hidden>
+  <a href="/ui">Terminal, Supervisão e painel clássico</a>
+</div>
+
+<div id="lock" hidden>
+  <p id="lockMsg">Toque para desbloquear com a sua digital.</p>
+  <button type="button" id="lockBtn">Desbloquear</button>
+</div>
+
+<script src="/pwa/auth.js?v=1"></script>
+<script src="/pwa/passkey.js?v=2"></script>
+<script src="/pwa/live.js?v=2"></script>
+<script src="/pwa/blob.js?v=1"></script>
+<script src="/pwa/novo.js?v=1"></script>
+</body>
+</html>

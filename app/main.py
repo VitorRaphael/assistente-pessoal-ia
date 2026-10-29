@@ -52,7 +52,7 @@ app.include_router(router)
 
 # Só o painel (HTML/PWA) e o /health são públicos; o resto da API exige o token quando JARVIS_API_TOKEN está definido.
 # (O WebSocket confere o token na própria rota: este middleware não vê conexões WebSocket.)
-PUBLIC_PATHS = {"/", "/ui", "/tablet", "/painel", "/health", "/manifest.webmanifest", "/tablet.webmanifest", "/sw.js",
+PUBLIC_PATHS = {"/", "/ui", "/novo", "/novo.webmanifest", "/tablet", "/painel", "/health", "/manifest.webmanifest", "/tablet.webmanifest", "/sw.js",
                 "/auth/pair", "/auth/token"}  # as duas últimas se protegem sozinhas (código de uso único / segredo do aparelho)
 
 
@@ -96,6 +96,8 @@ PWA_ICONS = {"icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-tou
 HTML = "text/html; charset=utf-8"
 STATIC_FILES = {
     "/": ("index.html", HTML), "/ui": ("index.html", HTML), "/painel": ("painel.html", HTML), "/tablet": ("tablet.html", HTML),
+    "/novo": ("novo.html", HTML), "/novo.webmanifest": ("pwa/novo.webmanifest", "application/manifest+json"),
+    "/pwa/blob.js": ("pwa/blob.js", "text/javascript"), "/pwa/novo.js": ("pwa/novo.js", "text/javascript"), "/pwa/novo.css": ("pwa/novo.css", "text/css; charset=utf-8"),
     "/manifest.webmanifest": ("pwa/manifest.webmanifest", "application/manifest+json"),
     "/tablet.webmanifest": ("pwa/tablet.webmanifest", "application/manifest+json"),
     "/sw.js": ("pwa/sw.js", "text/javascript"),   # na raiz: o escopo do service worker cobre o app inteiro
@@ -124,7 +126,7 @@ def _static_route(rel: str, media_type: str, csp: str | None = None):
 
 
 for _url, (_rel, _mime) in STATIC_FILES.items():
-    app.add_api_route(_url, _static_route(_rel, _mime, APP_CSP if _rel == "index.html" else None), methods=["GET"], include_in_schema=False)
+    app.add_api_route(_url, _static_route(_rel, _mime, APP_CSP if _rel in ("index.html", "novo.html") else None), methods=["GET"], include_in_schema=False)
 
 
 @app.get("/pwa/{name}", include_in_schema=False)
