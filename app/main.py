@@ -89,7 +89,7 @@ app.add_middleware(
 
 STATIC = Path(__file__).parent / "static"
 INDEX_HTML = STATIC / "index.html"
-PWA_ICONS = {"esfera.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "novo-192.png", "novo-512.png", "novo-maskable-512.png", "novo-apple-touch.png"}
+PWA_ICONS = {"icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "novo-192.png", "novo-512.png", "novo-maskable-512.png", "novo-apple-touch.png"}
 
 
 # Páginas e arquivos do PWA: tabela única. ETag + 304 (a abertura do app não rebaixa 60 KB à toa; o gzip abaixo reduz o resto).
