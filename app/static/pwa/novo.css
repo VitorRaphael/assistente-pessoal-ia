@@ -1,6 +1,6 @@
-/* App novo do JARVIS: metal branco brilhoso, uma tela só. O azul do ícone é a única cor viva. */
+/* App novo do JARVIS: fundo branco neve liso, sem detalhe algum; uma tela só. O azul da rede neural é a única cor viva. */
 :root {
-  --metal-hi: #fbfdff; --metal: #e9eef4; --metal-lo: #cfd7e1; --ink: #14233a; --ink-soft: #5b6b82; --blue: #1470ff; --blue-deep: #062a9c;
+  --snow: #fffafa; --ink: #14233a; --ink-soft: #5b6b82; --blue: #1470ff; --blue-deep: #062a9c;
   --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px);
 }
 [hidden] { display: none !important; }
@@ -8,24 +8,13 @@
 html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 body {
   font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink);
-  background:
-    radial-gradient(120% 60% at 18% -8%, rgba(255,255,255,.95), rgba(255,255,255,0) 60%),
-    radial-gradient(90% 50% at 100% 100%, rgba(255,255,255,.7), rgba(255,255,255,0) 60%),
-    repeating-linear-gradient(100deg, rgba(255,255,255,.0) 0 3px, rgba(120,140,165,.05) 3px 4px),
-    linear-gradient(160deg, var(--metal-hi), var(--metal) 45%, var(--metal-lo));
-  background-attachment: fixed;
+  background: var(--snow);
 }
-body::after {   /* reflexo de metal que passeia devagar */
-  content: ""; position: fixed; inset: -20%; pointer-events: none; z-index: 0;
-  background: linear-gradient(115deg, transparent 42%, rgba(255,255,255,.55) 50%, transparent 58%);
-  animation: sheen 11s ease-in-out infinite alternate; mix-blend-mode: soft-light;
-}
-@keyframes sheen { from { transform: translateX(-18%); } to { transform: translateX(18%); } }
 
 /* ---------- abertura (3,2 s) ---------- */
 #splash {
   position: fixed; inset: 0; z-index: 50; display: grid; place-content: center; justify-items: center; gap: 22px;
-  background: linear-gradient(160deg, var(--metal-hi), var(--metal) 50%, var(--metal-lo)); animation: splashOut .55s ease 2.75s forwards;
+  background: var(--snow); animation: splashOut .55s ease 2.75s forwards;
 }
 #splash .mark { width: 96px; height: 96px; fill: none; stroke: var(--blue); stroke-width: 3.2; stroke-linecap: round; filter: drop-shadow(0 0 10px rgba(20,112,255,.55)); }
 #splash .mark rect { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1.5s cubic-bezier(.6,.05,.2,1) .15s forwards; }
@@ -77,9 +66,9 @@ body[data-mode="text"] #tools, body[data-mode="text"] #jobs { bottom: calc(var(-
 
 /* ---------- trava (digital) ---------- */
 #lock { position: fixed; inset: 0; z-index: 40; display: grid; place-content: center; justify-items: center; gap: 18px; text-align: center; padding: 24px;
-  background: linear-gradient(160deg, var(--metal-hi), var(--metal) 50%, var(--metal-lo)); }
+  background: var(--snow); }
 #lock[hidden] { display: none; }
 #lock p { margin: 0; color: var(--ink-soft); max-width: 18em; }
 #lock button { padding: 14px 34px; border: 0; border-radius: 28px; font: inherit; font-weight: 600; color: #fff; background: linear-gradient(145deg, #4aa7ff, var(--blue)); box-shadow: 0 8px 22px rgba(20,112,255,.35); }
 
-@media (prefers-reduced-motion: reduce) { body::after, #splash, #splash * { animation-duration: .01s !important; animation-delay: 0s !important; } #splash { animation-delay: 1s !important; } }
+@media (prefers-reduced-motion: reduce) { #splash, #splash * { animation-duration: .01s !important; animation-delay: 0s !important; } #splash { animation-delay: 1s !important; } }

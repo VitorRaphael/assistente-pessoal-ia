@@ -12,7 +12,7 @@ from app.core.security import extract_token, token_valid
 from app.services.delegation import delegations
 from app.core.deviceauth import AuthLocked, device_auth
 from app.services.jobs import jobs
-from app.services.live import LiveSpeaker
+from app.services.live import LiveSpeaker, greeting, is_hello
 from app.services.push import push
 from app.services.visao import visao
 from app.services.skills.files import files
@@ -684,7 +684,15 @@ async def websocket_endpoint(ws: WebSocket, session_id: str = DEFAULT_SESSION, r
                     return
                 await ws.send_json({"type": "transcript", "message": text})
             live["speaker"] = LiveSpeaker(ws, tts.synthesize) if live["on"] else None
-            await _ws_answer(ws, text, session_id, live["speaker"])
+            if is_hello(text):   # "Olá Jarvis": saudação fixa do período e do dia, sem acionar o modelo
+                hello = greeting()
+                await ws.send_json({"type": "token", "message": hello})
+                await ws.send_json({"type": "done", "message": hello})
+                if live["speaker"]:
+                    live["speaker"].feed({"type": "done", "message": hello})
+                    await live["speaker"].wait()
+            else:
+                await _ws_answer(ws, text, session_id, live["speaker"])
         except (WebSocketDisconnect, RuntimeError):
             pass
         finally:

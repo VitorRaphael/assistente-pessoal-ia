@@ -114,3 +114,17 @@ def test_resposta_pronta_longa_e_falada_so_no_comeco():
     out = spoken_excerpt(longa)
     assert len(out) <= SPOKEN_MAX and longa.startswith(out) and out
     assert spoken_excerpt("Pronto.") == "Pronto."
+
+
+def test_saudacao_ola_jarvis():
+    from datetime import datetime
+
+    from app.services.live import greeting, is_hello
+
+    for ok in ("Olá Jarvis", "olá, Jarvis!", "Ola jarvis.", "oi Jarvis", "Olá, o Jarvis"):
+        assert is_hello(ok), ok
+    for no in ("olá jarvis, abre o navegador", "bom dia", "jarvis"):
+        assert not is_hello(no), no
+    assert greeting(datetime(2026, 10, 29, 9)) == "Bom dia, senhor. O que deseja fazer nesta linda manhã de quinta-feira?"
+    assert greeting(datetime(2026, 10, 29, 15)).startswith("Boa tarde")
+    assert greeting(datetime(2026, 10, 31, 22)).endswith("noite de sábado?")

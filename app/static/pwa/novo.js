@@ -40,12 +40,6 @@ function greetingText(d = new Date()) {
   const dia = new Intl.DateTimeFormat("pt-BR", { weekday: "long" }).format(d);
   return `${oi}, senhor. O que deseja fazer nesta linda ${periodo} de ${dia}?`;
 }
-async function fetchGreeting(text) {   // a voz é gerada enquanto a abertura roda: ao terminar, já está pronta
-  try {
-    const r = await fetch("/voice/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
-    return r.ok ? await r.arrayBuffer() : null;
-  } catch (e) { return null; }
-}
 
 // ---------------------------------------------------------------- conexão (mesmo protocolo do app atual)
 const pendingStore = {
@@ -78,7 +72,7 @@ function handle(m) {
     case "resume":
       if (!m.found) { finishTurn("idle"); caption("", "Perdi a resposta desse pedido. Pode repetir, senhor?"); break; }
       answer = ""; busy = true; setState("thinking"); caption(m.question || "", ""); break;
-    case "transcript": caption(m.message, ""); setState("thinking"); break;
+    case "transcript": caption(m.message, ""); setState("thinking"); if (/\bol[aá]\b.*\bj[aá]rvis\b/i.test(m.message)) blob.greet(); break;
     case "token": answer += m.message; caption(undefined, answer); setState("speaking"); blob.token(); break;
     case "done": caption(undefined, m.message); finishTurn("idle"); blob.burst(); break;
     case "stopped": finishTurn("idle"); break;
@@ -140,16 +134,7 @@ function stopLive() {
 }
 async function wake() {
   const ok = await startLive();
-  if (ok && greetPending) playGreeting();
   return ok;
-}
-
-let greetPending = false, greetWav = null, greetText = "";
-async function playGreeting() {
-  greetPending = false;
-  caption("", greetText); blob.greet();
-  const wav = await greetWav;
-  if (wav && live) live.enqueue(wav);
 }
 
 // ---------------------------------------------------------------- gestos
@@ -249,12 +234,11 @@ async function boot() {
   const paired = await jarvisAuth.pairFromHash();
   if (paired === false) hint("Código de pareamento inválido ou vencido. Gere outro no PC.");
   await jarvisPasskey.registerFromHash((m) => hint(m));
-  greetText = greetingText(); greetWav = fetchGreeting(greetText); greetPending = true;
   connect();
   await Promise.all([splash, bootLock()]);
   await whenUnlocked();
   $("splash").remove();
-  await wake();   // liga o microfone e, assim que o áudio estiver liberado, fala a saudação
+  await wake();   // liga o microfone (a saudação só vem quando o usuário diz "Olá Jarvis"; quem responde é o servidor)
 }
 function demo() {
   const s = Q.get("state") || "idle";

@@ -60,3 +60,9 @@ Nova conversa; modo estudo (basta perguntar); conversa ao vivo como botão (vira
 **Corte da 1ª fala (2026-10-29):** no notebook a saudação perdia o início ("Boa tarde"): a saída de áudio estava parada e engole os primeiros ms. `live.js?v=3`: toca 1,5 s de silêncio ao ligar e dá 0,45 s de folga à 1ª fala após 4 s sem tocar (serve também ao app antigo). Áudio pelo fone: deixado de lado a pedido.
 
 **Esfera glitch (2026-10-29, pedido do usuário):** o ícone vivo deixou de ser o quadrado arredondado e virou uma esfera azul com meridianos/paralelos girando e falhas de imagem em faixas (mais frequentes ao pensar, mais fortes no erro; `blob.glitch()`); a cor continua sempre azul e o mascote do Claude segue igual (também com glitch). `blob.js?v=2`, `novo.js?v=3`. Prévia: `/novo?demo&nosplash&still&glitch`.
+
+## 8. Rede neural e "Olá Jarvis" (2026-10-29, pedidos do usuário)
+- **Ícone vivo = rede neural** (`pwa/blob.js?v=3`): silhueta "meio redonda" e irregular que respira, contorno escuro e um segundo contorno claro tracejado ao redor, 48 nós ligados aos vizinhos e pulsos de luz correndo pelas conexões (mais pulsos ao pensar). **Só dois tons de azul** (escuro `#0b47c9`, claro `#62b4ff`). No modo Claude os mesmos nós viram a forma do mascote, com olhos. A esfera glitch foi retirada.
+- **Fundo branco neve liso** (`#fffafa`), sem gradiente, brilho nem listras (`novo.css?v=2`).
+- **Saudação só com "Olá Jarvis"**: o app não fala mais ao abrir. O servidor reconhece a fala "olá/oi/e aí, Jarvis" (só isso; com mais palavras vai ao modelo) e responde sem modelo: `Bom dia/Boa tarde/Boa noite, senhor. O que deseja fazer nesta linda <período> de <dia>?` (`app/services/live.py: is_hello, greeting`, ligado em `routes.py`). Teste: `test_saudacao_ola_jarvis`.
+- **Pendente:** a abertura animada ainda tem os dois quadrados azuis; trocar pela rede neural?

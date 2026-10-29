@@ -7,6 +7,7 @@ segue pelo mesmo WebSocket (quadro binário) e o app toca em sequência, sem pau
 import asyncio
 import logging
 import re
+from datetime import datetime
 from collections.abc import Awaitable, Callable
 
 from fastapi import WebSocket
@@ -131,3 +132,18 @@ class LiveSpeaker:
         """Interrupção: descarta a fila e para a síntese em andamento."""
         self._ended = True
         self._task.cancel()
+
+
+# --- Saudação "Olá Jarvis" (pedido do usuário, 2026-10-29): resposta fixa, sem modelo, só quando a fala é essa saudação ---
+_HELLO = re.compile(r"^\W*(?:ol[aá]|oi|e\s+a[ií]),?\s+(?:o\s+)?j[aá]rvis\W*$", re.IGNORECASE)
+_DIAS = ("segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado", "domingo")
+
+
+def is_hello(text: str) -> bool:
+    return bool(_HELLO.match(text or ""))
+
+
+def greeting(now: "datetime | None" = None) -> str:
+    now = now or datetime.now()
+    oi, periodo = ("Bom dia", "manhã") if 5 <= now.hour < 12 else ("Boa tarde", "tarde") if 12 <= now.hour < 18 else ("Boa noite", "noite")
+    return f"{oi}, senhor. O que deseja fazer nesta linda {periodo} de {_DIAS[now.weekday()]}?"
