@@ -66,3 +66,7 @@ Nova conversa; modo estudo (basta perguntar); conversa ao vivo como botão (vira
 - **Fundo branco neve liso** (`#fffafa`), sem gradiente, brilho nem listras (`novo.css?v=2`).
 - **Saudação só com "Olá Jarvis"**: o app não fala mais ao abrir. O servidor reconhece a fala "olá/oi/e aí, Jarvis" (só isso; com mais palavras vai ao modelo) e responde sem modelo: `Bom dia/Boa tarde/Boa noite, senhor. O que deseja fazer nesta linda <período> de <dia>?` (`app/services/live.py: is_hello, greeting`, ligado em `routes.py`). Teste: `test_saudacao_ola_jarvis`.
 - **Pendente:** a abertura animada ainda tem os dois quadrados azuis; trocar pela rede neural?
+
+## 9. Rede neural 3D e sem aviso de resposta (2026-10-29, pedidos do usuário)
+- **Sem notificação quando o Jarvis responde:** removida a chamada `push.answer_ready` em `app/services/jobs.py`. Continuam só os avisos de **autorização pendente** (segurança: o Jarvis fica parado esperando você); se quiser, esses também saem.
+- **Rede neural 3D** (`pwa/blob.js?v=6`): 96 nós esféricos em volume (meio redondo, irregular) ligados em 3D, giro com **perspectiva real** (perto = grande e escuro, longe = pequeno e claro), 3 **órbitas** ao redor com satélites, pulsos de luz com brilho correndo pelas conexões, halo azul claro suave, inclinação pelo toque/ponteiro (paralaxe). Mais pulsos e giro mais rápido ao pensar. Dois tons de azul. No modo Claude os mesmos nós formam o mascote de frente, com contorno e olhos.

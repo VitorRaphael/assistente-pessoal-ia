@@ -8,7 +8,6 @@ O botão de parar continua valendo (`/stop`). Jobs terminados ficam guardados po
 import asyncio
 import time
 
-from app.services.push import push
 
 KEEP_SECONDS = 900.0
 TERMINAL = {"done", "error", "stopped"}
@@ -87,8 +86,7 @@ class JobBoard:
         finally:
             if job.running:
                 await job.publish({"type": "error", "message": "A resposta terminou sem resultado."})
-            if job.events and job.events[-1]["type"] == "done":
-                push.answer_ready(lambda: job.watchers)  # texto genérico; só avisa se o app não estiver aberto
+            # Sem aviso de "resposta pronta": o usuário pediu (2026-10-29) para não ser notificado a cada resposta.
 
     def cancel(self, session_id: str) -> bool:
         """Interrompe o pedido em andamento DESTA conversa (barge-in): o job publica `stopped` e o modelo local para de gerar."""

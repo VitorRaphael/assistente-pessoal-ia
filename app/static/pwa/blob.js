@@ -1,23 +1,26 @@
-// Ícone vivo do JARVIS (app novo): uma REDE NEURAL "meio redonda" (silhueta irregular que respira), com contornos ao redor.
-// Só dois tons de azul, o claro e o escuro; a cor NUNCA muda (decisão do usuário). Pulsos de luz correm pelas conexões.
-// Modo "claude": os mesmos nós se reorganizam na forma do mascote (cabeça e tentáculos), que pisca e olha para o toque.
+// Ícone vivo do JARVIS (app novo): uma REDE NEURAL 3D. Nós (esferinhas) em volume, "meio redondo" e irregular, ligados em 3D,
+// girando com perspectiva de verdade (perto = maior e escuro, longe = menor e claro), órbitas ao redor com satélites e pulsos de luz
+// que correm pelas conexões. Só dois tons de azul (escuro e claro); a cor NUNCA muda. O ponteiro/dedo inclina a rede (paralaxe).
+// Modo "claude": os mesmos nós se reorganizam, de frente, na forma do mascote (cabeça e tentáculos), que pisca e olha para o toque.
 // Canvas 2D, sem dependências. 30 fps em repouso, 60 quando algo acontece; para com a aba oculta.
 "use strict";
 const JarvisBlob = (() => {
-  const N = 48, TAU = Math.PI * 2, DARK = "#0b47c9", LIGHT = "#62b4ff";
-  // wob = deformação · spd = velocidade · rate = pulsos de luz por segundo · fps = quadros/s
+  const N = 96, TAU = Math.PI * 2, DARK = "#0b47c9", LIGHT = "#62b4ff", F = 6;   // F = distância da câmera (perspectiva suave)
+  // wob = deformação · spd = velocidade (giro) · rate = pulsos de luz por segundo · fps = quadros/s
   const PRESET = {
-    offline: { wob: 0.02, spd: 0.25, rate: 0.3, fps: 15, alpha: 0.5 },
-    idle: { wob: 0.05, spd: 0.6, rate: 1.6, fps: 30, alpha: 1 },
-    listening: { wob: 0.07, spd: 1.1, rate: 3.5, fps: 60, alpha: 1 },
-    thinking: { wob: 0.09, spd: 2.2, rate: 9, fps: 60, alpha: 1 },
-    speaking: { wob: 0.08, spd: 1.4, rate: 5, fps: 60, alpha: 1 },
-    error: { wob: 0.13, spd: 3, rate: 6, fps: 60, alpha: 1 },
+    offline: { wob: 0.02, spd: 0.2, rate: 0.3, fps: 15, alpha: 0.5 },
+    idle: { wob: 0.05, spd: 0.55, rate: 1.8, fps: 30, alpha: 1 },
+    listening: { wob: 0.07, spd: 1.0, rate: 4, fps: 60, alpha: 1 },
+    thinking: { wob: 0.1, spd: 2.4, rate: 11, fps: 60, alpha: 1 },
+    speaking: { wob: 0.09, spd: 1.3, rate: 6, fps: 60, alpha: 1 },
+    error: { wob: 0.14, spd: 3, rate: 7, fps: 60, alpha: 1 },
   };
+  const RINGS = [{ r: 1.3, tilt: 1.1, w: 0.5, ph: 0 }, { r: 1.42, tilt: 0.35, w: -0.38, ph: 2.1 }, { r: 1.22, tilt: 1.85, w: 0.3, ph: 4.2 }];
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const hash = (i) => { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
-  // Mascote: domo em cima, 5 tentáculos balançando embaixo. Raio normalizado ~1.
+  // Mascote: domo em cima, 5 tentáculos balançando embaixo. Raio normalizado ~1 (y para baixo).
   function mascot(th, t) {
     const down = smooth(-0.1, 0.55, Math.sin(th));
     const dome = 0.94 + 0.05 * Math.cos(th * 2);
@@ -31,9 +34,13 @@ const JarvisBlob = (() => {
       this.cv = canvas; this.g = canvas.getContext("2d");
       this.state = "idle"; this.mode = "core"; this.morph = 0; this.level = 0; this.pulse = 0; this.k = { ...PRESET.idle };
       this.t = 0; this.last = 0; this.running = false; this.look = [0, 0]; this.blinkAt = 2.5; this.blink = 0; this.wave = 0;
-      // nós: posição polar em um disco (espiral áurea = distribuição uniforme) + fase própria para flutuar
-      this.nodes = Array.from({ length: N }, (_, i) => ({ th: i * 2.399963, rho: Math.sqrt((i + 0.5) / N) * 0.93, ph: (i * 7.31) % TAU, flash: 0 }));
-      this.beams = []; this.spawnIn = 0; this.edges = [];
+      this.nodes = Array.from({ length: N }, (_, i) => {
+        const y = 1 - (2 * (i + 0.5)) / N, rr = Math.sqrt(1 - y * y), ph = i * 2.399963, d = [Math.cos(ph) * rr, y, Math.sin(ph) * rr];
+        const rho = 0.34 + 0.66 * Math.pow(hash(i), 0.55);                       // alguns nós no centro, a maioria perto da casca
+        const thm = i * 2.399963, rhm = Math.sqrt((i + 0.5) / N) * 0.93;          // posição no disco do mascote
+        return { d, rho, ph: hash(i + 9) * TAU, thm, rhm, zm: (hash(i + 31) - 0.5) * 0.7 * Math.sqrt(Math.max(0, 1 - rhm * rhm)), flash: 0, big: i % 5 === 0 };
+      });
+      this.beams = []; this.edges = []; this.spawnIn = 0; this.P = [];
       this.frame = this.frame.bind(this);
       this.resize();
       addEventListener("resize", () => this.resize());
@@ -55,11 +62,12 @@ const JarvisBlob = (() => {
     setMode(m) { this.mode = m === "claude" ? "claude" : "core"; this.wake(); }
     setLevel(v) { this.level = Math.max(this.level * 0.5, Math.min(1, v)); this.wake(); }
     token() { this.pulse = Math.min(1, this.pulse + 0.35); this.fire(2); this.wake(); }
-    burst() { this.pulse = 1; this.fire(8); this.wake(); }
-    greet() { this.wave = 1; this.fire(6); this.wake(); }
+    burst() { this.pulse = 1; this.fire(10); this.wake(); }
+    greet() { this.wave = 1; this.fire(8); this.wake(); }
+    glitch() {}   // (efeito de uma versão anterior; mantido para não quebrar chamadas)
     snap(t = 1.3) {   // desenha já no estado final (capturas de tela e prévias sem animação)
       Object.assign(this.k, PRESET[this.state]); this.morph = this.mode === "claude" ? 1 : 0; this.t = t; this.level = 0; this.pulse = 0; this.blink = 0;
-      this.draw(); this.fire(10); for (const b of this.beams) b.u = 0.2 + Math.random() * 0.6; this.draw();
+      this.draw(); this.fire(8); for (const b of this.beams) b.u = 0.15 + Math.random() * 0.7; this.draw();
     }
     wake() { this.idleSince = performance.now(); this.start(); }
     start() { if (this.running || document.hidden) return; this.running = true; this.last = performance.now(); requestAnimationFrame(this.frame); }
@@ -83,75 +91,122 @@ const JarvisBlob = (() => {
       this.blink = Math.max(0, this.blink - dt * 7);
       this.spawnIn -= dt;
       if (this.spawnIn <= 0) { this.fire(1); this.spawnIn = (0.4 + Math.random() * 1.2) / Math.max(0.2, this.k.rate + this.level * 6); }
-      for (const n of this.nodes) n.flash = Math.max(0, n.flash - dt * 2.4);
+      for (const n of this.nodes) n.flash = Math.max(0, n.flash - dt * 2.2);
       for (const b of this.beams) { b.u += dt * b.v; if (b.u >= 1) { this.nodes[b.b].flash = 1; b.dead = true; } }
       if (this.beams.some((b) => b.dead)) this.beams = this.beams.filter((b) => !b.dead);
     }
     fire(n) {   // dispara pulsos de luz por conexões existentes
-      for (let i = 0; i < n && this.beams.length < 40 && this.edges.length; i++) {
+      for (let i = 0; i < n && this.beams.length < 48 && this.edges.length; i++) {
         const [a, b] = this.edges[(Math.random() * this.edges.length) | 0];
-        this.nodes[a].flash = 1; this.beams.push(Math.random() < 0.5 ? { a, b, u: 0, v: 1.1 + Math.random() } : { a: b, b: a, u: 0, v: 1.1 + Math.random() });
+        this.nodes[a].flash = 1; this.beams.push(Math.random() < 0.5 ? { a, b, u: 0, v: 1.0 + Math.random() } : { a: b, b: a, u: 0, v: 1.0 + Math.random() });
       }
     }
 
-    // raio da silhueta (em unidades de R): quase redondo, mas irregular, e pode virar o mascote
-    rad(th, extra = 0) {
-      const k = this.k, amp = k.wob + this.level * 0.09 + this.pulse * 0.05, m = this.morph, t = this.t;
-      let r = 1 * (1 - m) + (m > 0.001 ? mascot(th, t) : 0) * m;
-      r *= 1 + (0.07 * (1 - m)) * Math.sin(2 * th + 0.7) + amp * (Math.sin(3 * th + t * 1.3 + extra) * 0.55 + Math.sin(5 * th - t * 1.9 + 1.7 + extra) * 0.3 + Math.sin(2 * th + t * 0.8 + 4) * 0.45);
-      return r * (0.62 + 0.016 * Math.sin(t * 0.9) + this.pulse * 0.025);
-    }
-    outline(g, R, cx, cy, grow, extra) {   // contorno fechado e suave
-      const pts = [];
-      for (let i = 0; i < 72; i++) { const th = (i / 72) * TAU, r = this.rad(th, extra) * grow; pts.push([cx + Math.cos(th) * r * R, cy + Math.sin(th) * r * R]); }
-      const n = pts.length; g.beginPath(); g.moveTo((pts[0][0] + pts[n - 1][0]) / 2, (pts[0][1] + pts[n - 1][1]) / 2);
-      for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n]; g.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); }
-      g.closePath();
+    // posição 3D (unidades: raio da rede = 1) de um nó, já com a forma irregular, a respiração e a transformação em mascote
+    place(n) {
+      const k = this.k, t = this.t, m = this.morph, amp = k.wob + this.level * 0.1 + this.pulse * 0.06, [dx, dy, dz] = n.d;
+      const shape = 1 + 0.17 * Math.sin(2.3 * dx + 1.3) + 0.13 * Math.sin(2.9 * dy + 0.4 * dz + 0.5) + 0.1 * Math.cos(2.1 * dz - 1.1)
+        + amp * (Math.sin(3 * dx + t * 1.3 + n.ph) * 0.6 + Math.sin(3.4 * dy - t * 1.7) * 0.45 + Math.sin(2.7 * dz + t * 0.9) * 0.4);
+      const breathe = 1 + 0.025 * Math.sin(t * 0.9) + this.pulse * 0.04, s = n.rho * shape * breathe * (1 + 0.04 * Math.sin(t * 0.8 + n.ph));
+      let x = dx * s, y = dy * s, z = dz * s;
+      if (m > 0.001) {   // mascote de frente: mesmo nó, posição no disco com a silhueta do mascote
+        const r = mascot(n.thm, t) * n.rhm * 1.2 * (1 + amp * 0.5 * Math.sin(t * 1.3 + n.ph));
+        x += (Math.cos(n.thm) * r - x) * m; y += (Math.sin(n.thm) * r - y) * m; z += (n.zm - z) * m;
+      }
+      return [x, y, z];
     }
 
     draw() {
-      const g = this.g, w = this.w, h = this.h, R = Math.min(w, h) / 2, cx = w / 2, cy = h / 2, k = this.k, t = this.t, m = this.morph;
+      const g = this.g, w = this.w, h = this.h, R = Math.min(w, h) / 2, cx = w / 2, cy = h / 2, k = this.k, t = this.t, m = this.morph, U = R * 0.56;
       g.clearRect(0, 0, w, h);
       g.globalAlpha = k.alpha; g.lineJoin = "round"; g.lineCap = "round";
-      // contorno externo (claro), mais solto e com outro ritmo: dá a ideia de camadas ao redor
-      this.outline(g, R, cx, cy, 1.1 + 0.012 * Math.sin(t * 1.1), 2.3);
-      g.lineWidth = Math.max(1, R * 0.008); g.strokeStyle = LIGHT; g.globalAlpha = k.alpha * 0.75; g.setLineDash([R * 0.05, R * 0.035]); g.stroke(); g.setLineDash([]);
-      g.globalAlpha = k.alpha;
-      // corpo: leve preenchimento claro e contorno escuro
-      this.outline(g, R, cx, cy, 1, 0);
-      g.fillStyle = LIGHT; g.globalAlpha = k.alpha * (0.1 + 0.2 * m); g.fill(); g.globalAlpha = k.alpha;
-      g.lineWidth = Math.max(1.6, R * 0.022); g.strokeStyle = DARK; g.stroke();
-      // nós
-      const P = this.nodes.map((n) => {
-        const th = n.th + Math.sin(t * 0.5 + n.ph) * 0.1, rho = n.rho * (1 + 0.05 * Math.sin(t * 0.8 + n.ph * 2));
-        const r = this.rad(th) * rho * (1 - 0.04 * (1 - m));
-        return [cx + Math.cos(th) * r * R, cy + Math.sin(th) * r * R];
+      // câmera: giro lento + inclinação pelo toque; no mascote, quase de frente
+      const yaw = (t * 0.32 + this.look[0] * 0.5) * (1 - m) + this.look[0] * 0.28 * m, pit = (0.34 * Math.sin(t * 0.21) + this.look[1] * 0.38) * (1 - m) + this.look[1] * 0.16 * m;
+      const cY = Math.cos(yaw), sY = Math.sin(yaw), cP = Math.cos(pit), sP = Math.sin(pit);
+      const cam = (x, y, z) => { const x1 = x * cY + z * sY, z1 = -x * sY + z * cY; return [x1, y * cP - z1 * sP, y * sP + z1 * cP]; };
+      const proj = (x, y, z) => { const s = F / (F - z); return { x: cx + x * s * U, y: cy + y * s * U, z, s }; };
+      const depth = (z) => Math.max(0.12, Math.min(1, 0.55 + z * 0.45));   // 0 = longe, 1 = perto
+
+      // halo de luz atrás (a única "sombra": só azul claro bem suave)
+      const hg = g.createRadialGradient(cx, cy, 0, cx, cy, R * 0.95);
+      hg.addColorStop(0, "rgba(98,180,255,0.20)"); hg.addColorStop(0.55, "rgba(98,180,255,0.08)"); hg.addColorStop(1, "rgba(98,180,255,0)");
+      g.fillStyle = hg; g.fillRect(0, 0, w, h);
+
+      // órbitas ao redor (contornos) e seus satélites; metade de trás desenhada antes, a da frente depois
+      const ringPts = RINGS.map((rg, ri) => {
+        const a1 = rg.tilt + Math.sin(t * 0.4 + rg.ph) * 0.25, a2 = t * rg.w + rg.ph, c1 = Math.cos(a1), s1 = Math.sin(a1), c2 = Math.cos(a2), s2 = Math.sin(a2), r = rg.r * (1 + 0.02 * Math.sin(t + ri));
+        const at = (a) => { let x = Math.cos(a) * r, y = Math.sin(a) * r, z = 0; const y1 = y * c1 - z * s1, z1 = y * s1 + z * c1; const x2 = x * c2 + z1 * s2, z2 = -x * s2 + z1 * c2; const q = cam(x2, y1, z2); return proj(q[0], q[1], q[2]); };
+        const pts = []; for (let i = 0; i <= 72; i++) pts.push(at((i / 72) * TAU));
+        return { pts, sat: at(t * (1.1 + ri * 0.35) + ri * 2) };
       });
-      // conexões entre vizinhos (a distância máxima acompanha o tamanho da rede)
-      const maxD = R * (0.27 + 0.1 * m), maxD2 = maxD * maxD, edges = [];
-      g.lineWidth = Math.max(1, R * 0.009);
+      const ringAlpha = k.alpha * (1 - 0.55 * m);
+      const strokeRings = (front) => {
+        g.strokeStyle = LIGHT;
+        for (const rp of ringPts) for (let i = 0; i < 72; i++) {
+          const a = rp.pts[i], b = rp.pts[i + 1], z = (a.z + b.z) / 2;
+          if ((z >= 0) !== front) continue;
+          g.globalAlpha = ringAlpha * (0.18 + 0.5 * depth(z)); g.lineWidth = Math.max(0.8, R * 0.0065 * a.s);
+          g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
+        }
+      };
+      strokeRings(false);
+      for (const rp of ringPts) if (rp.sat.z < 0) this.satellite(g, rp.sat, R, ringAlpha);
+
+      if (m > 0.02) {   // silhueta do mascote (corpo e contorno), atrás da rede
+        g.beginPath();
+        for (let i = 0; i <= 180; i++) { const th = (i / 180) * TAU, r = mascot(th, t) * 1.2 * 1.02, c = cam(Math.cos(th) * r, Math.sin(th) * r, 0), q = proj(c[0], c[1], c[2]); i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); }
+        g.closePath(); g.fillStyle = LIGHT; g.globalAlpha = k.alpha * 0.16 * m; g.fill();
+        g.strokeStyle = DARK; g.lineWidth = Math.max(1.6, R * 0.02); g.globalAlpha = k.alpha * 0.9 * m; g.stroke();
+      }
+      // nós e ligações, em 3D, do fundo para a frente
+      const raw = this.nodes.map((n) => this.place(n));
+      const P = raw.map((q) => { const c = cam(q[0], q[1], q[2]); return proj(c[0], c[1], c[2]); });
+      this.P = P;
+      const thr = 0.66 * (1 - m) + 0.4 * m, thr2 = thr * thr, items = [], edges = [];
       for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) {
-        const dx = P[i][0] - P[j][0], dy = P[i][1] - P[j][1], d2 = dx * dx + dy * dy;
-        if (d2 > maxD2) continue;
-        edges.push([i, j]);
-        g.globalAlpha = k.alpha * (1 - d2 / maxD2) * 0.8; g.strokeStyle = DARK;
-        g.beginPath(); g.moveTo(P[i][0], P[i][1]); g.lineTo(P[j][0], P[j][1]); g.stroke();
+        const dx = raw[i][0] - raw[j][0], dy = raw[i][1] - raw[j][1], dz = raw[i][2] - raw[j][2], d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > thr2) continue;
+        edges.push([i, j]); items.push({ z: (P[i].z + P[j].z) / 2 - 0.001, e: [i, j], f: 1 - d2 / thr2 });
       }
-      this.edges = edges; g.globalAlpha = k.alpha;
-      // pulsos de luz
+      this.edges = edges;
+      for (let i = 0; i < N; i++) items.push({ z: P[i].z, n: i });
+      items.sort((a, b) => a.z - b.z);
+      for (const it of items) {
+        if (it.e) {
+          const a = P[it.e[0]], b = P[it.e[1]], d = depth(it.z), near = it.z > -0.1;
+          g.globalAlpha = k.alpha * it.f * (0.15 + 0.7 * d); g.strokeStyle = near ? DARK : LIGHT; g.lineWidth = Math.max(0.8, R * 0.0075 * (a.s + b.s) / 2);
+          g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
+        } else this.drawNode(g, it.n, P[it.n], R, depth(it.z), k.alpha);
+      }
+      // pulsos de luz viajando pelas conexões (com brilho)
       for (const b of this.beams) {
-        const x = P[b.a][0] + (P[b.b][0] - P[b.a][0]) * b.u, y = P[b.a][1] + (P[b.b][1] - P[b.a][1]) * b.u;
-        g.fillStyle = LIGHT; g.beginPath(); g.arc(x, y, R * 0.022, 0, TAU); g.fill();
-        g.strokeStyle = LIGHT; g.lineWidth = Math.max(1.5, R * 0.014); g.beginPath(); g.moveTo(x, y);
-        g.lineTo(x + (P[b.a][0] - P[b.b][0]) * 0.14, y + (P[b.a][1] - P[b.b][1]) * 0.14); g.stroke();
+        const a = P[b.a], c = P[b.b], x = a.x + (c.x - a.x) * b.u, y = a.y + (c.y - a.y) * b.u, s = a.s + (c.s - a.s) * b.u, r = R * 0.03 * s;
+        const gr = g.createRadialGradient(x, y, 0, x, y, r * 3.2);
+        gr.addColorStop(0, "rgba(98,180,255,0.9)"); gr.addColorStop(0.35, "rgba(98,180,255,0.35)"); gr.addColorStop(1, "rgba(98,180,255,0)");
+        g.globalAlpha = k.alpha; g.fillStyle = gr; g.beginPath(); g.arc(x, y, r * 3.2, 0, TAU); g.fill();
+        g.fillStyle = "#fffafa"; g.beginPath(); g.arc(x, y, r * 0.55, 0, TAU); g.fill();
       }
-      for (let i = 0; i < N; i++) {
-        const f = this.nodes[i].flash, r = R * (0.016 + 0.014 * (i % 3 === 0) + 0.02 * f);
-        g.fillStyle = f > 0.15 ? LIGHT : DARK; g.beginPath(); g.arc(P[i][0], P[i][1], r, 0, TAU); g.fill();
-        if (f > 0.15) { g.strokeStyle = DARK; g.lineWidth = Math.max(1, R * 0.008); g.stroke(); }
-      }
+      strokeRings(true);
+      for (const rp of ringPts) if (rp.sat.z >= 0) this.satellite(g, rp.sat, R, ringAlpha);
       if (this.morph > 0.55) this.eyes(g, cx, cy, R, (this.morph - 0.55) / 0.45);
       g.globalAlpha = 1;
+    }
+    satellite(g, p, R, a) {
+      const r = R * 0.02 * p.s;
+      g.globalAlpha = a; g.fillStyle = DARK; g.strokeStyle = LIGHT; g.lineWidth = Math.max(1, R * 0.007);
+      g.beginPath(); g.arc(p.x, p.y, r, 0, TAU); g.fill(); g.stroke();
+    }
+    drawNode(g, i, p, R, d, alpha) {   // esferinha: corpo escuro com brilho claro (perto = grande e nítida; longe = pequena e clara)
+      const n = this.nodes[i], f = n.flash, r = R * (n.big ? 0.026 : 0.017) * p.s * (1 + 0.9 * f);
+      g.globalAlpha = alpha * (0.35 + 0.65 * d);
+      if (f > 0.05) {   // clarão ao receber o pulso
+        const hg = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 3.4);
+        hg.addColorStop(0, `rgba(98,180,255,${0.55 * f})`); hg.addColorStop(1, "rgba(98,180,255,0)");
+        g.fillStyle = hg; g.beginPath(); g.arc(p.x, p.y, r * 3.4, 0, TAU); g.fill();
+      }
+      const gr = g.createRadialGradient(p.x - r * 0.35, p.y - r * 0.4, r * 0.05, p.x, p.y, r);
+      gr.addColorStop(0, d > 0.45 || f > 0.2 ? "#bfe3ff" : LIGHT); gr.addColorStop(0.45, f > 0.2 ? LIGHT : (d > 0.45 ? "#2c7bf0" : LIGHT)); gr.addColorStop(1, f > 0.2 ? "#2c7bf0" : (d > 0.45 ? DARK : "#4a9bf0"));
+      g.fillStyle = gr; g.beginPath(); g.arc(p.x, p.y, r, 0, TAU); g.fill();
     }
     eyes(g, cx, cy, R, a) {   // olhos do mascote: seguem o toque, piscam; no cumprimento o olho esquerdo pisca duas vezes
       const ex = R * 0.26, ey = cy - R * 0.1, lx = this.look[0] * R * 0.05, ly = this.look[1] * R * 0.04, open = 1 - this.blink;
