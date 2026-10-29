@@ -267,3 +267,5 @@ function demo() {
   addEventListener("keydown", (e) => { const k = { 1: "idle", 2: "listening", 3: "thinking", 4: "speaking", 5: "error", 6: "offline" }[e.key]; if (k) setState(k); if (e.key === "c") visao(); });
 }
 if (DEMO) demo(); else boot();
+// Service worker: sem ele o Chrome do Android não oferece "Instalar app" (o manifesto sozinho não basta).
+if ("serviceWorker" in navigator && window.isSecureContext && !DEMO) navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
