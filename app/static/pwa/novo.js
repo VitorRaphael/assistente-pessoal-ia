@@ -263,7 +263,7 @@ function demo() {
   setState(s); if (Q.get("mode") === "claude") { manualClaude = true; paintClaude(); }
   if (Q.get("view") === "text") setMode("text");
   caption("Como está minha agenda para a semana?", greetingText());
-  if (Q.has("still")) { blob.stop(); blob.snap(); }
+  if (Q.has("still")) { blob.stop(); blob.snap(1.3, Q.has("glitch")); }
   addEventListener("keydown", (e) => { const k = { 1: "idle", 2: "listening", 3: "thinking", 4: "speaking", 5: "error", 6: "offline" }[e.key]; if (k) setState(k); if (e.key === "c") visao(); });
 }
 if (DEMO) demo(); else boot();

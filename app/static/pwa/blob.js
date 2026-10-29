@@ -1,4 +1,4 @@
-// Ícone vivo do JARVIS (app novo): um "nanomaterial" azul, quase-quadrado, que respira e se deforma conforme o que acontece.
+// Ícone vivo do JARVIS (app novo): uma "esfera glitch" azul (esfera com meridianos girando e falhas de imagem em faixas) que respira conforme o que acontece.
 // A cor NUNCA muda (decisão do usuário). Modo "claude": a forma vira o mascote do Claude (cabeça e tentáculos), pisca e olha para o toque.
 // Canvas 2D, sem dependências. ~96 pontos por quadro; 30 fps em repouso, 60 quando algo acontece; para com a aba oculta.
 "use strict";
@@ -13,13 +13,13 @@ const JarvisBlob = (() => {
     speaking: { wob: 0.06, spd: 1.4, glow: 1.0, swirl: 0.55, fps: 60, alpha: 1 },
     error: { wob: 0.1, spd: 3.2, glow: 0.7, swirl: 0.2, fps: 60, alpha: 1 },
   };
+  const GLITCH = { offline: [6, 12], idle: [3, 6], listening: [2, 4], thinking: [0.6, 1.5], speaking: [1.5, 3], error: [0.3, 0.8] };   // intervalo (s) entre falhas
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-  // Forma 1: quadrado arredondado (superelipse). Forma 2: mascote (domo em cima, tentáculos ondulando embaixo). Raio normalizado ~1.
+  // Forma 1: esfera. Forma 2: mascote (domo em cima, tentáculos ondulando embaixo). Raio normalizado ~1.
   function core(th) {
-    const c = Math.abs(Math.cos(th)), s = Math.abs(Math.sin(th)), n = 3.4;
-    return 1 / Math.pow(Math.pow(c, n) + Math.pow(s, n), 1 / n);
+    return 1;   // esfera (círculo perfeito; a deformação vem só do ruído suave)
   }
   function mascot(th, t) {
     const down = smooth(-0.1, 0.55, Math.sin(th));                       // 0 no domo, 1 na parte de baixo
@@ -33,7 +33,7 @@ const JarvisBlob = (() => {
     constructor(canvas) {
       this.cv = canvas; this.g = canvas.getContext("2d");
       this.state = "idle"; this.mode = "core"; this.morph = 0; this.level = 0; this.pulse = 0; this.k = { ...PRESET.idle };
-      this.t = 0; this.last = 0; this.running = false; this.look = [0, 0]; this.blinkAt = 2.5; this.blink = 0; this.wave = 0;
+      this.t = 0; this.gl = 0; this.nextGl = 2; this.glSeed = 1; this.tmp = document.createElement("canvas"); this.last = 0; this.running = false; this.look = [0, 0]; this.blinkAt = 2.5; this.blink = 0; this.wave = 0;
       this.frame = this.frame.bind(this);
       this.resize();
       addEventListener("resize", () => this.resize());
@@ -57,8 +57,9 @@ const JarvisBlob = (() => {
     token() { this.pulse = Math.min(1, this.pulse + 0.35); this.wake(); }
     burst() { this.pulse = 1; this.wake(); }
     greet() { this.wave = 1; this.wake(); }
-    snap(t = 1.3) {   // desenha já no estado final (capturas de tela e prévias sem animação)
-      const p = PRESET[this.state]; Object.assign(this.k, p); this.morph = this.mode === "claude" ? 1 : 0; this.t = t; this.level = 0; this.pulse = 0; this.blink = 0; this.draw();
+    glitch(d = 0.22) { this.gl = d; this.glSeed = Math.random() * 1000; this.wake(); }
+    snap(t = 1.3, gl = false) {   // desenha já no estado final (capturas de tela e prévias sem animação)
+      const p = PRESET[this.state]; Object.assign(this.k, p); this.morph = this.mode === "claude" ? 1 : 0; this.t = t; this.level = 0; this.pulse = 0; this.blink = 0; this.gl = gl ? 0.2 : 0; this.draw();
     }
     wake() { this.idleSince = performance.now(); this.start(); }
     start() { if (this.running || document.hidden) return; this.running = true; this.last = performance.now(); requestAnimationFrame(this.frame); }
@@ -80,6 +81,8 @@ const JarvisBlob = (() => {
       this.blinkAt -= dt;
       if (this.blinkAt <= 0) { this.blink = 1; this.blinkAt = 2.2 + Math.random() * 3.5; }
       this.blink = Math.max(0, this.blink - dt * 7);
+      this.gl = Math.max(0, this.gl - dt); this.nextGl -= dt;
+      if (this.nextGl <= 0) { const r = GLITCH[this.state] || GLITCH.idle; this.glitch(0.1 + Math.random() * 0.2); this.nextGl = r[0] + Math.random() * (r[1] - r[0]); }
     }
 
     path(R, cx, cy) {
@@ -87,7 +90,7 @@ const JarvisBlob = (() => {
       for (let i = 0; i < N; i++) {
         const th = (i / N) * TAU;
         let r = core(th) * (1 - m) + (m > 0.001 ? mascot(th, t) : 0) * m;
-        r *= 1 + amp * (Math.sin(3 * th + t * 1.3) * 0.55 + Math.sin(5 * th - t * 1.9 + 1.7) * 0.3 + Math.sin(2 * th + t * 0.8 + 4) * 0.45);
+        r *= 1 + amp * (1 - 0.6 * (1 - m)) * (Math.sin(3 * th + t * 1.3) * 0.55 + Math.sin(5 * th - t * 1.9 + 1.7) * 0.3 + Math.sin(2 * th + t * 0.8 + 4) * 0.45);
         r *= 0.62 + 0.016 * Math.sin(t * 0.9) + this.pulse * 0.025;                     // respiração
         pts.push([cx + Math.cos(th) * r * R, cy + Math.sin(th) * r * R * (1 + m * 0.02)]);
       }
@@ -127,10 +130,30 @@ const JarvisBlob = (() => {
       const spec = g.createLinearGradient(0, cy - R * 0.9, 0, cy - R * 0.1);
       spec.addColorStop(0, "rgba(255,255,255,0.55)"); spec.addColorStop(1, "rgba(255,255,255,0)");
       g.fillStyle = spec; g.beginPath(); g.ellipse(cx - R * 0.08, cy - R * 0.52, R * 0.52, R * 0.2, -0.18, 0, TAU); g.fill();
+      if (this.morph < 0.9) {   // meridianos e paralelos girando: dá volume de esfera
+        const a = (1 - this.morph) * 0.32, rr = R * 0.62;
+        g.lineWidth = Math.max(1, R * 0.007); g.strokeStyle = `rgba(200,238,255,${a})`;
+        for (let i = 0; i < 5; i++) { const w = Math.abs(Math.cos(t * 0.45 + (i * Math.PI) / 5)); g.beginPath(); g.ellipse(cx, cy, Math.max(0.5, rr * w), rr, 0, 0, TAU); g.stroke(); }
+        for (let i = -2; i <= 2; i++) { const y = (i / 3) * rr, w = Math.sqrt(Math.max(0, 1 - (y / rr) ** 2)) * rr; g.beginPath(); g.ellipse(cx, cy + y, w, w * 0.16, 0, 0, TAU); g.stroke(); }
+      }
       g.restore();
       this.trace(g, pts); g.lineWidth = Math.max(1.5, R * 0.016); g.strokeStyle = "rgba(190,235,255,0.65)"; g.stroke();
       if (this.morph > 0.55) this.eyes(g, cx, cy, R, (this.morph - 0.55) / 0.45);
       g.globalAlpha = 1;
+      if (this.gl > 0) this.glitchFx(g);
+    }
+    glitchFx(g) {   // falha de imagem: faixas horizontais deslocadas e um "eco" azul claro; a cor base não muda
+      const cv = this.cv, W = cv.width, H = cv.height, tc = this.tmp; tc.width = W; tc.height = H;
+      const tg = tc.getContext("2d"); tg.drawImage(cv, 0, 0);
+      let seed = this.glSeed; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      const k = Math.min(1, this.gl / 0.15), n = 3 + Math.floor(rnd() * 4);
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+      for (let i = 0; i < n; i++) {
+        const y = H * (0.2 + rnd() * 0.6), h = H * (0.02 + rnd() * 0.07), dx = (rnd() - 0.5) * W * 0.16 * k;
+        g.clearRect(0, y, W, h); g.drawImage(tc, 0, y, W, h, dx, y, W, h);
+      }
+      g.globalCompositeOperation = "lighter"; g.globalAlpha = 0.28 * k;
+      g.drawImage(tc, W * 0.012 * k, 0); g.restore();
     }
     eyes(g, cx, cy, R, a) {   // olhos do mascote: seguem o toque, piscam; no cumprimento o olho esquerdo pisca duas vezes
       const ex = R * 0.26, ey = cy - R * 0.1, lx = this.look[0] * R * 0.05, ly = this.look[1] * R * 0.04, open = 1 - this.blink;
