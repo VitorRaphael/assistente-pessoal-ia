@@ -72,7 +72,10 @@ Cada pilar terá: objetivo, o que existe, lacunas, ideias, riscos. Preencher con
 | 2026-10-28 | Usuário aceita mudar a regra: **local por padrão, nuvem (Gemini) como cérebro opcional e auditado**, com reserva local. Antes de implementar, teste de bancada (seção 9). |
 | 2026-10-28 | Criado este documento; visão = Jarvis do filme (raciocínio, inteligência, memória, controle, humanização). |
 
-## 8. Próximos passos
+## 8. Reformulação total (decidida em 2026-10-29)
+O usuário pediu renovar todo o Projeto Jarvis, começando pela hierarquia/delegação de tarefas e pelo app. O Jarvis passa a ser a "pessoa" e o maestro; Visão, Claude, Gemini e o modelo local são mãos e cérebros dele. Detalhes: [[Novo-App-Jarvis]] (app minimalista, ícone vivo, voz por padrão) e [[Palacio-de-Memoria]] (memória em árvore). Testes de bancada do Gemini: seção 9; desenho do modo conversa: seção 10.
+
+## 8b. Próximos passos
 - Responder as perguntas da seção 6 e priorizar os pilares.
 - Ler [[Plano-App-e-Tri-IA]], [[Gemini-Limites]] e [[Visao]] para ancorar o plano no que existe.
 - Transformar o plano priorizado em checklist de execução.
