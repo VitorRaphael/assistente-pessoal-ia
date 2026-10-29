@@ -52,3 +52,5 @@ Nova conversa; modo estudo (basta perguntar); conversa ao vivo como botão (vira
 - Teste: `/novo?demo&nosplash&still&state=<estado>&mode=claude&view=text` (sem rede nem som; teclas 1-6 trocam o estado, `c` o mascote).
 **Ainda não validado:** abertura animada (o Chrome headless não roda as animações CSS; falta ver no celular), áudio e microfone no S24+, atalho na tela de bloqueio, latência real do app aberto em menos de 5 s.
 **Próximas etapas:** ligar o Visão ao 3 toques; ferramentas (Terminal e Supervisão) dentro da própria tela; confirmação de ações de risco na tela principal; instalar no S24+ e testar; cérebro Gemini ([[Jarvis-do-Filme]]); Palácio de Memória ([[Palacio-de-Memoria]]).
+
+**Ícone do app (2026-10-29, pedido do usuário):** fundo todo branco com "JARVIS" em azul (`pwa/novo-192.png`, `novo-512.png`, `novo-maskable-512.png`, `novo-apple-touch.png`); o app antigo em `/` mantém os ícones antigos. Para o ícone novo aparecer no celular é preciso desinstalar e instalar o app de novo.
