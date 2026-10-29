@@ -129,14 +129,6 @@ def _device_of(request: Request) -> str:
     return device
 
 
-class PasskeyCode(BaseModel):
-    code: str = Field(min_length=8, max_length=80)
-
-
-class PasskeyRegisterFinish(PasskeyCode):
-    credential: dict
-
-
 class PasskeySession(BaseModel):
     session: str = Field(min_length=1, max_length=80)
 
@@ -144,22 +136,6 @@ class PasskeySession(BaseModel):
 class PasskeyUnlockFinish(PasskeySession):
     ticket: str = Field(min_length=8, max_length=80)
     credential: dict
-
-
-@router.post("/passkey/register/begin")
-async def passkey_register_begin(req: PasskeyCode, request: Request):
-    try:
-        return passkeys.begin_registration(req.code, _device_of(request))
-    except PasskeyError as exc:
-        raise HTTPException(400, str(exc)) from exc
-
-
-@router.post("/passkey/register/finish")
-async def passkey_register_finish(req: PasskeyRegisterFinish, request: Request):
-    try:
-        return passkeys.finish_registration(req.code, _device_of(request), req.credential)
-    except PasskeyError as exc:
-        raise HTTPException(400, str(exc)) from exc
 
 
 @router.get("/passkey/status")

@@ -47,7 +47,7 @@ def persona(target: str = "pc") -> str:
 
 # Arquivos de segredo do Jarvis: a Visão nunca os lê nem altera, mesmo com o botão (um toque cego no celular não pode vazá-los)
 _SECRETS = re.compile(
-    r"(?:^|[/\\ \"'=])(?:\.env(?:\.\w+)?|auth_key|local_token|exec_secret|passkeys\.json|auth_devices\.json|screen_token\.json|vapid_private\.pem|"
+    r"(?:^|[/\\ \"'=])(?:\.env(?:\.\w+)?|auth_key|local_token|exec_secret|passkeys\.json|senha\.json|auth_devices\.json|screen_token\.json|vapid_private\.pem|"
     r"push_subs\.json|gemini_state\.json)\b", re.I)
 
 

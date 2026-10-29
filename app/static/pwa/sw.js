@@ -1,7 +1,7 @@
 // Service worker mínimo: deixa o app instalável e abre a casca do painel mesmo sem rede.
 // Só a página inicial, o tablet, os ícones e os dois JS compartilhados são guardados; API, voz e WebSocket nunca passam pelo cache.
-const CACHE = "jarvis-shell-v28";
-const SHELL = ["/", "/tablet", "/pwa/icon-192.png", "/pwa/auth.js?v=1", "/pwa/passkey.js?v=2", "/pwa/orb.js?v=6", "/pwa/live.js?v=3", "/pwa/live-worklet.js?v=1", "/pwa/app.js?v=15", "/pwa/app.css?v=7"];
+const CACHE = "jarvis-shell-v29";
+const SHELL = ["/", "/tablet", "/pwa/icon-192.png", "/pwa/auth.js?v=1", "/pwa/passkey.js?v=3", "/pwa/orb.js?v=6", "/pwa/live.js?v=3", "/pwa/live-worklet.js?v=1", "/pwa/app.js?v=15", "/pwa/app.css?v=7"];
 const SCRIPTS = new Set(["/pwa/auth.js", "/pwa/passkey.js", "/pwa/orb.js", "/pwa/live.js", "/pwa/live-worklet.js", "/pwa/app.js", "/pwa/app.css"]);
 const NET_WAIT = 2500;   // rede ruim (relay do Tailscale): depois disto abre a casca guardada
 

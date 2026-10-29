@@ -64,8 +64,8 @@ class Settings(BaseSettings):
     visao_max_sessions: int = 3  # janelas do Visão abertas ao mesmo tempo (PC + notebook)
     visao_idle_min: int = 120  # a sessão da Visão cai sozinha após tanto tempo parada
     trust_unlocked_device: bool = True  # aparelho destravado pela digital ao abrir o app: nenhuma ferramenta pede cartão/"confirmo" (BLOCKED, filtro de dados e turno contaminado seguem valendo)
-    passkey_required: bool = True  # ações com needs_unlock só rodam em conversa destravada pela digital (se houver digital cadastrada)
-    passkey_path: str = "data/passkeys.json"  # chaves públicas das digitais cadastradas (docs/Plano-Comandos-pelo-Telefone.md)
+    passkey_required: bool = True  # ações com needs_unlock só rodam em conversa destravada pela senha (se houver senha definida)
+    passkey_path: str = "data/senha.json"  # hash (scrypt) da senha de desbloqueio; definida no PC com scripts/parear.sh --senha
     auth_key_path: str = "data/auth_key"
     auth_local_token_path: str = "data/local_token"
     public_url: str = "https://pc.tailnet-exemplo.ts.net"  # endereço que os aparelhos usam (tailscale serve); vai no QR do pareamento
