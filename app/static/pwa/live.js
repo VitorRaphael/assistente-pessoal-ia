@@ -42,6 +42,7 @@ const JarvisLive = (() => {
       this.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
       this.ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
       await this.ctx.resume();
+      this.wakeOutput();
       await this.ctx.audioWorklet.addModule("/pwa/live-worklet.js?v=1");
       const src = this.ctx.createMediaStreamSource(this.stream);
       this.node = new AudioWorkletNode(this.ctx, "live-capture", { numberOfInputs: 1, numberOfOutputs: 0 });
@@ -91,6 +92,10 @@ const JarvisLive = (() => {
       }
     }
 
+    wakeOutput() {   // toca 1,5 s de silêncio: acorda a saída de áudio antes da primeira fala
+      try { const b = this.ctx.createBuffer(1, this.ctx.sampleRate * 1.5, this.ctx.sampleRate), s = this.ctx.createBufferSource(); s.buffer = b; s.connect(this.ctx.destination); s.start(); } catch (e) {}
+    }
+
     // ---- reprodução: cada frase chega como um WAV; agenda uma atrás da outra no relógio do áudio (sem estalos nem pausas) ----
     async enqueue(buf) {
       if (!this.ctx) return;
@@ -98,12 +103,14 @@ const JarvisLive = (() => {
       try { audio = await this.ctx.decodeAudioData(buf.slice(0)); } catch (e) { return; }
       const src = this.ctx.createBufferSource();
       src.buffer = audio; src.connect(this.ctx.destination);
-      const at = Math.max(this.ctx.currentTime + 0.03, this.next);
+      // Saída parada há um tempo (Bluetooth, áudio da rede da Sexta Feira) engole o começo: dá uma folga antes da 1ª frase
+      const idle = !this.sources.size && this.ctx.currentTime - (this.lastEnd || 0) > 4;
+      const at = Math.max(this.ctx.currentTime + (idle ? 0.45 : 0.03), this.next);
       src.start(at); this.next = at + audio.duration;
       this.sources.add(src);
       if (!this.playing) { this.playing = true; this.h.onPlayState(true); }
       src.onended = () => {
-        this.sources.delete(src);
+        this.sources.delete(src); this.lastEnd = this.ctx ? this.ctx.currentTime : 0;
         if (!this.sources.size && this.ctx && this.ctx.currentTime >= this.next - 0.05) { this.playing = false; this.h.onPlayState(false); }
       };
     }

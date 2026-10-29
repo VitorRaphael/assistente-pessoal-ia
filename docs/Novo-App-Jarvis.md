@@ -56,3 +56,5 @@ Nova conversa; modo estudo (basta perguntar); conversa ao vivo como botão (vira
 **Ícone do app (2026-10-29, pedido do usuário):** fundo todo branco com "JARVIS" em azul (`pwa/novo-192.png`, `novo-512.png`, `novo-maskable-512.png`, `novo-apple-touch.png`); o app antigo em `/` mantém os ícones antigos. Para o ícone novo aparecer no celular é preciso desinstalar e instalar o app de novo.
 
 **Correção (2026-10-29):** depois da troca do ícone o Chrome disse que não dava para instalar. Causa: o `novo.js` nunca registrava o service worker (`/sw.js`), exigido para instalar. Registro adicionado (`novo.js?v=2`). Instalar só funciona em HTTPS (endereço Tailscale), não em `http://IP:8000`.
+
+**Corte da 1ª fala (2026-10-29):** no notebook a saudação perdia o início ("Boa tarde"): a saída de áudio estava parada e engole os primeiros ms. `live.js?v=3`: toca 1,5 s de silêncio ao ligar e dá 0,45 s de folga à 1ª fala após 4 s sem tocar (serve também ao app antigo). Áudio pelo fone: deixado de lado a pedido.
