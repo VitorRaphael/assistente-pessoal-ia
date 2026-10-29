@@ -4,6 +4,7 @@
 Mede, com prompts sintéticos (nenhum dado pessoal), três coisas:
   A. partida fria: `agy` novo a cada pedido (como o handoff faz hoje) -> tempo até a 1ª palavra, tempo total, tokens;
   B. sessão contínua: UM processo `agy` com várias falas (stream-json) -> o custo por fala cai? a 1ª palavra chega rápido? mantém persona/memória?
+  D. sessão com reinício: a cada K falas o Gemini resume, o processo é reiniciado e o resumo vai na 1ª fala da sessão nova (corta o crescimento do custo).
   C. escolha de ferramenta: catálogo falso no 1º turno, pedidos curtos, resposta só em JSON -> acertou a ferramenta? (nada é executado).
 Cada fala é gravada em data/bench_gemini.jsonl. Uso: scripts/bench_gemini_cerebro.py --confirmo-gastar [--model gemini-3.8-flash-low] [--efforts low]
 Formato do `agy` descoberto em 2026-10-28: entrada `{"event":"user","message":{"content":"..."}}` por linha, `-p=` vazio, saída com `step_update` (text_delta) e `result`.
@@ -95,9 +96,43 @@ def tool_de(texto: str):
         return "JSON-INVÁLIDO"
 
 
+CONVERSA_D = ["Bom dia, Jarvis. Dormi mal hoje.", "Meu nome de teste é Tony e eu gosto de café sem açúcar. Guarde isso.", "Me conta uma piada curta sobre computadores.",
+              "Me sugere algo para animar a manhã.", "Outra piada, agora sobre mordomos.", "Qual é o meu nome de teste e como eu tomo café?",
+              "Resuma em uma frase como você se comportou nesta conversa.", "Boa noite, Jarvis."]
+RESUMIR = "Pausa na conversa. Resuma em até 3 linhas curtas o que importa lembrar (fatos sobre o usuário, assunto, tom). Só o resumo."
+
+
+async def teste_d(binary: str, cwd: str, a) -> int:
+    """Conversa de 8 falas reiniciando a sessão a cada `a.cada` falas com um resumo; devolve quantas falas lembraram o nome na pergunta de memória."""
+    print(f"== D. sessão com reinício (resumo a cada {a.cada} falas)")
+    p, resumo, desde, total = await abrir(binary, cwd, a.model, a.effort), "", 0, 0
+    for i, txt in enumerate(CONVERSA_D, 1):
+        if desde == 0:
+            intro = PERSONA + ("\n\nMemória da conversa até aqui (resumo): " + resumo if resumo else "") + "\n\n"
+        else:
+            intro = ""
+        r = await fala(p, intro + txt)
+        total += r["tokens"] or 0
+        desde += 1
+        gravar("D-reinicio", i, r, {"pergunta": txt, "falas_na_sessao": desde, "reinicio": bool(intro and resumo)})
+        if desde >= a.cada and i < len(CONVERSA_D):
+            rr = await fala(p, RESUMIR)
+            gravar("D-resumo", i, rr)
+            resumo, desde = rr["texto"].replace("\n", " "), 0
+            await fechar(p)
+            p = await abrir(binary, cwd, a.model, a.effort)
+    await fechar(p)
+    print("  (os tokens do `result` são cumulativos DENTRO de cada sessão; some o último de cada sessão para o total)")
+    return total
+
+
 async def main(a) -> int:
     binary = shutil.which("agy") or str(Path("~/.local/bin/agy").expanduser())
     with tempfile.TemporaryDirectory(prefix="jarvis-benchgem-") as cwd:
+        if a.so_d:
+            await teste_d(binary, cwd, a)
+            print(f"Registro em {LOG}")
+            return 0
         print(f"== A. partida fria ({a.frias}x, um `agy` novo por pedido)")
         for i in range(1, a.frias + 1):
             p = await abrir(binary, cwd, a.model, a.effort)
@@ -132,6 +167,8 @@ if __name__ == "__main__":
     ap.add_argument("--model", default="gemini-3.8-flash-low")
     ap.add_argument("--effort", default="low")
     ap.add_argument("--frias", type=int, default=3)
+    ap.add_argument("--so-d", action="store_true", help="roda só o teste D (sessão com reinício)")
+    ap.add_argument("--cada", type=int, default=3, help="falas por sessão no teste D")
     args = ap.parse_args()
     if not args.confirmo_gastar:
         raise SystemExit("Gasta ~6,8 mil tokens da sua cota por fala (~17 falas = ~120 mil). Use --confirmo-gastar quando o usuário mandar.")

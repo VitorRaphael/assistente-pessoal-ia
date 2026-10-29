@@ -98,4 +98,22 @@ Se B falhar na latência, o Gemini fica só no modo "pensar" (texto) e a voz seg
 **Custo (o ponto crítico):** o `usage` é cumulativo e a fala *n* custa ~7 mil tokens fixos do `agy` + ~0,9 mil por fala anterior (sem cache: `cache_read=0`). Falas 1 a 5 custaram 7,7 / 8,6 / 9,5 / 10,4 / 11,3 mil. Uma conversa de ~40 falas passaria de **~1 milhão de tokens**; em 18/10 ~1,7 milhão esgotou a janela de 5 h.
 **Leitura:** qualidade e escolha de ferramenta aprovadas; latência no limite (2 a 3 s, acima da meta de ~2 s para voz fluida); custo alto para conversa longa.
 **Caminhos para viabilizar (a testar):** (1) o roteador sem IA (camada 0) responde o que for comando, sem gastar cota; (2) reiniciar a sessão do `agy` a cada N falas levando só um resumo (corta o crescimento de ~0,9 mil por fala); (3) voz pronta enquanto o Gemini pensa ("um momento, senhor") para mascarar 2 a 3 s; (4) investigar o pico de 44 s (repetir e ver se é intermitência) e se há forma de reduzir o prompt fixo de ~7 mil tokens; (5) comparar `gemini-4-argon-low` e esforço `medium`; (6) sessões curtas de conversa por demanda, não sempre ligadas.
-**Situação:** teste concluído; decisão pendente do usuário sobre o desenho (seção 10).
+
+### Teste D — sessão com reinício (2026-10-29, mesmo modelo; ~91 mil tokens)
+8 falas, resumo feito pelo próprio Gemini a cada 3 falas, processo reiniciado e resumo levado na 1ª fala da sessão nova.
+| Medida | Resultado |
+|---|---|
+| Memória após reinício | **OK**: "O senhor atende por Tony e toma seu café estritamente sem açúcar" (fato dado antes do 1º reinício, lembrado depois do 2º resumo) |
+| Custo | 8 falas + 2 resumos = ~91 mil tokens, **igual** a 8 falas sem reinício (~87 mil). Em 8 falas o reinício não compensa |
+| Primeira fala após reinício | **5,3 e 6,4 s** (partida fria) |
+| Pergunta "resuma como você se comportou" | De novo anormal: **resposta vazia em 8,5 s** (antes: 44,7 s e texto confuso). Logo o pico **não é intermitência: é esse tipo de pergunta** (sobre o próprio comportamento do agente), a evitar ou tratar no Jarvis |
+**Conta do custo** (medida: fala *n* da sessão ≈ 6,8 mil + 0,9 mil × *n*): sem reinício, 40 falas ≈ **1,0 milhão** (~25 mil por fala); reiniciando a cada ~5 falas (inclui o turno de resumo) ≈ **12 mil por fala**, ~**0,48 milhão** em 40 falas. O piso é o prompt fixo de ~7 mil tokens do `agy`, pago em toda fala; reinício só ajuda em conversa longa.
+**Conclusões:** (1) reinício com resumo funciona e preserva memória, mas só vale a partir de ~15 a 20 falas seguidas; (2) o reinício custa ~5 a 6 s de partida fria, então a sessão seguinte deve ser **aquecida em segundo plano** logo após o resumo, antes de o usuário falar; (3) o gasto real do modo conversa fica entre ~9 e 12 mil tokens por fala, então só vale mandar ao Gemini o que o roteador e o local não resolvem.
+
+## 10. Desenho proposto para o modo conversa (rascunho para decidir)
+1. Roteador sem IA e local atendem comandos e respostas triviais (custo zero de cota).
+2. O que exige conversa/raciocínio vai à sessão do Gemini (`agy` em stream-json, flash-low), com a persona do filme e o catálogo de ferramentas em JSON (8/8 no teste); o Jarvis valida e executa com aprovação, `dataguard` e a honestidade de hoje.
+3. Sessão com reinício a cada ~5 falas, resumo levado adiante e próxima sessão aquecida em segundo plano; `/stop` e limite de cota viram aviso e reserva local.
+4. Voz: frase de preenchimento enquanto espera; fala frase a frase pelos `text_delta`.
+5. Lista de perguntas problemáticas (meta sobre o agente) tratada no Jarvis.
+**Situação:** testes A a D concluídos; decisão do usuário sobre este desenho pendente.
