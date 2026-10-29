@@ -68,7 +68,7 @@ const JarvisOrb = (() => {
 
   class Orb {
     constructor(canvas, opts = {}) {
-      this.cv = canvas; this.ctx = canvas.getContext("2d"); this.onTap = opts.onTap || null; this.light = !!opts.light; this.W = this.light ? "8,52,170" : "255,255,255"; const L0 = () => { if (this.light) { this.color = [14, 118, 255]; this.accent = [238, 165, 24]; } };   // light = fundo branco (app novo): brilho vira azul-escuro e a luz não é aditiva this.liveOn = false;
+      this.cv = canvas; this.ctx = canvas.getContext("2d"); this.onTap = opts.onTap || null; this.light = !!opts.light; this.fixed = !!opts.fixed; this.W = this.light ? "8,52,170" : "255,255,255"; const L0 = () => { if (this.fixed) { this.color = [...COLORS.idle]; this.accent = [...ACCENT.idle]; } if (this.light) { this.color = [14, 118, 255]; this.accent = [238, 165, 24]; } };   // light = fundo branco (app novo): brilho vira azul-escuro e a luz não é aditiva this.liveOn = false;
       this.state = "offline"; this.color = [...COLORS.offline]; this.accent = [...ACCENT.offline]; this.pre = PRESET.offline;
       this.yaw = 0; this.tilt = 0.4; this.vel = 0; this.level = 0; this.pulses = []; this.spawnAcc = 0; this.sparks = []; this.waves = []; this.waveAcc = 0;
       this.ripples = []; this.alertOn = false; this.flashUntil = 0; this.flashColor = null; this.shake = 0;
@@ -139,6 +139,7 @@ const JarvisOrb = (() => {
     update(dt, now) {
       const pre = this.pre, k = Math.min(1, dt * 4), calm = reduced ? 0.15 : 1;
       let target = this.flashUntil > now && this.flashColor ? this.flashColor : COLORS[this.state], acc = ACCENT[this.state];
+      if (this.fixed && !this.light) { target = this.state === "offline" ? COLORS.offline : COLORS.idle; acc = this.state === "offline" ? ACCENT.offline : ACCENT.idle; }   // paleta da referência (azul + dourado) sem trocar por estado
       if (this.light) { target = this.state === "offline" ? [110, 140, 185] : [14, 118, 255]; acc = this.state === "offline" ? [150, 165, 190] : [238, 165, 24]; }   // app novo: azul forte e dourado, a cor não muda por estado
       for (let i = 0; i < 3; i++) { this.color[i] += (target[i] - this.color[i]) * k; this.accent[i] += (acc[i] - this.accent[i]) * k; }
       this.vel *= Math.pow(0.12, dt);
