@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="/pwa/novo-apple-touch.png">
 <meta name="mobile-web-app-capable" content="yes">
 <title>JARVIS</title>
-<link rel="stylesheet" href="/pwa/novo.css?v=2">
+<link rel="stylesheet" href="/pwa/novo.css?v=4">
 </head>
 <body data-state="offline" data-mode="voice">
 
@@ -19,7 +19,10 @@
 </div>
 
 <main id="stage">
-  <canvas id="blob" role="button" tabindex="0" aria-label="Jarvis. Dois toques alternam voz e texto; três toques chamam o Visão"></canvas>
+  <div id="figure" role="button" tabindex="0" aria-label="Jarvis. Dois toques alternam voz e texto; três toques chamam o Visão">
+    <canvas id="orb"></canvas>
+    <canvas id="blob"></canvas>
+  </div>
   <p id="hint" role="status"></p>
   <section id="caption" aria-live="polite"><p id="said"></p><p id="reply"></p></section>
 </main>
@@ -46,7 +49,8 @@
 <script src="/pwa/auth.js?v=1"></script>
 <script src="/pwa/passkey.js?v=2"></script>
 <script src="/pwa/live.js?v=3"></script>
+<script src="/pwa/orb.js?v=8"></script>
 <script src="/pwa/blob.js?v=6"></script>
-<script src="/pwa/novo.js?v=4"></script>
+<script src="/pwa/novo.js?v=6"></script>
 </body>
 </html>

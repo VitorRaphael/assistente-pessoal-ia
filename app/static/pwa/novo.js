@@ -4,7 +4,19 @@
 // Gestos: 1 toque interrompe · 2 toques alternam voz/texto · 3 toques chamam o Visão (por enquanto só uma prévia do mascote).
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search), DEMO = Q.has("demo");
-const blob = JarvisBlob.mount($("blob"));
+// O ícone é o orbe holográfico (orb.js, o mesmo do app antigo); quando o Claude trabalha, entra em cena a rede 3D com o mascote (blob.js).
+const orb = JarvisOrb.mount($("orb"), { light: true }), mascote = JarvisBlob.mount($("blob")); mascote.stop();
+const blob = {
+  claude: false,
+  setState(s) { orb.setState(s); if (this.claude) mascote.setState(s); },
+  setMode(m) { this.claude = m === "claude"; $("figure").classList.toggle("claude", this.claude); if (this.claude) { mascote.setMode("claude"); mascote.setState(document.body.dataset.state || "idle"); } else { mascote.setMode("core"); setTimeout(() => !this.claude && mascote.stop(), 800); } },
+  setLevel(v) { orb.setLevel(v); if (this.claude) mascote.setLevel(v); },
+  token() { orb.token(); if (this.claude) mascote.token(); },
+  burst() { orb.burst(8); if (this.claude) mascote.burst(); },
+  greet() { orb.burst(10); if (this.claude) mascote.greet(); },
+  stop() { orb.stop(); mascote.stop(); },
+  snap() { mascote.snap(); },
+};
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // mesma sessão do app atual (a memória da conversa continua de um para o outro)
