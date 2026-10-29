@@ -68,7 +68,7 @@ body[data-mode="text"] #tools, body[data-mode="text"] #jobs { bottom: calc(var(-
 #jobsPop div { padding: 5px 2px; } #jobsPop small { display: block; color: var(--ink-soft); }
 
 /* ---------- trava (digital): só o ícone da digital, por cima do app (que fica desfocado atrás); nenhum texto ---------- */
-#lock { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(255,250,250,.28); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+#lock { position: fixed; inset: 0; z-index: 40; display: grid; place-content: center; justify-items: center; gap: 14px; background: rgba(255,250,250,.28); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
 #lock[hidden] { display: none; }
 #lockBtn { width: 112px; height: 112px; border: 0; background: none; color: var(--blue); display: grid; place-items: center; }
 #lockBtn svg { width: 84px; height: 84px; fill: currentColor; animation: fp 2.2s ease-in-out infinite; }
@@ -76,3 +76,5 @@ body[data-mode="text"] #tools, body[data-mode="text"] #jobs { bottom: calc(var(-
 @keyframes fp { 50% { transform: scale(1.07); opacity: .8; } }
 
 @media (prefers-reduced-motion: reduce) { #splash, #splash * { animation-duration: .01s !important; animation-delay: 0s !important; } #splash { animation-delay: 1s !important; } }
+#lockMsg { margin: 0; max-width: 78vw; text-align: center; font-size: 13px; color: var(--ink-soft); }
+#lockMsg:empty { display: none; }

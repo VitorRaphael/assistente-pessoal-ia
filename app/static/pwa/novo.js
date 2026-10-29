@@ -34,6 +34,7 @@ function setState(s) {
   document.body.dataset.state = s; blob.setState(s);
   if (!needTap) $("hint").textContent = HINTS[s] || "";
 }
+const lockMsg = (t) => { $("lockMsg").textContent = t; };
 function hint(t) { $("hint").textContent = t; }
 let fadeTimer = 0;
 function caption(said, reply) {
@@ -198,10 +199,11 @@ setInterval(pollJobs, 6000);
 const lockEl = $("lock");
 let locked = false, authBusy = false, hasPasskey = false, unlockWaiters = [];
 try { hasPasskey = localStorage.getItem("jarvis.haspk") === "1"; } catch (e) {}
-function released() { locked = false; lockEl.hidden = true; unlockWaiters.splice(0).forEach((f) => f()); }
+function released() { locked = false; lockMsg(""); lockEl.hidden = true; unlockWaiters.splice(0).forEach((f) => f()); }
 function showLock() { locked = true; lockEl.hidden = false; if (liveOn) stopLive(); }
 async function tryUnlock() {
   if (authBusy) return;
+  if (!hasPasskey) { await bootLock(); return; }
   authBusy = true; $("lockBtn").disabled = true;
   try { await jarvisPasskey.unlock(session); released(); }
   catch (e) {}   // sem texto: o ícone da digital continua lá; tocar nele tenta de novo
@@ -233,10 +235,12 @@ async function bootLock() {
   if (hasPasskey) showLock();   // nunca mostra o app aberto antes da digital
   try {
     const st = await jarvisPasskey.status(session);
-    hasPasskey = !!st.registered;
+    if (typeof st.registered !== "boolean") throw new Error("sem resposta");   // 401/erro: NÃO conta como "sem digital"
+    hasPasskey = st.registered;
     try { localStorage.setItem("jarvis.haspk", hasPasskey ? "1" : "0"); } catch (e) {}
-    if (hasPasskey) { showLock(); tryUnlock(); } else released();   // SEMPRE pede a digital ao abrir, mesmo que o servidor ainda ache o aparelho liberado (abrir e fechar várias vezes seguidas)
-  } catch (e) { if (hasPasskey) showLock(); else released(); }
+    if (hasPasskey) { showLock(); tryUnlock(); }   // SEMPRE pede a digital ao abrir, mesmo que o servidor ainda ache o aparelho liberado
+    else { showLock(); lockMsg("Este aparelho ainda não tem digital cadastrada. No PC: scripts/parear.sh --digital"); }   // trava fechada: sem digital não se entra
+  } catch (e) { showLock(); if (hasPasskey) tryUnlock(); else lockMsg("Sem resposta do Jarvis. Toque na digital para tentar de novo."); }   // na dúvida, fica travado
 }
 
 // ---------------------------------------------------------------- partida

@@ -276,30 +276,44 @@ const JarvisSphere = (() => {
       g.globalAlpha = 1;
     }
 
-    // núcleo (a "íris"): disco azul-marinho com anéis e fibras finas, aro de luz e uma estrela brilhante (cresce e pisca com a voz)
+    // núcleo vivo: não é um disco colado; é o ponto onde os raios da íris se encontram. Um halo suave sem borda, fibras onduladas que
+    // continuam os raios e giram em sentidos opostos, arcos de luz quebrados no lugar de um aro fechado e uma estrela que respira.
     core(g, cx, cy, S, glow, px, t) {
-      const A = this.k.alpha, cr = S * (0.38 + this.level * 0.045 + this.pop * 0.025), flick = 1 + Math.sin(t * 6.1) * 0.04 + Math.sin(t * 2.7) * 0.03;
-      const halo = g.createRadialGradient(cx, cy, cr * 0.9, cx, cy, cr * 2.1); halo.addColorStop(0, `rgba(60,170,240,${0.28 * glow * A})`); halo.addColorStop(1, "rgba(60,170,240,0)");
-      g.fillStyle = halo; g.beginPath(); g.arc(cx, cy, cr * 2.1, 0, TAU); g.fill();
-      const body = g.createRadialGradient(cx - cr * 0.15, cy - cr * 0.2, cr * 0.05, cx, cy, cr);
-      body.addColorStop(0, "#1b5aa8"); body.addColorStop(0.4, "#0b3a82"); body.addColorStop(0.8, "#08285e"); body.addColorStop(1, "#1a74c4");
-      g.globalAlpha = A; g.fillStyle = body; g.beginPath(); g.arc(cx, cy, cr, 0, TAU); g.fill();
-      g.save(); g.beginPath(); g.arc(cx, cy, cr, 0, TAU); g.clip();
-      g.lineWidth = px * 0.5; g.beginPath();   // fibras da íris
-      for (let i = 0; i < 70; i++) { const a = (i / 70) * TAU + t * 0.05, r0 = cr * (0.18 + 0.1 * ((i * 7) % 5) / 5); g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); g.lineTo(cx + Math.cos(a + 0.1) * cr, cy + Math.sin(a + 0.1) * cr); }
-      g.strokeStyle = `rgba(110,195,250,${0.3 * A})`; g.stroke();
-      for (const f of [0.5, 0.72, 0.88]) { g.strokeStyle = `rgba(110,200,255,${0.28 * A})`; g.beginPath(); g.arc(cx, cy, cr * f, 0, TAU); g.stroke(); }
-      g.restore();
-      g.strokeStyle = `rgba(130,222,255,${0.9 * A})`; g.lineWidth = px * 1.3; g.beginPath(); g.arc(cx, cy, cr, 0, TAU); g.stroke();
-      g.strokeStyle = `rgba(70,185,240,${0.3 * A})`; g.lineWidth = px * 4; g.beginPath(); g.arc(cx, cy, cr * 1.03, 0, TAU); g.stroke();
-      const sr = cr * 1.5 * flick * (0.85 + glow * 0.25), sg = g.createRadialGradient(cx, cy, 0, cx, cy, sr);
-      sg.addColorStop(0, "rgba(255,255,255,1)"); sg.addColorStop(0.1, "rgba(200,244,255,0.95)"); sg.addColorStop(0.38, "rgba(70,190,250,0.4)"); sg.addColorStop(1, "rgba(40,150,230,0)");
+      const A = this.k.alpha, lv = this.level, cr = S * (0.34 + lv * 0.04 + this.pop * 0.025), br = 1 + Math.sin(t * 1.7) * 0.05 + Math.sin(t * 4.3) * 0.02 + lv * 0.12;
+      const halo = g.createRadialGradient(cx, cy, 0, cx, cy, cr * 2.3);   // névoa azul que nasce do centro e se dissolve nos fios
+      halo.addColorStop(0, `rgba(30,120,215,${0.55 * A})`); halo.addColorStop(0.35, `rgba(14,70,160,${0.34 * A})`); halo.addColorStop(0.7, `rgba(40,150,225,${0.1 * glow * A})`); halo.addColorStop(1, "rgba(40,150,225,0)");
+      g.fillStyle = halo; g.beginPath(); g.arc(cx, cy, cr * 2.3, 0, TAU); g.fill();
+      g.lineCap = "round";
+      const N = 54;   // fibras: cada uma é uma curva ondulada (feita "à mão"), todas partem do centro e se afinam ao se afastar
+      for (let i = 0; i < N; i++) {
+        const dir = i % 2 ? 1 : -1, a0 = (i / N) * TAU + dir * t * (0.12 + (i % 5) * 0.03), len = cr * (0.7 + 0.5 * ((i * 37) % 11) / 11) * br;
+        const w1 = Math.sin(t * 1.3 + i * 1.7) * 0.22, w2 = Math.cos(t * 0.9 + i * 2.3) * 0.18, sw = (0.35 + 0.15 * ((i * 13) % 7) / 7) * dir;
+        let px0 = cx + Math.cos(a0) * cr * 0.1, py0 = cy + Math.sin(a0) * cr * 0.1;
+        const steps = 7; g.beginPath(); g.moveTo(px0, py0);
+        for (let k = 1; k <= steps; k++) {
+          const f = k / steps, a = a0 + sw * f * f + (k % 2 ? w1 : w2) * f, r = cr * 0.1 + len * f;
+          const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r, mx = (px0 + x) / 2 + Math.sin(t * 2 + i + k) * px * 0.9, my = (py0 + y) / 2 + Math.cos(t * 2 + i + k) * px * 0.9;
+          g.quadraticCurveTo(mx, my, x, y); px0 = x; py0 = y;
+        }
+        const grd = g.createRadialGradient(cx, cy, cr * 0.1, cx, cy, cr * 1.2);
+        grd.addColorStop(0, `rgba(170,230,255,${0.8 * A})`); grd.addColorStop(0.5, `rgba(60,160,235,${0.55 * A})`); grd.addColorStop(1, "rgba(30,100,190,0)");
+        g.strokeStyle = grd; g.lineWidth = px * (i % 3 ? 0.55 : 1.0); g.stroke();
+      }
+      for (let i = 0; i < 5; i++) {   // arcos de luz quebrados, cada um no seu ritmo, no lugar de um aro fechado
+        const r = cr * (0.55 + i * 0.17) * br, a = t * (0.5 + i * 0.22) * (i % 2 ? -1 : 1) + i * 1.3, span = 0.9 + 0.5 * Math.sin(t * 0.8 + i);
+        g.strokeStyle = `rgba(${i % 2 ? "140,222,255" : "80,185,245"},${(0.7 - i * 0.08) * A})`; g.lineWidth = px * (1.6 - i * 0.2);
+        g.beginPath(); g.arc(cx, cy, r, a, a + span); g.stroke();
+        g.beginPath(); g.arc(cx, cy, r, a + 2.6, a + 2.6 + span * 0.45); g.stroke();
+      }
+      const sr = cr * 1.15 * br * (0.85 + glow * 0.25), sg = g.createRadialGradient(cx, cy, 0, cx, cy, sr);   // coração de luz
+      sg.addColorStop(0, "rgba(255,255,255,1)"); sg.addColorStop(0.12, "rgba(215,247,255,0.92)"); sg.addColorStop(0.4, "rgba(80,195,252,0.38)"); sg.addColorStop(1, "rgba(40,150,230,0)");
       g.fillStyle = sg; g.beginPath(); g.arc(cx, cy, sr, 0, TAU); g.fill();
-      const L = cr * (1.5 + glow * 0.5 + this.level * 0.9);
-      for (let i = 0; i < 8; i++) {   // 4 raios longos e 4 curtos na diagonal
-        const a = t * 0.1 + (i * Math.PI) / 4, len = L * (i % 2 ? 0.45 : i % 4 ? 0.8 : 1), x = Math.cos(a) * len, y = Math.sin(a) * len, lg = g.createLinearGradient(cx - x, cy - y, cx + x, cy + y);
-        lg.addColorStop(0, "rgba(255,255,255,0)"); lg.addColorStop(0.5, `rgba(255,255,255,${0.95 * A})`); lg.addColorStop(1, "rgba(255,255,255,0)");
-        g.strokeStyle = lg; g.lineWidth = px * (i % 2 ? 0.7 : 1.5); g.beginPath(); g.moveTo(cx - x, cy - y); g.lineTo(cx + x, cy + y); g.stroke();
+      const L = cr * (1.3 + glow * 0.45 + lv * 0.9);
+      for (let i = 0; i < 6; i++) {   // raios de luz que oscilam em comprimento, cada um com vida própria
+        const a = t * 0.12 * (i % 2 ? -1 : 1) + (i * Math.PI) / 3, len = L * (0.45 + 0.4 * (0.5 + 0.5 * Math.sin(t * 1.9 + i * 2.1))) * (i % 2 ? 0.7 : 1), x = Math.cos(a) * len, y = Math.sin(a) * len;
+        const lg = g.createLinearGradient(cx - x, cy - y, cx + x, cy + y);
+        lg.addColorStop(0, "rgba(255,255,255,0)"); lg.addColorStop(0.5, `rgba(255,255,255,${0.9 * A})`); lg.addColorStop(1, "rgba(255,255,255,0)");
+        g.strokeStyle = lg; g.lineWidth = px * (i % 2 ? 0.7 : 1.3); g.beginPath(); g.moveTo(cx - x, cy - y); g.lineTo(cx + x, cy + y); g.stroke();
       }
     }
   }
