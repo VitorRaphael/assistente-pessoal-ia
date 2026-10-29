@@ -80,3 +80,5 @@ O usuário gerou no Claude desktop uma imagem de referência e a sessão paralel
 - As confirmações de ações perigosas do cérebro (sudo, apagar etc.) **não** foram removidas; só as barreiras de interface do app.
 
 **Ajuste (2026-10-29, pedido do usuário):** o "palco" escuro foi retirado ("ficou muito ruim"). Decisão do usuário: o fundo continua branco neve e o ícone **não tem fundo**, é só a forma com seus raios azuis e dourados. `orb.js` ganhou o modo `light` completo (sem luz aditiva, sem reflexo no chão, brilhos em azul-escuro, azul forte `[14,118,255]` e dourado `[238,165,24]` fixos) e o `novo.css` só aplica `saturate/contrast` e uma máscara suave nas bordas.
+
+**Ajuste (2026-10-29):** ícone menor (`min(74vw, 40vh, 320px)`) e mais contraste no fundo branco: malha em 3 faixas de profundidade (longe fraco, perto forte), pontos maiores à frente, órbitas mais grossas e as partes da frente com contorno branco para se destacarem sobre a malha (sobreposição). `orb.js?v=12`, `novo.css?v=8`.

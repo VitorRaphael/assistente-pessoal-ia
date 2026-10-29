@@ -29,9 +29,9 @@ body {
 
 /* ---------- tela única ---------- */
 #stage { position: fixed; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; padding: calc(var(--safe-t) + 5vh) 20px 0; }
-#figure { position: relative; width: min(96vw, 54vh, 430px); height: min(96vw, 54vh, 430px); outline: none; cursor: pointer; }
+#figure { position: relative; width: min(74vw, 40vh, 320px); height: min(74vw, 40vh, 320px); margin-top: 3vh; outline: none; cursor: pointer; }
 #figure canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; transition: opacity .7s ease; }
-#orb { filter: saturate(1.35) contrast(1.12); -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 66%, transparent 76%); mask-image: radial-gradient(circle at 50% 50%, #000 66%, transparent 76%); }   /* sem fundo: só a forma, com seus raios azuis e dourados */
+#orb { filter: saturate(1.5) contrast(1.25); -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 66%, transparent 76%); mask-image: radial-gradient(circle at 50% 50%, #000 66%, transparent 76%); }   /* sem fundo: só a forma, com seus raios azuis e dourados */
 #blob { opacity: 0; pointer-events: none; }                       /* a rede neural 3D com o mascote só aparece quando o Claude trabalha */
 #figure.claude #blob { opacity: 1; } #figure.claude #orb { opacity: 0; }
 #hint { min-height: 1.4em; margin: 12px 0 0; font-size: 13px; letter-spacing: .06em; color: var(--ink-soft); text-align: center; }

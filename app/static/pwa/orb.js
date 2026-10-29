@@ -215,18 +215,18 @@ const JarvisOrb = (() => {
     mesh(g, rgb, S, glow, now) {
       const bands = [[], [], []];
       for (const [a, c] of GRAPH.edges) { const d = (this.proj[a][2] + this.proj[c][2]) / 2; bands[d < 0.42 ? 0 : d < 0.62 ? 1 : 2].push([a, c]); }
-      const alphas = [0.1, 0.22, 0.46];
+      const L = this.light, alphas = L ? [0.16, 0.38, 0.85] : [0.1, 0.22, 0.46];   // no fundo claro: mais contraste entre fundo, meio e frente da esfera
       bands.forEach((list, i) => {
         g.beginPath();
         for (const [a, c] of list) { g.moveTo(this.proj[a][0], this.proj[a][1]); g.lineTo(this.proj[c][0], this.proj[c][1]); }
-        g.strokeStyle = rgb(alphas[i] * (0.65 + glow * 0.55)); g.lineWidth = i === 2 ? 0.9 : 0.7; g.stroke();
+        g.strokeStyle = rgb(Math.min(1, alphas[i] * (0.65 + glow * 0.55))); g.lineWidth = (i === 2 ? 0.9 : 0.7) * (L ? 1.5 : 1); g.stroke();
       });
       // pontos (3 faixas: um desenho por faixa)
       const dots = [[], [], []];
       this.proj.forEach((P, i) => dots[P[2] < 0.42 ? 0 : P[2] < 0.62 ? 1 : 2].push(i));
       dots.forEach((list, k) => {
-        g.fillStyle = rgb(0.32 + k * 0.28); g.beginPath();
-        for (const i of list) { const P = this.proj[i], rad = (i >= SHELL ? 1.15 : 1.35) * (0.6 + k * 0.4) * P[3]; g.moveTo(P[0] + rad, P[1]); g.arc(P[0], P[1], rad, 0, TAU); }
+        g.fillStyle = rgb(L ? [0.3, 0.6, 1][k] : 0.32 + k * 0.28); g.beginPath();
+        for (const i of list) { const P = this.proj[i], rad = (i >= SHELL ? 1.15 : 1.35) * (0.6 + k * 0.4) * P[3] * (L ? 1.25 + k * 0.2 : 1); g.moveTo(P[0] + rad, P[1]); g.arc(P[0], P[1], rad, 0, TAU); }
         g.fill();
       });
       // estrelas que cintilam (brilho + cruz), só as da frente
@@ -288,8 +288,10 @@ const JarvisOrb = (() => {
         }
         for (let k = 0; k < N; k++) (pts[k][2] + pts[k + 1][2] < 1.0 ? back : front).push(k);
         const path = (list) => { g.beginPath(); for (const k of list) { g.moveTo(pts[k][0], pts[k][1]); g.lineTo(pts[k + 1][0], pts[k + 1][1]); } };
-        g.lineWidth = width; g.strokeStyle = col(alphaBack * (0.6 + glow * 0.6)); path(back); g.stroke();
-        g.strokeStyle = col(alphaFront * (0.6 + glow * 0.6)); path(front); g.stroke();
+        const lw = this.light ? width * 1.5 : width;
+        g.lineWidth = lw; g.strokeStyle = col(alphaBack * (this.light ? 0.9 : 1) * (0.6 + glow * 0.6)); path(back); g.stroke();
+        if (this.light) { path(front); g.lineWidth = lw + 3; g.strokeStyle = "rgba(255,250,250,0.8)"; g.stroke(); }   // contorno branco: a parte da frente se destaca sobre a malha
+        g.lineWidth = lw; g.strokeStyle = col(Math.min(1, alphaFront * (this.light ? 1.25 : 1)) * (0.6 + glow * 0.6)); path(front); g.stroke();
         if (extra) extra(u, v);
       };
       const place = (o, ang, out) => {
