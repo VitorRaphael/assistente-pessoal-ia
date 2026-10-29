@@ -5,7 +5,7 @@
 // Canvas 2D, sem dependências. 30 fps em repouso, 60 quando algo acontece; para com a aba oculta.
 "use strict";
 const JarvisBlob = (() => {
-  const N = 96, TAU = Math.PI * 2, DARK = "#3b8cff", LIGHT = "#a8dcff", F = 6;   // F = distância da câmera (perspectiva suave)
+  const N = 96, TAU = Math.PI * 2, DARK = "#0b47c9", LIGHT = "#62b4ff", F = 6;   // F = distância da câmera (perspectiva suave)
   // wob = deformação · spd = velocidade (giro) · rate = pulsos de luz por segundo · fps = quadros/s
   const PRESET = {
     offline: { wob: 0.02, spd: 0.2, rate: 0.3, fps: 15, alpha: 0.5 },
@@ -214,7 +214,7 @@ const JarvisBlob = (() => {
         const wink = s === -1 && this.wave > 0.1 ? Math.abs(Math.sin(this.wave * 9)) : 1;
         g.save(); g.globalAlpha = a * this.k.alpha; g.fillStyle = "#fffafa"; g.strokeStyle = DARK; g.lineWidth = Math.max(1.5, R * 0.02);
         g.beginPath(); g.ellipse(cx + s * ex, ey, R * 0.095, Math.max(R * 0.014, R * 0.12 * open * wink), 0, 0, TAU); g.fill(); g.stroke();
-        g.fillStyle = "#06143a"; g.beginPath(); g.ellipse(cx + s * ex + lx, ey + ly, R * 0.05, Math.max(R * 0.01, R * 0.07 * open * wink), 0, 0, TAU); g.fill();
+        g.fillStyle = DARK; g.beginPath(); g.ellipse(cx + s * ex + lx, ey + ly, R * 0.05, Math.max(R * 0.01, R * 0.07 * open * wink), 0, 0, TAU); g.fill();
         g.restore();
       }
     }

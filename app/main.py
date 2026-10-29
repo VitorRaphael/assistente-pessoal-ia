@@ -97,7 +97,7 @@ HTML = "text/html; charset=utf-8"
 STATIC_FILES = {
     "/": ("index.html", HTML), "/ui": ("index.html", HTML), "/painel": ("painel.html", HTML), "/tablet": ("tablet.html", HTML),
     "/novo": ("novo.html", HTML), "/novo.webmanifest": ("pwa/novo.webmanifest", "application/manifest+json"),
-    "/pwa/blob.js": ("pwa/blob.js", "text/javascript"), "/pwa/novo.js": ("pwa/novo.js", "text/javascript"), "/pwa/novo.css": ("pwa/novo.css", "text/css; charset=utf-8"),
+    "/pwa/blob.js": ("pwa/blob.js", "text/javascript"), "/pwa/sphere.js": ("pwa/sphere.js", "text/javascript"), "/pwa/novo.js": ("pwa/novo.js", "text/javascript"), "/pwa/novo.css": ("pwa/novo.css", "text/css; charset=utf-8"),
     "/manifest.webmanifest": ("pwa/manifest.webmanifest", "application/manifest+json"),
     "/tablet.webmanifest": ("pwa/tablet.webmanifest", "application/manifest+json"),
     "/sw.js": ("pwa/sw.js", "text/javascript"),   # na raiz: o escopo do service worker cobre o app inteiro

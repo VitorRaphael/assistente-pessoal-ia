@@ -5,7 +5,7 @@
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search), DEMO = Q.has("demo");
 // O ícone é o orbe holográfico (orb.js, o mesmo do app antigo); quando o Claude trabalha, entra em cena a rede 3D com o mascote (blob.js).
-const orb = JarvisOrb.mount($("orb"), { fixed: true }), mascote = JarvisBlob.mount($("blob")); mascote.stop();
+const orb = JarvisSphere.mount($("orb")), mascote = JarvisBlob.mount($("blob")); mascote.stop();
 const blob = {
   claude: false,
   setState(s) { orb.setState(s); if (this.claude) mascote.setState(s); },
