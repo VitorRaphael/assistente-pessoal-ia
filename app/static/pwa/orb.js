@@ -68,12 +68,12 @@ const JarvisOrb = (() => {
 
   class Orb {
     constructor(canvas, opts = {}) {
-      this.cv = canvas; this.ctx = canvas.getContext("2d"); this.onTap = opts.onTap || null; this.light = !!opts.light; this.liveOn = false;
+      this.cv = canvas; this.ctx = canvas.getContext("2d"); this.onTap = opts.onTap || null; this.light = !!opts.light; this.W = this.light ? "8,52,170" : "255,255,255"; const L0 = () => { if (this.light) { this.color = [14, 118, 255]; this.accent = [238, 165, 24]; } };   // light = fundo branco (app novo): brilho vira azul-escuro e a luz não é aditiva this.liveOn = false;
       this.state = "offline"; this.color = [...COLORS.offline]; this.accent = [...ACCENT.offline]; this.pre = PRESET.offline;
       this.yaw = 0; this.tilt = 0.4; this.vel = 0; this.level = 0; this.pulses = []; this.spawnAcc = 0; this.sparks = []; this.waves = []; this.waveAcc = 0;
       this.ripples = []; this.alertOn = false; this.flashUntil = 0; this.flashColor = null; this.shake = 0;
       this.orbitPhase = 0; this.last = 0; this.running = false; this.t = 0; this.pop = 0;
-      this.proj = GRAPH.nodes.map(() => [0, 0, 0, 0]);
+      this.proj = GRAPH.nodes.map(() => [0, 0, 0, 0]); L0();
       this.resize = this.resize.bind(this); this.frame = this.frame.bind(this);
       new ResizeObserver(this.resize).observe(canvas.parentElement || canvas);
       this.resize();
@@ -139,7 +139,7 @@ const JarvisOrb = (() => {
     update(dt, now) {
       const pre = this.pre, k = Math.min(1, dt * 4), calm = reduced ? 0.15 : 1;
       let target = this.flashUntil > now && this.flashColor ? this.flashColor : COLORS[this.state], acc = ACCENT[this.state];
-      if (this.light) { target = this.state === "offline" ? COLORS.offline : COLORS.idle; acc = this.state === "offline" ? ACCENT.offline : ACCENT.idle; }   // app novo (como na imagem de referência): azul com órbitas douradas, a cor não muda por estado
+      if (this.light) { target = this.state === "offline" ? [110, 140, 185] : [14, 118, 255]; acc = this.state === "offline" ? [150, 165, 190] : [238, 165, 24]; }   // app novo: azul forte e dourado, a cor não muda por estado
       for (let i = 0; i < 3; i++) { this.color[i] += (target[i] - this.color[i]) * k; this.accent[i] += (acc[i] - this.accent[i]) * k; }
       this.vel *= Math.pow(0.12, dt);
       this.yaw += (calm * pre.spin + this.vel) * dt;
@@ -180,15 +180,15 @@ const JarvisOrb = (() => {
       const S = this.R * (1 + Math.sin(this.t * 1.3) * 0.012 + this.level * 0.05 + this.pop * 0.035);
       g.clearRect(0, 0, this.w, this.h);
       this.project(S);
-      g.globalCompositeOperation = "lighter";
+      g.globalCompositeOperation = this.light ? "source-over" : "lighter";
 
       // reflexo no "chão" e halo
       const floor = g.createRadialGradient(this.cx, this.cy + S * 1.62, 0, this.cx, this.cy + S * 1.62, S * 1.1);
       floor.addColorStop(0, rgb(0.16 * glow)); floor.addColorStop(1, rgb(0));
-      g.save(); g.translate(0, this.cy + S * 1.62); g.scale(1, 0.18); g.translate(0, -(this.cy + S * 1.62)); g.fillStyle = floor;
-      g.fillRect(this.cx - S * 1.2, this.cy + S * 1.62 - S * 1.2, S * 2.4, S * 2.4); g.restore();
+      if (!this.light) { g.save(); g.translate(0, this.cy + S * 1.62); g.scale(1, 0.18); g.translate(0, -(this.cy + S * 1.62)); g.fillStyle = floor;
+      g.fillRect(this.cx - S * 1.2, this.cy + S * 1.62 - S * 1.2, S * 2.4, S * 2.4); g.restore(); }
       const halo = g.createRadialGradient(this.cx, this.cy, 0, this.cx, this.cy, S * 1.9);
-      halo.addColorStop(0, rgb(0.42 * glow)); halo.addColorStop(0.4, rgb(0.14 * glow)); halo.addColorStop(1, rgb(0));
+      halo.addColorStop(0, rgb((this.light ? 0.2 : 0.42) * glow)); halo.addColorStop(0.4, rgb((this.light ? 0.06 : 0.14) * glow)); halo.addColorStop(1, rgb(0));
       g.fillStyle = halo; g.fillRect(0, 0, this.w, this.h);
 
       this.orbits(g, rgb, gold, S, glow, now);   // metade de trás das órbitas fica atrás da malha
@@ -200,7 +200,7 @@ const JarvisOrb = (() => {
         const p = this.toScreen(s.d[0] * s.r, s.d[1] * s.r, s.d[2] * s.r, [0, 0, 0, 0], S), q = this.toScreen(s.d[0] * (s.r - 0.1), s.d[1] * (s.r - 0.1), s.d[2] * (s.r - 0.1), [0, 0, 0, 0], S);
         const a = Math.max(0, Math.min(1, s.life)) * 0.9; g.strokeStyle = s.gold ? gold(a) : rgb(a); g.lineWidth = 1.2;
         g.beginPath(); g.moveTo(q[0], q[1]); g.lineTo(p[0], p[1]); g.stroke();
-        g.fillStyle = `rgba(255,255,255,${a})`; g.beginPath(); g.arc(p[0], p[1], 1.3, 0, TAU); g.fill();
+        g.fillStyle = `rgba(${this.W},${a})`; g.beginPath(); g.arc(p[0], p[1], 1.3, 0, TAU); g.fill();
       }
       // ondas que saem do núcleo quando ele fala
       for (const w of this.waves) { g.strokeStyle = rgb(0.5 * (1 - w.t)); g.lineWidth = 1.4; g.beginPath(); g.arc(this.cx, this.cy, S * (0.25 + w.t * 1.35), 0, TAU); g.stroke(); }
@@ -233,7 +233,7 @@ const JarvisOrb = (() => {
       for (const i of GRAPH.stars) {
         const P = this.proj[i]; if (P[2] < 0.45) continue;
         const tw = 0.5 + 0.5 * Math.sin(this.t * 2.4 + GRAPH.twinkle[i]), rad = (1.6 + tw * 2.2) * P[3];
-        g.fillStyle = `rgba(255,255,255,${0.35 + tw * 0.5})`; g.beginPath(); g.arc(P[0], P[1], rad * 0.55, 0, TAU); g.fill();
+        g.fillStyle = `rgba(${this.W},${0.35 + tw * 0.5})`; g.beginPath(); g.arc(P[0], P[1], rad * 0.55, 0, TAU); g.fill();
         g.strokeStyle = rgb(0.25 + tw * 0.4); g.lineWidth = 0.7; g.beginPath();
         g.moveTo(P[0] - rad * 2, P[1]); g.lineTo(P[0] + rad * 2, P[1]); g.moveTo(P[0], P[1] - rad * 2); g.lineTo(P[0], P[1] + rad * 2); g.stroke();
       }
@@ -243,7 +243,7 @@ const JarvisOrb = (() => {
         const x = A[0] + (B[0] - A[0]) * p.t, y = A[1] + (B[1] - A[1]) * p.t, depth = A[2] + (B[2] - A[2]) * p.t;
         const rad = (p.big ? 6 : 3.4) * (0.6 + depth * 0.7), fade = Math.sin(p.t * Math.PI);
         const gr = g.createRadialGradient(x, y, 0, x, y, rad * 2.4);
-        gr.addColorStop(0, `rgba(255,255,255,${0.75 * fade})`); gr.addColorStop(0.22, rgb(0.9 * fade)); gr.addColorStop(1, rgb(0));
+        gr.addColorStop(0, `rgba(${this.W},${0.75 * fade})`); gr.addColorStop(0.22, rgb(0.9 * fade)); gr.addColorStop(1, rgb(0));
         g.fillStyle = gr; g.beginPath(); g.arc(x, y, rad * 2.4, 0, TAU); g.fill();
       }
       // poeira flutuando em volta (dourada e azul)
@@ -265,14 +265,14 @@ const JarvisOrb = (() => {
     core(g, rgb, S, glow, now) {
       const flick = 1 + Math.sin(this.t * 7.3) * 0.04 + Math.sin(this.t * 3.1) * 0.03, cr = S * (0.19 + this.level * 0.12 + this.pop * 0.06) * (0.7 + glow * 0.4) * flick;
       const core = g.createRadialGradient(this.cx, this.cy, 0, this.cx, this.cy, cr * 2.4);
-      core.addColorStop(0, "rgba(255,255,255,0.95)"); core.addColorStop(0.14, rgb(0.95)); core.addColorStop(0.5, rgb(0.24)); core.addColorStop(1, rgb(0));
+      core.addColorStop(0, `rgba(${this.W},0.95)`); core.addColorStop(0.14, rgb(0.95)); core.addColorStop(0.5, rgb(0.24)); core.addColorStop(1, rgb(0));
       g.fillStyle = core; g.beginPath(); g.arc(this.cx, this.cy, cr * 2.4, 0, TAU); g.fill();
       const len = cr * (2.6 + glow * 1.6 + this.level * 2), rot = this.t * 0.15;   // raios (lens flare)
       g.lineCap = "round";
       for (let i = 0; i < 4; i++) {
         const a = rot + (i * Math.PI) / 2 + (i % 2 ? 0 : 0), L = len * (i % 2 ? 0.65 : 1), x = Math.cos(a) * L, y = Math.sin(a) * L;
         const lg = g.createLinearGradient(this.cx - x, this.cy - y, this.cx + x, this.cy + y);
-        lg.addColorStop(0, rgb(0)); lg.addColorStop(0.5, `rgba(255,255,255,${0.5 + this.pop * 0.3})`); lg.addColorStop(1, rgb(0));
+        lg.addColorStop(0, rgb(0)); lg.addColorStop(0.5, `rgba(${this.W},${0.5 + this.pop * 0.3})`); lg.addColorStop(1, rgb(0));
         g.strokeStyle = lg; g.lineWidth = i % 2 ? 0.8 : 1.3; g.beginPath(); g.moveTo(this.cx - x, this.cy - y); g.lineTo(this.cx + x, this.cy + y); g.stroke();
       }
     }
@@ -310,7 +310,7 @@ const JarvisOrb = (() => {
             const depth = 0.45 + P[2] * 0.75;
             if (sat.glyph < 0) {   // satélite: ponto com halo
               const gr = g.createRadialGradient(P[0], P[1], 0, P[0], P[1], 7 * depth);
-              gr.addColorStop(0, "rgba(255,255,255,0.95)"); gr.addColorStop(0.3, col(0.9)); gr.addColorStop(1, col(0));
+              gr.addColorStop(0, `rgba(${this.W},0.95)`); gr.addColorStop(0.3, col(0.9)); gr.addColorStop(1, col(0));
               g.fillStyle = gr; g.beginPath(); g.arc(P[0], P[1], 7 * depth, 0, TAU); g.fill();
             } else this.icon(g, P[0], P[1], 5.2 * depth * P[3], sat.glyph, col, P[2]);
           }
@@ -322,7 +322,7 @@ const JarvisOrb = (() => {
         const steps = 14, span = 0.9 + this.level * 1.2;
         g.lineWidth = 2.6; g.beginPath();
         for (let k = 0; k <= steps; k++) { place(ring, a0 + (k / steps) * span, P); k ? g.lineTo(P[0], P[1]) : g.moveTo(P[0], P[1]); }
-        g.strokeStyle = `rgba(255,255,255,${0.45 + glow * 0.3})`; g.stroke();
+        g.strokeStyle = `rgba(${this.W},${0.45 + glow * 0.3})`; g.stroke();
       });
     }
 
