@@ -199,7 +199,7 @@ setInterval(pollJobs, 6000);
 const lockEl = $("lock");
 let locked = false, authBusy = false, hasPasskey = false, unlockWaiters = [];
 try { hasPasskey = localStorage.getItem("jarvis.haspk") === "1"; } catch (e) {}
-function released() { locked = false; lockMsg(""); lockEl.hidden = true; unlockWaiters.splice(0).forEach((f) => f()); }
+function released() { locked = false; lockMsg(""); $("lockCode").hidden = true; lockEl.hidden = true; unlockWaiters.splice(0).forEach((f) => f()); }
 function showLock() { locked = true; lockEl.hidden = false; if (liveOn) stopLive(); }
 async function tryUnlock() {
   if (authBusy) return;
@@ -210,6 +210,13 @@ async function tryUnlock() {
   finally { authBusy = false; $("lockBtn").disabled = false; }
 }
 $("lockBtn").addEventListener("click", tryUnlock);
+$("lockCode").addEventListener("submit", async (e) => {   // aparelho sem digital: cola o link do PC e usa o sensor para cadastrar
+  e.preventDefault();
+  const v = $("lockCodeIn").value.trim(); if (!v) return;
+  const ok = await jarvisPasskey.registerFromText(v, lockMsg);
+  if (ok) { $("lockCodeIn").value = ""; $("lockCode").hidden = true; hasPasskey = true; try { localStorage.setItem("jarvis.haspk", "1"); } catch (x) {} lockMsg(""); tryUnlock(); }
+  else if (ok === null) lockMsg("Isso não parece o link de cadastro da digital.");
+});
 const whenUnlocked = () => (locked ? new Promise((r) => unlockWaiters.push(r)) : Promise.resolve());
 function lockNow() {
   if (!hasPasskey || authBusy || DEMO) return;
@@ -239,7 +246,7 @@ async function bootLock() {
     hasPasskey = st.registered;
     try { localStorage.setItem("jarvis.haspk", hasPasskey ? "1" : "0"); } catch (e) {}
     if (hasPasskey) { showLock(); tryUnlock(); }   // SEMPRE pede a digital ao abrir, mesmo que o servidor ainda ache o aparelho liberado
-    else { showLock(); lockMsg("Este aparelho ainda não tem digital cadastrada. No PC: scripts/parear.sh --digital"); }   // trava fechada: sem digital não se entra
+    else { showLock(); lockMsg("Cadastre a digital deste aparelho: no PC, scripts/parear.sh --digital <ID> (ID de --listar), e cole o link abaixo."); $("lockCode").hidden = false; }   // trava fechada: sem digital não se entra
   } catch (e) { showLock(); if (hasPasskey) tryUnlock(); else lockMsg("Sem resposta do Jarvis. Toque na digital para tentar de novo."); }   // na dúvida, fica travado
 }
 

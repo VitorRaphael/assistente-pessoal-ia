@@ -78,3 +78,6 @@ body[data-mode="text"] #tools, body[data-mode="text"] #jobs { bottom: calc(var(-
 @media (prefers-reduced-motion: reduce) { #splash, #splash * { animation-duration: .01s !important; animation-delay: 0s !important; } #splash { animation-delay: 1s !important; } }
 #lockMsg { margin: 0; max-width: 78vw; text-align: center; font-size: 13px; color: var(--ink-soft); }
 #lockMsg:empty { display: none; }
+#lockCode { display: flex; gap: 8px; width: min(86vw, 420px); }
+#lockCode input { flex: 1; min-width: 0; padding: 10px 14px; border: 0; border-radius: 22px; background: rgba(255,255,255,.9); font: inherit; font-size: 14px; color: var(--ink); user-select: text; -webkit-user-select: text; box-shadow: inset 0 0 0 1px rgba(20,35,58,.12); }
+#lockCode button { padding: 0 16px; border: 0; border-radius: 22px; background: var(--blue); color: #fff; font: inherit; font-size: 14px; }
