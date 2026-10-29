@@ -199,12 +199,12 @@ const lockEl = $("lock");
 let locked = false, authBusy = false, hasPasskey = false, unlockWaiters = [];
 try { hasPasskey = localStorage.getItem("jarvis.haspk") === "1"; } catch (e) {}
 function released() { locked = false; lockEl.hidden = true; unlockWaiters.splice(0).forEach((f) => f()); }
-function showLock(msg) { locked = true; lockEl.hidden = false; if (liveOn) stopLive(); $("lockMsg").textContent = msg || "Toque para desbloquear com a sua digital."; }
+function showLock() { locked = true; lockEl.hidden = false; if (liveOn) stopLive(); }
 async function tryUnlock() {
   if (authBusy) return;
   authBusy = true; $("lockBtn").disabled = true;
   try { await jarvisPasskey.unlock(session); released(); }
-  catch (e) { $("lockMsg").textContent = "Não consegui confirmar a digital. Toque para tentar de novo."; }
+  catch (e) {}   // sem texto: o ícone da digital continua lá; tocar nele tenta de novo
   finally { authBusy = false; $("lockBtn").disabled = false; }
 }
 $("lockBtn").addEventListener("click", tryUnlock);
@@ -230,13 +230,13 @@ async function revalidateLock() {
 }
 async function bootLock() {
   if (DEMO) return;
-  if (hasPasskey) showLock("Verificando…");   // nunca mostra o app aberto antes da digital
+  if (hasPasskey) showLock();   // nunca mostra o app aberto antes da digital
   try {
     const st = await jarvisPasskey.status(session);
     hasPasskey = !!st.registered;
     try { localStorage.setItem("jarvis.haspk", hasPasskey ? "1" : "0"); } catch (e) {}
-    if (hasPasskey && !st.unlocked) { showLock(); tryUnlock(); } else released();
-  } catch (e) { if (hasPasskey) showLock("Sem conexão. Toque para tentar de novo."); else released(); }
+    if (hasPasskey) { showLock(); tryUnlock(); } else released();   // SEMPRE pede a digital ao abrir, mesmo que o servidor ainda ache o aparelho liberado (abrir e fechar várias vezes seguidas)
+  } catch (e) { if (hasPasskey) showLock(); else released(); }
 }
 
 // ---------------------------------------------------------------- partida
@@ -258,6 +258,7 @@ function demo() {
   else setTimeout(() => $("splash").remove(), SPLASH_MS);
   setState(s); if (Q.get("mode") === "claude") { manualClaude = true; paintClaude(); }
   if (Q.get("view") === "text") setMode("text");
+  if (Q.has("lock")) showLock();   // só para conferir o visual da trava
   caption("Como está minha agenda para a semana?", greetingText());
   if (Q.has("still")) { blob.stop(); blob.snap(1.3, Q.has("glitch")); }
   addEventListener("keydown", (e) => { const k = { 1: "idle", 2: "listening", 3: "thinking", 4: "speaking", 5: "error", 6: "offline" }[e.key]; if (k) setState(k); if (e.key === "c") visao(); });

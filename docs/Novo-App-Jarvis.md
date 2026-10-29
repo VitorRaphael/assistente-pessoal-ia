@@ -73,3 +73,8 @@ Nova conversa; modo estudo (basta perguntar); conversa ao vivo como botão (vira
 
 ## 10. Orbe holográfico no app novo (2026-10-29)
 O usuário gerou no Claude desktop uma imagem de referência e a sessão paralela reescreveu `pwa/orb.js` (esfera de partículas, órbitas, núcleo brilhante), mas só ligou ao app **antigo** (`/`); o `/novo` usava `blob.js`, por isso "não atualizava". Agora o `/novo` usa o **orb.js** como ícone (`orb.js?v=8`, opção `{light: true}`: luz sem soma aditiva, que sumiria no branco, e **cor travada em azul**, sem mudar por estado) e a **rede neural 3D com o mascote** (`blob.js`) só entra, com fade, quando o Claude trabalha. `novo.js` ganhou uma fachada `blob` que fala com os dois.
+
+## 11. Referência visual e trava só com a digital (2026-10-29)
+- **Referência (imagem do usuário, esfera holográfica de partículas com órbitas azuis e douradas):** o `/novo` usa o `orb.js` com a paleta da imagem (azul + órbitas douradas, **sem trocar de cor por estado**) sobre um "palco" escuro circular (`#figure::before`), porque a luz aditiva precisa de fundo escuro para brilhar; o resto da tela segue branco neve. A rede neural 3D com o mascote continua só no modo Claude. Se o palco escuro incomodar, basta remover essa regra do `novo.css`.
+- **Trava:** só o **ícone da digital**, sem nome, sem texto, sem balão; o app aparece desfocado atrás. **Pede a digital em toda abertura** (`bootLock` ignora o "desbloqueado" do servidor, então abrir e fechar várias vezes seguidas sempre pede) e ao voltar à tela. Tocar no ícone tenta de novo.
+- As confirmações de ações perigosas do cérebro (sudo, apagar etc.) **não** foram removidas; só as barreiras de interface do app.

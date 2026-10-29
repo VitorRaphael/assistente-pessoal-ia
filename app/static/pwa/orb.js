@@ -139,7 +139,7 @@ const JarvisOrb = (() => {
     update(dt, now) {
       const pre = this.pre, k = Math.min(1, dt * 4), calm = reduced ? 0.15 : 1;
       let target = this.flashUntil > now && this.flashColor ? this.flashColor : COLORS[this.state], acc = ACCENT[this.state];
-      if (this.light) { target = this.state === "offline" ? [120, 150, 190] : [20, 105, 255]; acc = this.state === "offline" ? [150, 170, 200] : [90, 170, 255]; }   // app novo: a cor nunca muda (só dois tons de azul)
+      if (this.light) { target = this.state === "offline" ? COLORS.offline : COLORS.idle; acc = this.state === "offline" ? ACCENT.offline : ACCENT.idle; }   // app novo (como na imagem de referência): azul com órbitas douradas, a cor não muda por estado
       for (let i = 0; i < 3; i++) { this.color[i] += (target[i] - this.color[i]) * k; this.accent[i] += (acc[i] - this.accent[i]) * k; }
       this.vel *= Math.pow(0.12, dt);
       this.yaw += (calm * pre.spin + this.vel) * dt;
@@ -180,7 +180,7 @@ const JarvisOrb = (() => {
       const S = this.R * (1 + Math.sin(this.t * 1.3) * 0.012 + this.level * 0.05 + this.pop * 0.035);
       g.clearRect(0, 0, this.w, this.h);
       this.project(S);
-      g.globalCompositeOperation = this.light ? "source-over" : "lighter";   // light = fundo claro (app novo): luz aditiva sumiria no branco
+      g.globalCompositeOperation = "lighter";
 
       // reflexo no "chão" e halo
       const floor = g.createRadialGradient(this.cx, this.cy + S * 1.62, 0, this.cx, this.cy + S * 1.62, S * 1.1);

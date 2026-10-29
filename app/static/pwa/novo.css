@@ -31,7 +31,10 @@ body {
 #stage { position: fixed; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; padding: calc(var(--safe-t) + 5vh) 20px 0; }
 #figure { position: relative; width: min(96vw, 54vh, 430px); height: min(96vw, 54vh, 430px); outline: none; cursor: pointer; }
 #figure canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; transition: opacity .7s ease; }
-#orb { filter: saturate(1.6) brightness(.68) contrast(1.15); -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 58%, transparent 71%); mask-image: radial-gradient(circle at 50% 50%, #000 58%, transparent 71%); }
+#orb { border-radius: 50%; }
+#figure::before { content: ""; position: absolute; inset: 2%; border-radius: 50%; z-index: 0; background: radial-gradient(circle at 50% 47%, #0a2a5c 0%, #071a3a 34%, rgba(7,26,58,.5) 52%, rgba(7,26,58,0) 66%); transition: opacity .7s; }   /* "palco" escuro: a luz do orbe precisa de fundo escuro para brilhar como na referência */
+#figure.claude::before { opacity: 0; }
+#figure canvas { z-index: 1; }
 #blob { opacity: 0; pointer-events: none; }                       /* a rede neural 3D com o mascote só aparece quando o Claude trabalha */
 #figure.claude #blob { opacity: 1; } #figure.claude #orb { opacity: 0; }
 #hint { min-height: 1.4em; margin: 12px 0 0; font-size: 13px; letter-spacing: .06em; color: var(--ink-soft); text-align: center; }
@@ -68,11 +71,12 @@ body[data-mode="text"] #tools, body[data-mode="text"] #jobs { bottom: calc(var(-
 #toolsPop a { padding: 9px 12px; color: var(--ink); text-decoration: none; border-radius: 10px; } #toolsPop a:active { background: rgba(20,112,255,.1); }
 #jobsPop div { padding: 5px 2px; } #jobsPop small { display: block; color: var(--ink-soft); }
 
-/* ---------- trava (digital) ---------- */
-#lock { position: fixed; inset: 0; z-index: 40; display: grid; place-content: center; justify-items: center; gap: 18px; text-align: center; padding: 24px;
-  background: var(--snow); }
+/* ---------- trava (digital): só o ícone da digital, por cima do app (que fica desfocado atrás); nenhum texto ---------- */
+#lock { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(255,250,250,.28); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
 #lock[hidden] { display: none; }
-#lock p { margin: 0; color: var(--ink-soft); max-width: 18em; }
-#lock button { padding: 14px 34px; border: 0; border-radius: 28px; font: inherit; font-weight: 600; color: #fff; background: linear-gradient(145deg, #4aa7ff, var(--blue)); box-shadow: 0 8px 22px rgba(20,112,255,.35); }
+#lockBtn { width: 112px; height: 112px; border: 0; background: none; color: var(--blue); display: grid; place-items: center; }
+#lockBtn svg { width: 84px; height: 84px; fill: currentColor; animation: fp 2.2s ease-in-out infinite; }
+#lockBtn:disabled svg { opacity: .45; }
+@keyframes fp { 50% { transform: scale(1.07); opacity: .8; } }
 
 @media (prefers-reduced-motion: reduce) { #splash, #splash * { animation-duration: .01s !important; animation-delay: 0s !important; } #splash { animation-delay: 1s !important; } }
