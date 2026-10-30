@@ -1,5 +1,5 @@
 // Esfera do JARVIS (app novo): recriação em código (vetorial, nítida em qualquer tamanho) da imagem de referência do usuário.
-// Bola de ~400 fios finos azul-marinho com o centro vazio e RAIOS saindo do núcleo como uma íris; núcleo escuro com aro de luz e estrela;
+// Bola de ~230 fios finos azul-marinho com o centro vazio e RAIOS saindo do núcleo como uma íris; núcleo escuro com aro de luz e estrela;
 // anel ciano duplo no equador; rastros dourados de fios paralelos que brilham e se afinam; trilhas ciano; aglomerados de nós/ícones
 // ligados por linhas; faíscas laranja; sombra suave no chão. Para fundo CLARO. A cor não muda por estado; o estado muda ritmo, brilho e pulsos.
 // Canvas 2D em resolução cheia do aparelho (até 3x). 30 fps em repouso, 60 quando algo acontece; para com a aba oculta.
@@ -21,10 +21,10 @@ const JarvisSphere = (() => {
   const perp = (n) => { let u = [-n[1], n[0], 0]; const l = Math.hypot(u[0], u[1]); u = l < 1e-3 ? [1, 0, 0] : [u[0] / l, u[1] / l, 0]; return [u, [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]]]; };
 
   // ---- fios da bola: (a) arcos longos na casca, (b) arcos internos, (c) raios curvos do núcleo à casca (a íris) ----
-  const STR = 400, M = 24, COLS = ["7,28,68", "11,46,100", "18,76,142", "30,112,176", "52,170,214"];
+  const STR = 230, M = 24, COLS = ["7,28,68", "11,46,100", "18,76,142", "30,112,176", "52,170,214"];
   const strands = [];
   for (let i = 0; i < STR; i++) {
-    const kind = i < 250 ? 0 : i < 320 ? 1 : 2, pts = new Float32Array((M + 1) * 3), n = unit();
+    const kind = i < 130 ? 0 : i < 165 ? 1 : 2, pts = new Float32Array((M + 1) * 3), n = unit();
     if (kind < 2) {
       const [u, v] = perp(n), a0 = R0() * TAU, span = (kind ? 1.2 : 1.8) + R0() * (kind ? 2.4 : 3.2), r = kind ? 0.55 + 0.35 * R0() : 1 - 0.1 * Math.pow(R0(), 1.4), ph = R0() * TAU, ph2 = R0() * TAU, amp = kind ? 0.05 : 0.03;
       for (let k = 0; k <= M; k++) {
@@ -39,7 +39,7 @@ const JarvisSphere = (() => {
     strands.push({ pts, kind, col: kind === 2 ? 2 + ((R0() * 3) | 0) : rc < 0.07 ? 4 : (R0() * 4) | 0, thick: kind !== 2 && R0() < 0.28 ? 1 : 0 });
   }
   // brilhos (pontinhos ciano) sobre os fios
-  const glints = Array.from({ length: 150 }, () => ({ s: (R0() * 250) | 0, k: 1 + ((R0() * (M - 2)) | 0), ph: R0() * TAU, sp: 1 + R0() * 2.5, big: R0() < 0.15 }));
+  const glints = Array.from({ length: 90 }, () => ({ s: (R0() * 130) | 0, k: 1 + ((R0() * (M - 2)) | 0), ph: R0() * TAU, sp: 1 + R0() * 2.5, big: R0() < 0.15 }));
 
   // ---- órbitas luminosas: ouro (fios paralelos, cauda que se afina) e ciano ----
   const ORBITS = [
@@ -245,6 +245,7 @@ const JarvisSphere = (() => {
       for (const od of ORBITS) trail(od, false);
       ring(false);
       drawBand(0);
+      this.core(g, cx, cy, S, glow, px, t);   // o centro fica DENTRO da bola: os fios do meio e da frente passam por cima dele
       drawBand(1);
       // brilhos sobre os fios
       for (const gl of glints) {
@@ -261,7 +262,6 @@ const JarvisSphere = (() => {
         g.fillStyle = gr; g.beginPath(); g.arc(x, y, rr * 2.6, 0, TAU); g.fill();
       }
       drawBand(2);
-      this.core(g, cx, cy, S, glow, px, t);
       ring(true);
       for (const od of ORBITS) trail(od, true);
       drawBits(true);
@@ -280,11 +280,11 @@ const JarvisSphere = (() => {
     // continuam os raios e giram em sentidos opostos, arcos de luz quebrados no lugar de um aro fechado e uma estrela que respira.
     core(g, cx, cy, S, glow, px, t) {
       const A = this.k.alpha, lv = this.level, cr = S * (0.34 + lv * 0.04 + this.pop * 0.025), br = 1 + Math.sin(t * 1.7) * 0.05 + Math.sin(t * 4.3) * 0.02 + lv * 0.12;
-      const halo = g.createRadialGradient(cx, cy, 0, cx, cy, cr * 2.3);   // névoa azul que nasce do centro e se dissolve nos fios
-      halo.addColorStop(0, `rgba(30,120,215,${0.55 * A})`); halo.addColorStop(0.35, `rgba(14,70,160,${0.34 * A})`); halo.addColorStop(0.7, `rgba(40,150,225,${0.1 * glow * A})`); halo.addColorStop(1, "rgba(40,150,225,0)");
-      g.fillStyle = halo; g.beginPath(); g.arc(cx, cy, cr * 2.3, 0, TAU); g.fill();
+      const halo = g.createRadialGradient(cx, cy, 0, cx, cy, cr * 1.5);   // névoa azul que nasce do centro e se dissolve nos fios
+      halo.addColorStop(0, `rgba(60,160,235,${0.5 * A})`); halo.addColorStop(0.4, `rgba(30,100,190,${0.16 * A})`); halo.addColorStop(0.75, `rgba(40,150,225,${0.04 * glow * A})`); halo.addColorStop(1, "rgba(40,150,225,0)");
+      g.fillStyle = halo; g.beginPath(); g.arc(cx, cy, cr * 1.5, 0, TAU); g.fill();
       g.lineCap = "round";
-      const N = 54;   // fibras: cada uma é uma curva ondulada (feita "à mão"), todas partem do centro e se afinam ao se afastar
+      const N = 28;   // fibras: cada uma é uma curva ondulada (feita "à mão"), todas partem do centro e se afinam ao se afastar
       for (let i = 0; i < N; i++) {
         const dir = i % 2 ? 1 : -1, a0 = (i / N) * TAU + dir * t * (0.12 + (i % 5) * 0.03), len = cr * (0.7 + 0.5 * ((i * 37) % 11) / 11) * br;
         const w1 = Math.sin(t * 1.3 + i * 1.7) * 0.22, w2 = Math.cos(t * 0.9 + i * 2.3) * 0.18, sw = (0.35 + 0.15 * ((i * 13) % 7) / 7) * dir;
@@ -305,7 +305,7 @@ const JarvisSphere = (() => {
         g.beginPath(); g.arc(cx, cy, r, a, a + span); g.stroke();
         g.beginPath(); g.arc(cx, cy, r, a + 2.6, a + 2.6 + span * 0.45); g.stroke();
       }
-      const sr = cr * 1.15 * br * (0.85 + glow * 0.25), sg = g.createRadialGradient(cx, cy, 0, cx, cy, sr);   // coração de luz
+      const sr = cr * 1.45 * br * (0.85 + glow * 0.25), sg = g.createRadialGradient(cx, cy, 0, cx, cy, sr);   // coração de luz
       sg.addColorStop(0, "rgba(255,255,255,1)"); sg.addColorStop(0.12, "rgba(215,247,255,0.92)"); sg.addColorStop(0.4, "rgba(80,195,252,0.38)"); sg.addColorStop(1, "rgba(40,150,230,0)");
       g.fillStyle = sg; g.beginPath(); g.arc(cx, cy, sr, 0, TAU); g.fill();
       const L = cr * (1.3 + glow * 0.45 + lv * 0.9);

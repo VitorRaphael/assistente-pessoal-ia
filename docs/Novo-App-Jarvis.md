@@ -109,3 +109,8 @@ A tentativa de senha própria (2026-10-29) foi **revertida**: o usuário quer a 
 - **`/novo`:** ao abrir, trava e chama o sistema do celular na hora (`tryUnlock`; o app trava de novo ao sair da tela e a cada abertura). Se o navegador exigir um toque, o ícone da digital repete. Mensagem curta só em caso de erro. Campo de colar link e senha própria removidos. `passkey.js?v=4`, `novo.js?v=14`, SW `v30`.
 - **Risco aceito:** quem tivesse só o token do aparelho (sem o telefone) poderia cadastrar a própria digital antes do dono; o token já é a identidade do aparelho e o cadastro exige verificação do usuário no autenticador. Se quiser fechar, voltar a exigir código do PC.
 - 857 testes.
+
+## 14. Esfera mais limpa e núcleo dentro da estrutura (2026-10-30, pedido do usuário)
+- O núcleo ainda parecia colado porque era desenhado **depois** de todos os fios, por cima da bola. Agora é desenhado logo depois dos fios de trás e **antes** dos do meio e da frente: os fios da casca passam por cima dele, então ele fica realmente dentro da esfera. Halo menor (sem névoa além do centro) e metade das fibras.
+- Menos linhas azuis para ficar "clean" como a referência: 400 → 230 fios (130 de casca, 35 internos, 65 de íris) e brilhos 150 → 90. `sphere.js?v=10`, SW `v31`.
+- Visto só em captura estática do Chrome headless (estado `idle`); o estado `speaking` não consegui capturar (o headless trava com 60 fps).
