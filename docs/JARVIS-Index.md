@@ -22,6 +22,7 @@ Bem-vindo ao núcleo de documentação do JARVIS, um assistente inteligente e pr
 * [[Novo-App-Jarvis]] - Especificação do app novo: minimalista, ícone vivo, voz por padrão, gestos.
 * [[Palacio-de-Memoria]] - Memória em árvore de camadas (cérebro externo do usuário).
 * [[Jarvis-do-Filme]] - Idealização e plano de elevação: raciocínio, inteligência, memória, controle e humanização.
+* [[Orquestracao-de-IA]] - Estudo: orquestrar várias IAs para concluir o PVD (Orca, Claude Squad, Alethe, Codex), hierarquia planejador→executor→verificador.
 * [[Estrategia-IA-Tripla]] - Debate e decisões da estratégia das 3 IAs.
 * [[Pendencias-do-Usuario]] - O que depende de você (sem bloquear o desenvolvimento).
 * [[Visao]] - Claude Code como "amigo" pelo app: terminal roxo, PC ou notebook, várias janelas; [[Honestidade-do-Agente]] - o que o Jarvis diz tem de bater com o que executou.
