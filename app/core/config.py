@@ -64,6 +64,7 @@ class Settings(BaseSettings):
     visao_max_sessions: int = 3  # janelas do Visão abertas ao mesmo tempo (PC + notebook)
     visao_idle_min: int = 120  # a sessão da Visão cai sozinha após tanto tempo parada
     trust_unlocked_device: bool = True  # aparelho destravado pela digital ao abrir o app: nenhuma ferramenta pede cartão/"confirmo" (BLOCKED, filtro de dados e turno contaminado seguem valendo)
+    desktop_password_unlock: bool = True  # navegador de computador desbloqueia com a senha do Linux (PC sem leitor de digital); celular segue com a digital
     passkey_required: bool = True  # ações com needs_unlock só rodam em conversa destravada pela digital (se houver digital cadastrada)
     passkey_path: str = "data/passkeys.json"  # chaves públicas das digitais cadastradas (docs/Plano-Comandos-pelo-Telefone.md)
     auth_key_path: str = "data/auth_key"

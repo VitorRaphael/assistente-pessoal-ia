@@ -59,7 +59,17 @@ const jarvisPasskey = (() => {
   }
 
   // Pede a digital/senha do aparelho se a conversa ainda não está destravada. Devolve true (liberada) ou lança erro com o motivo.
+  // Computador (sem leitor de digital): o servidor avisa em /passkey/status (`password`) e a senha do Linux, pedida por `askPassword`
+  // (a tela de bloqueio do app a define), destrava a conversa. A senha só vai ao servidor, por esta chamada; nada fica guardado aqui.
+  let askPassword = null;
   async function unlock(session) {
+    const st0 = await status(session);
+    if (st0.password && askPassword) {
+      if (st0.unlocked) return true;
+      const password = await askPassword();
+      await post("/passkey/unlock/password", { session, password });
+      return true;
+    }
     if (!supported()) throw new Error("Este navegador não oferece digital (precisa de HTTPS).");
     const st = await status(session);
     if (!st.registered) { await register(null, session); return true; }   // 1ª vez: o próprio cadastro já destrava
@@ -72,5 +82,5 @@ const jarvisPasskey = (() => {
 
   const attach = (session) => post("/passkey/attach", { session });   // conversa nova num aparelho já destravado: sem nova digital
 
-  return { supported, attach, sign, registerFromHash, registerFromText, unlock, status, lock: (session) => post("/passkey/lock", { session }) };
+  return { setAskPassword: (fn) => { askPassword = fn; }, supported, attach, sign, registerFromHash, registerFromText, unlock, status, lock: (session) => post("/passkey/lock", { session }) };
 })();

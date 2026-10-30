@@ -7,6 +7,8 @@ from pydantic import BaseModel, Field
 
 from app.core.config import origin_allowed, settings
 from app.core.dataguard import check_outbound
+from app.core.security import audit
+from app.core.oslogin import PasswordError, is_desktop_agent, password_gate
 from app.core.passkey import PasskeyError, current_device, passkeys, unlock_action, unlocks
 from app.core.security import extract_token, token_valid
 from app.services.delegation import delegations
@@ -174,7 +176,32 @@ async def passkey_register_finish(req: PasskeyRegisterFinish, request: Request):
 @router.get("/passkey/status")
 async def passkey_status(request: Request, session: str = ""):
     device = _device_of(request)
-    return {"registered": passkeys.has_credential(device), "unlocked": bool(session) and unlocks.is_unlocked(session, device, touch=False)}
+    return {"registered": passkeys.has_credential(device), "unlocked": bool(session) and unlocks.is_unlocked(session, device, touch=False),
+            "password": _password_mode(request)}   # computador: desbloqueia com a senha do Linux (não há leitor de digital)
+
+
+def _password_mode(request: Request) -> bool:
+    return settings.desktop_password_unlock and password_gate.available() and is_desktop_agent(request.headers.get("user-agent"))
+
+
+class PasswordUnlock(PasskeySession):
+    password: str = Field(min_length=1, max_length=256)
+
+
+@router.post("/passkey/unlock/password")
+async def passkey_unlock_password(req: PasswordUnlock, request: Request):
+    """Computador: a senha do Linux (a mesma do login) destrava a conversa deste aparelho. A senha não é registrada em lugar nenhum."""
+    device = _device_of(request)
+    if not _password_mode(request):
+        raise HTTPException(403, "Este aparelho desbloqueia com a digital.")
+    try:
+        await asyncio.to_thread(password_gate.verify, device, req.password)
+    except PasswordError as exc:
+        audit.record(tool="desbloqueio_senha", ok=False, device=device, session=req.session)
+        raise HTTPException(403, str(exc)) from exc
+    audit.record(tool="desbloqueio_senha", ok=True, device=device, session=req.session)
+    unlocks.unlock(req.session, device)
+    return {"unlocked": True}
 
 
 @router.post("/passkey/unlock/begin")

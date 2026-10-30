@@ -332,3 +332,7 @@ body.still *, body.still *::before, body.still *::after { transition: none !impo
 .vprompt { font: 700 16px/1 var(--mono); color: var(--vgold); }
 #vForm input { flex: 1; min-width: 0; height: 46px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line-hi); background: var(--vbg2); color: #f1e7c6; font: 16px var(--mono); }
 #vForm input::placeholder { color: #8d79a6; }
+.lock form { display: flex; gap: 10px; align-items: center; }
+.lock form[hidden] { display: none; }
+.lock input[type="password"] { height: 50px; width: 220px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--arc); background: rgba(3, 10, 18, .85); color: #e6f6ff; font: 16px var(--mono); outline: none; }
+.lock input[type="password"]:focus { box-shadow: 0 0 14px rgba(31, 176, 255, .45); }

@@ -39,6 +39,9 @@ class FakePhone:
         sig = self.key.sign(data + hashlib.sha256(client).digest(), ec.ECDSA(hashes.SHA256()))
         return {"id": b64(self.cred_id), "rawId": b64(self.cred_id), "type": "public-key", "clientExtensionResults": {},
                 "response": {"authenticatorData": b64(data), "clientDataJSON": b64(client), "signature": b64(sig)}}
+DESKTOP_UA = {"user-agent": "Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0"}
+PHONE_UA = {"user-agent": "Mozilla/5.0 (Linux; Android 14; SM-S926B) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36"}
+
 
 
 @pytest.fixture
@@ -153,9 +156,9 @@ def _cadastra(c, pk):
 
 def test_rota_fluxo_completo_cadastro_destrava_e_parar_nao_trava(api):
     c, pk, routes, _ = api
-    assert c.get("/passkey/status?session=s1").json() == {"registered": False, "unlocked": False}
+    assert c.get("/passkey/status?session=s1", headers=PHONE_UA).json() == {"registered": False, "unlocked": False, "password": False}
     phone = _cadastra(c, pk)
-    assert c.get("/passkey/status?session=s1").json() == {"registered": True, "unlocked": False}
+    assert c.get("/passkey/status?session=s1", headers=PHONE_UA).json() == {"registered": True, "unlocked": False, "password": False}
     a = c.post("/passkey/unlock/begin", json={"session": "s1"}).json()
     r = c.post("/passkey/unlock/finish", json={"session": "s1", "ticket": a["ticket"], "credential": phone.assert_(a["options"])})
     assert r.status_code == 200 and c.get("/passkey/status?session=s1").json()["unlocked"] is True
@@ -458,5 +461,45 @@ def test_rota_cadastro_sem_codigo_ja_destrava_a_conversa(api):
     opts = c.post("/passkey/register/begin", json={"platform": True}).json()
     r = c.post("/passkey/register/finish", json={"session": "s9", "credential": phone.register(opts)})
     assert r.status_code == 200 and r.json()["unlocked"] is True
-    assert c.get("/passkey/status?session=s9").json() == {"registered": True, "unlocked": True}
+    assert c.get("/passkey/status?session=s9", headers=PHONE_UA).json() == {"registered": True, "unlocked": True, "password": False}
     assert c.post("/passkey/register/begin", json={}).status_code == 400   # 2ª vez sem código do PC: recusado
+
+
+# ---------------------------------------------------------------- computador: senha do Linux no lugar da digital
+
+
+def _com_senha(monkeypatch, certa="correta"):
+    from app.core import oslogin
+    monkeypatch.setattr(oslogin.PasswordGate, "_check", staticmethod(lambda p: p == certa))
+    monkeypatch.setattr(oslogin, "helper", lambda: "/usr/sbin/unix_chkpwd")
+    oslogin.password_gate._state.clear()
+
+
+def test_senha_do_linux_destrava_no_computador(api, monkeypatch):
+    c, _, _, _ = api
+    _com_senha(monkeypatch)
+    assert c.get("/passkey/status?session=s1", headers=DESKTOP_UA).json()["password"] is True
+    assert c.get("/passkey/status?session=s1", headers=PHONE_UA).json()["password"] is False
+    r = c.post("/passkey/unlock/password", json={"session": "s1", "password": "errada"}, headers=DESKTOP_UA)
+    assert r.status_code == 403 and "incorreta" in r.json()["detail"] and "errada" not in r.text.replace("incorreta", "")
+    assert c.get("/passkey/status?session=s1", headers=DESKTOP_UA).json()["unlocked"] is False
+    r = c.post("/passkey/unlock/password", json={"session": "s1", "password": "correta"}, headers=DESKTOP_UA)
+    assert r.status_code == 200 and r.json()["unlocked"] is True
+    assert c.get("/passkey/status?session=s1", headers=DESKTOP_UA).json()["unlocked"] is True
+
+
+def test_celular_nao_usa_a_senha(api, monkeypatch):
+    c, _, _, _ = api
+    _com_senha(monkeypatch)
+    r = c.post("/passkey/unlock/password", json={"session": "s1", "password": "correta"}, headers=PHONE_UA)
+    assert r.status_code == 403 and "digital" in r.json()["detail"]
+
+
+def test_senha_trava_apos_5_erros_e_nunca_vai_ao_log(api, monkeypatch, caplog):
+    c, _, _, _ = api
+    _com_senha(monkeypatch)
+    for _ in range(5):
+        c.post("/passkey/unlock/password", json={"session": "s1", "password": "segredo-errado"}, headers=DESKTOP_UA)
+    r = c.post("/passkey/unlock/password", json={"session": "s1", "password": "correta"}, headers=DESKTOP_UA)
+    assert r.status_code == 403 and "Aguarde" in r.json()["detail"]   # travado: nem a certa vale agora
+    assert "segredo-errado" not in caplog.text

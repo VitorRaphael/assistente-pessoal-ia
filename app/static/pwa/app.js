@@ -991,6 +991,18 @@ function demoBoot() {
 // comuns rodam direto pela voz ou texto, sem cartão nem digital no meio da conversa.
 const lockEl = $("lock");
 let locked = false, authBusy = false, hasPasskey = false;
+// Computador: a senha do Linux (a do login) no lugar da digital. `pwNow` guarda o que foi digitado enquanto o desbloqueio ainda não pediu.
+let pwWait = null, pwNow = null;
+jarvisPasskey.setAskPassword(() => new Promise((resolve) => {
+  $("lockMsg").textContent = "Digite a senha do Linux.";
+  $("lockPw").hidden = false; $("lockBtn").hidden = true;
+  if (pwNow !== null) { const p = pwNow; pwNow = null; resolve(p); return; }
+  pwWait = resolve; setTimeout(() => $("lockPass").focus(), 50);
+}));
+$("lockPw").addEventListener("submit", (e) => {
+  e.preventDefault(); const p = $("lockPass").value; $("lockPass").value = ""; if (!p) return;
+  if (pwWait) { const r = pwWait; pwWait = null; r(p); } else { pwNow = p; tryUnlock(); }
+});
 try { hasPasskey = localStorage.getItem("jarvis.haspk") === "1"; } catch (e) {}
 function showLock(msg) {
   locked = true; lockEl.hidden = false; if (liveOn) stopLive();
@@ -999,8 +1011,8 @@ function showLock(msg) {
 async function tryUnlock() {
   if (authBusy) return;
   authBusy = true; $("lockBtn").disabled = true;
-  try { await jarvisPasskey.unlock(session); locked = false; lockEl.hidden = true; }
-  catch (e) { $("lockMsg").textContent = "Não consegui confirmar a digital. Toque para tentar de novo."; }
+  try { await jarvisPasskey.unlock(session); locked = false; lockEl.hidden = true; $("lockPw").hidden = true; $("lockBtn").hidden = false; }
+  catch (e) { $("lockMsg").textContent = $("lockPw").hidden ? "Não consegui confirmar a digital. Toque para tentar de novo." : (e.message || "Senha incorreta."); if (!$("lockPw").hidden) $("lockPass").focus(); }
   finally { authBusy = false; $("lockBtn").disabled = false; }
 }
 $("lockBtn").addEventListener("click", tryUnlock);
@@ -1025,7 +1037,7 @@ async function bootLock() {
   if (hasPasskey) showLock("Verificando…");   // sem esperar a rede: nunca mostra o app aberto antes da digital
   try {
     const st = await jarvisPasskey.status(session);
-    hasPasskey = !!st.registered;
+    hasPasskey = !!st.registered || !!st.password;   // computador: a senha do Linux faz o papel da digital
     try { localStorage.setItem("jarvis.haspk", hasPasskey ? "1" : "0"); } catch (e) {}
     if (hasPasskey && !st.unlocked) { showLock(); tryUnlock(); }
     else { locked = false; lockEl.hidden = true; }
