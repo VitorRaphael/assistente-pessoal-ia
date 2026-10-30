@@ -1,7 +1,7 @@
 "use strict";
 // JARVIS — app novo (docs/Novo-App-Jarvis.md). Uma tela só: o ícone vivo, a saudação falada e a conversa ao vivo já ligada.
 // Reaproveita o que já funciona no app atual: auth.js (aparelho pareado), passkey.js (digital), live.js (voz) e o mesmo protocolo do /ws.
-// Gestos: 1 toque interrompe · 2 toques alternam voz/texto · 3 toques chamam o Visão (por enquanto só uma prévia do mascote).
+// Gestos: 1 toque interrompe · 2 toques alternam voz/texto (teclado próprio, novo-kbd.js) · 3 toques abrem o terminal do Claude Code (novo-term.js, o Visão).
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search), DEMO = Q.has("demo");
 // O ícone é o orbe holográfico (orb.js, o mesmo do app antigo); quando o Claude trabalha, entra em cena a rede 3D com o mascote (blob.js).
@@ -43,7 +43,12 @@ function caption(said, reply) {
   if (reply !== undefined) $("reply").textContent = reply;   // textContent: nunca interpreta HTML vindo do modelo
   fadeTimer = setTimeout(() => { if (!busy) c.classList.add("fade"); }, 16000);
 }
-function setMode(m) { mode = m; document.body.dataset.mode = m; }
+function setMode(m) {
+  mode = m; document.body.dataset.mode = m;
+  $("textbar").hidden = m !== "text"; if (m === "text") kb.show(); else kb.hide();   // antes o atributo hidden nunca saía e o campo de texto não aparecia
+}
+const kb = JarvisKbd.mount({ root: $("kb"), field: $("textField"), onEnter: (t) => { kb.clear(); sendText(t); }, onClose: () => toggleMode() });
+const cterm = JarvisTerm.mount({ session, demo: DEMO, onClose: () => { if (mode === "voice" && !locked) wake(); } });
 function paintClaude() { blob.setMode(manualClaude || claudeBusy ? "claude" : "core"); }
 
 // ---------------------------------------------------------------- saudação
@@ -115,7 +120,7 @@ function stopAll() { fetch("/stop", { method: "POST" }).catch(() => {}); if (liv
 // ---------------------------------------------------------------- conversa ao vivo (já vem ligada)
 async function startLive() {
   if (liveOn) return true;
-  if (mode !== "voice") return false;
+  if (mode !== "voice" || cterm.isOpen) return false;
   if (!JarvisLive.supported()) { hint("microfone indisponível aqui: abra por endereço seguro (https)"); return false; }
   const l = new JarvisLive.Live({
     onSpeechStart: () => { if (busy && ws && ws.readyState === 1) ws.send("\x01barge"); if (!busy || !l.playing) setState("listening"); },
@@ -153,7 +158,7 @@ async function wake() {
 // ---------------------------------------------------------------- gestos
 let taps = 0, tapTimer = 0;
 document.addEventListener("pointerup", (e) => {
-  if (e.target.closest("#tools,#jobs,#jobsPop,#toolsPop,#textbar,#lock")) return;
+  if (e.target.closest("#tools,#jobs,#jobsPop,#toolsPop,#textbar,#cterm,#lock")) return;
   closePops();
   if (needTap) { wake(); return; }   // o primeiro toque só acorda (libera o áudio do navegador)
   taps++; clearTimeout(tapTimer);
@@ -165,15 +170,14 @@ function onTaps(n) {
   else if (busy || speakingNow) stopAll();
 }
 async function toggleMode() {
-  if (mode === "voice") { stopLive(); setMode("text"); hint(""); $("text").focus(); }
+  if (mode === "voice") { stopLive(); setMode("text"); hint(""); }
   else { setMode("voice"); await wake(); }
 }
-function visao() {   // etapa 1: só a prévia visual; a ligação com a sessão do Visão vem na próxima etapa
-  manualClaude = !manualClaude; paintClaude(); blob.greet();
-  hint(manualClaude ? "Visão (prévia): ainda sem conexão com o Claude" : "");
+function visao() {   // 3 toques: terminal do Claude Code (o microfone fica quieto enquanto ele está aberto)
+  if (cterm.isOpen) return;
+  stopLive(); closePops(); cterm.open();
 }
-$("textbar").addEventListener("submit", (e) => { e.preventDefault(); const t = $("text").value; $("text").value = ""; sendText(t); });
-$("blob").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleMode(); } });
+$("figure").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleMode(); } });
 
 // ---------------------------------------------------------------- cantos: ferramentas e delegações
 function closePops() { $("jobsPop").hidden = true; $("toolsPop").hidden = true; }
@@ -263,6 +267,7 @@ function demo() {
   else setTimeout(() => $("splash").remove(), SPLASH_MS);
   setState(s); if (Q.get("mode") === "claude") { manualClaude = true; paintClaude(); }
   if (Q.get("view") === "text") setMode("text");
+  if (Q.get("view") === "term") cterm.demo();
   if (Q.has("lock")) showLock();   // só para conferir o visual da trava
   caption("Como está minha agenda para a semana?", greetingText());
   if (Q.has("still")) { blob.stop(); blob.snap(1.3, Q.has("glitch")); }
