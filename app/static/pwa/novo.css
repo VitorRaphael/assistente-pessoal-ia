@@ -153,3 +153,11 @@ body[data-mode="text"] #reply { max-height: 16vh; }
 #cterm .k.enter { background: linear-gradient(145deg, #e8845f, #D97757); color: #1a0d07; box-shadow: 0 0 16px rgba(217,119,87,.45); }
 @media (prefers-reduced-motion: reduce) { .polvo, .polvo .olhos, #cterm { animation: none !important; } }
 body.term-open #stage { visibility: hidden; }   /* o terminal cobre tudo: a esfera nem precisa desenhar atrás */
+
+/* trava no computador: a senha do Linux no lugar da digital */
+#lockPw { display: flex; gap: 8px; align-items: center; }
+#lockPw[hidden] { display: none; }
+#lockPass { height: 48px; width: min(64vw, 240px); padding: 0 16px; border-radius: 24px; border: 0; outline: 0; font: 16px system-ui, sans-serif; color: var(--ink);
+  background: rgba(255,255,255,.9); box-shadow: 0 6px 24px rgba(20,35,58,.14), inset 0 0 0 1px rgba(255,255,255,.95); user-select: text; -webkit-user-select: text; }
+#lockPass:focus { box-shadow: 0 6px 24px rgba(20,112,255,.25), inset 0 0 0 2px var(--blue); }
+#lockPw button { height: 48px; padding: 0 20px; border: 0; border-radius: 24px; color: #fff; font: 600 15px system-ui, sans-serif; background: linear-gradient(145deg, #4aa7ff, var(--blue)); }

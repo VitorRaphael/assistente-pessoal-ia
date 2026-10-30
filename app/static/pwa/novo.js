@@ -203,9 +203,22 @@ setInterval(pollJobs, 6000);
 const lockEl = $("lock");
 let locked = false, authBusy = false, hasPasskey = false, unlockWaiters = [];
 try { hasPasskey = localStorage.getItem("jarvis.haspk") === "1"; } catch (e) {}
-function released() { locked = false; lockMsg(""); lockEl.hidden = true; unlockWaiters.splice(0).forEach((f) => f()); }
+// Computador: a senha do Linux no lugar da digital (o servidor avisa em /passkey/status). `pwNow` guarda o que foi digitado até o desbloqueio pedir.
+let pwWait = null, pwNow = null;
+const pwMode = () => !$("lockPw").hidden;
+jarvisPasskey.setAskPassword(() => new Promise((resolve) => {
+  lockMsg("Digite a senha do Linux."); $("lockPw").hidden = false; $("lockBtn").hidden = true;
+  if (pwNow !== null) { const p = pwNow; pwNow = null; resolve(p); return; }
+  pwWait = resolve; setTimeout(() => $("lockPass").focus(), 50);
+}));
+$("lockPw").addEventListener("submit", (e) => {
+  e.preventDefault(); const p = $("lockPass").value; $("lockPass").value = ""; if (!p) return;
+  if (pwWait) { const r = pwWait; pwWait = null; r(p); } else { pwNow = p; tryUnlock(); }
+});
+function released() { locked = false; lockMsg(""); lockEl.hidden = true; $("lockPw").hidden = true; $("lockBtn").hidden = false; unlockWaiters.splice(0).forEach((f) => f()); }
 function showLock() { locked = true; lockEl.hidden = false; if (liveOn) stopLive(); }
 function lockError(e) {
+  if (pwMode()) return (e && e.message) || "Senha incorreta.";
   const n = (e && e.name) || "";
   if (n === "NotAllowedError" || n === "AbortError") return "Toque no ícone e confirme com a digital ou a senha do celular.";
   if (n === "NotSupportedError" || n === "SecurityError") return "Este navegador não liberou a digital aqui (precisa ser o endereço HTTPS do Jarvis).";
