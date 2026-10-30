@@ -1,0 +1,59 @@
+# Bancada do Jarvis: uma raia = um terminal com uma IA, uma missão e limites.
+# `bancada iniciar` copia este modelo para .bancada/ do projeto; ajuste à vontade.
+# Ordem das raias = posição na tela: 1 ↖  2 ↗  3 ↙  4 ↘
+
+nome = "Bancada"
+
+[aviso]
+precisa_de_voce = true   # permissão, confiar na pasta, cota, raia parada
+terminou = false         # "terminou" vira só cor na borda; ligue se quiser aviso também
+
+[vigia]
+resumo_local = true      # quando uma raia termina, o modelo local (Ollama) resume a tela em 1 linha
+limite_mensagens_hora = 20   # mais que isso, de uma IA para outra, fica retido até você liberar
+
+# Campos de cada raia: id, titulo, icone, programa (claude | agy | bash...), missao (arquivo .md ou texto),
+# pode_editar, entrega_para, inicia_tarefa, papel ("desvios"), modo (permissão do Claude), argumentos.
+# Proibido: bypassPermissions / --dangerously-skip-permissions (a bancada recusa).
+
+[[raia]]
+id = "pesquisa"
+titulo = "Pesquisa"
+icone = "◆"
+programa = "agy"
+missao = "missoes/pesquisa.md"
+pode_editar = false
+entrega_para = "edicao"
+inicia_tarefa = true
+
+[[raia]]
+id = "edicao"
+titulo = "Edição"
+icone = "✎"
+programa = "claude"
+missao = "missoes/edicao.md"
+pode_editar = true
+modo = "acceptEdits"                 # edita livre dentro do projeto; fora dele, pede licença
+argumentos = ["--effort", "medium"]  # 4 IAs dividem a mesma cota: esforço médio rende mais horas
+entrega_para = "revisao"
+inicia_tarefa = true
+
+[[raia]]
+id = "desvios"
+titulo = "Desvios"
+icone = "⚑"
+programa = "claude"
+missao = "missoes/desvios.md"
+pode_editar = true
+modo = "acceptEdits"
+argumentos = ["--effort", "medium"]
+papel = "desvios"
+
+[[raia]]
+id = "revisao"
+titulo = "Revisão"
+icone = "✓"
+programa = "agy"
+missao = "missoes/revisao.md"
+pode_editar = false
+entrega_para = "edicao"
