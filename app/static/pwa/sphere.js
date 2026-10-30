@@ -280,9 +280,9 @@ const JarvisSphere = (() => {
     // continuam os raios e giram em sentidos opostos, arcos de luz quebrados no lugar de um aro fechado e uma estrela que respira.
     core(g, cx, cy, S, glow, px, t) {
       const A = this.k.alpha, lv = this.level, cr = S * (0.34 + lv * 0.04 + this.pop * 0.025), br = 1 + Math.sin(t * 1.7) * 0.05 + Math.sin(t * 4.3) * 0.02 + lv * 0.12;
-      const halo = g.createRadialGradient(cx, cy, 0, cx, cy, cr * 1.5);   // névoa azul que nasce do centro e se dissolve nos fios
-      halo.addColorStop(0, `rgba(60,160,235,${0.5 * A})`); halo.addColorStop(0.4, `rgba(30,100,190,${0.16 * A})`); halo.addColorStop(0.75, `rgba(40,150,225,${0.04 * glow * A})`); halo.addColorStop(1, "rgba(40,150,225,0)");
-      g.fillStyle = halo; g.beginPath(); g.arc(cx, cy, cr * 1.5, 0, TAU); g.fill();
+      const halo = g.createRadialGradient(cx, cy, 0, cx, cy, cr * 1.7);   // névoa azul que nasce do centro e se dissolve nos fios
+      halo.addColorStop(0, `rgba(90,185,250,${0.7 * A})`); halo.addColorStop(0.4, `rgba(30,110,205,${0.28 * A})`); halo.addColorStop(0.75, `rgba(40,150,225,${0.04 * glow * A})`); halo.addColorStop(1, "rgba(40,150,225,0)");
+      g.fillStyle = halo; g.beginPath(); g.arc(cx, cy, cr * 1.7, 0, TAU); g.fill();
       g.lineCap = "round";
       const N = 28;   // fibras: cada uma é uma curva ondulada (feita "à mão"), todas partem do centro e se afinam ao se afastar
       for (let i = 0; i < N; i++) {
@@ -305,15 +305,21 @@ const JarvisSphere = (() => {
         g.beginPath(); g.arc(cx, cy, r, a, a + span); g.stroke();
         g.beginPath(); g.arc(cx, cy, r, a + 2.6, a + 2.6 + span * 0.45); g.stroke();
       }
-      const sr = cr * 1.45 * br * (0.85 + glow * 0.25), sg = g.createRadialGradient(cx, cy, 0, cx, cy, sr);   // coração de luz
-      sg.addColorStop(0, "rgba(255,255,255,1)"); sg.addColorStop(0.12, "rgba(215,247,255,0.92)"); sg.addColorStop(0.4, "rgba(80,195,252,0.38)"); sg.addColorStop(1, "rgba(40,150,230,0)");
+      for (let i = 0; i < 3; i++) {   // ondas de energia que nascem no coração e se abrem até a íris (mais rápidas quando algo acontece)
+        const ph = ((t * (0.35 + glow * 0.25 + lv * 0.5) + i / 3) % 1), rr = cr * (0.2 + ph * 1.25), fa = Math.sin(ph * Math.PI) * (0.5 + 0.3 * glow) * A;
+        g.strokeStyle = `rgba(150,225,255,${fa})`; g.lineWidth = px * (2.2 - ph * 1.6); g.beginPath(); g.arc(cx, cy, rr, 0, TAU); g.stroke();
+      }
+      const sr = cr * 1.7 * br * (0.85 + glow * 0.25), sg = g.createRadialGradient(cx, cy, 0, cx, cy, sr);   // coração de luz
+      sg.addColorStop(0, "rgba(255,255,255,1)"); sg.addColorStop(0.16, "rgba(225,250,255,0.97)"); sg.addColorStop(0.45, "rgba(90,205,255,0.55)"); sg.addColorStop(1, "rgba(40,150,230,0)");
       g.fillStyle = sg; g.beginPath(); g.arc(cx, cy, sr, 0, TAU); g.fill();
-      const L = cr * (1.3 + glow * 0.45 + lv * 0.9);
+      const hot = g.createRadialGradient(cx, cy, 0, cx, cy, cr * 0.42 * br); hot.addColorStop(0, "rgba(255,255,255,1)"); hot.addColorStop(0.5, "rgba(255,255,255,0.85)"); hot.addColorStop(1, "rgba(200,240,255,0)");
+      g.fillStyle = hot; g.beginPath(); g.arc(cx, cy, cr * 0.42 * br, 0, TAU); g.fill();
+      const L = cr * (1.7 + glow * 0.5 + lv * 1.0);
       for (let i = 0; i < 6; i++) {   // raios de luz que oscilam em comprimento, cada um com vida própria
         const a = t * 0.12 * (i % 2 ? -1 : 1) + (i * Math.PI) / 3, len = L * (0.45 + 0.4 * (0.5 + 0.5 * Math.sin(t * 1.9 + i * 2.1))) * (i % 2 ? 0.7 : 1), x = Math.cos(a) * len, y = Math.sin(a) * len;
         const lg = g.createLinearGradient(cx - x, cy - y, cx + x, cy + y);
         lg.addColorStop(0, "rgba(255,255,255,0)"); lg.addColorStop(0.5, `rgba(255,255,255,${0.9 * A})`); lg.addColorStop(1, "rgba(255,255,255,0)");
-        g.strokeStyle = lg; g.lineWidth = px * (i % 2 ? 0.7 : 1.3); g.beginPath(); g.moveTo(cx - x, cy - y); g.lineTo(cx + x, cy + y); g.stroke();
+        g.strokeStyle = lg; g.lineWidth = px * (i % 2 ? 0.9 : 1.9); g.beginPath(); g.moveTo(cx - x, cy - y); g.lineTo(cx + x, cy + y); g.stroke();
       }
     }
   }
