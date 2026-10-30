@@ -56,7 +56,7 @@ class Settings(BaseSettings):
     auth_enforce: bool = False
     auth_rotation_hour: int = 4  # o token de acesso vence todo dia nesta hora (local) e o aparelho renova sozinho
     auth_devices_path: str = "data/auth_devices.json"
-    push_enabled: bool = True  # avisos (Web Push) com o app fechado; o texto é sempre genérico, nunca o conteúdo da resposta
+    push_enabled: bool = False  # avisos (Web Push): DESLIGADOS por decisão do usuário (2026-10-30); o texto, se ligar, é sempre genérico
     push_subs_path: str = "data/push_subs.json"
     push_vapid_path: str = "data/vapid_private.pem"
     night_flag_path: str = "data/boa_noite.json"  # marca 'reiniciei de noite': o 'cheguei' da manhã reativa a Sexta Feira
@@ -82,7 +82,8 @@ class Settings(BaseSettings):
     screen_min_interval: float = 0.15  # segundos entre capturas reais
     screen_width: int = 1280
     browser_preferido: str = "firefox"  # navegador dos atalhos de site quando o usuário não pede outro (firefox | chrome | padrao)
-    screen_notify: bool = True  # avisa no PC e no notebook quando a Supervisão liga (desligado nos testes)
+    screen_notify: bool = False  # aviso no PC e no notebook quando a Supervisão liga: DESLIGADO por decisão do usuário (2026-10-30)
+    tablet_watch_notify: bool = False  # aviso no notebook quando o adb do tablet cai/volta: DESLIGADO (2026-10-30); a vigia só registra no log
     screen_nice: int = 10  # prioridade baixa do capturador (0 = normal)
     screen_persistent: bool = True  # PC: sessão do portal aberta enquanto alguém olha (scripts/screen_stream.py)
     screen_stream_helper: str = "scripts/screen_stream.py"

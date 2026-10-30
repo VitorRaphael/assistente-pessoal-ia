@@ -62,7 +62,6 @@ while true; do
   tries=$((tries+1)); [ "$tries" -ge 4 ] && acer_on; say "Sunshine sem captura (tentativa $tries); reiniciando"; shield_off
   if start_sun; then say "Sunshine ok"; continue; fi
   if [ "$tries" -ge 6 ] && [ $((tries % 6)) -eq 0 ]; then
-    notify-send -u critical "Sunshine sem captura" "Tablet sem imagem. Veja ~/.cache/sunshine-guard.log (pode precisar aprovar o portal)." 2>/dev/null
     say "esgotou $tries tentativas; avisei o usuário"
   fi
   sleep "$wait"; [ "$wait" -lt 120 ] && wait=$((wait*2))

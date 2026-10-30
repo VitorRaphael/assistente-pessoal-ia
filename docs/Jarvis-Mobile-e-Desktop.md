@@ -24,6 +24,9 @@ ordem pelo celular → o PC trabalha sozinho → aviso push ao terminar → o us
 - **Risco aceito pelo usuário:** com o app aberto e destravado, qualquer pedido vale. Celular perdido: revogar o aparelho pelo PC.
 - **Feito em 2026-10-30:** o app destravado já rodava as ferramentas do chat sem cartão nem "confirmo" (`trust_unlocked_device`, desde 20/10); faltava a 2ª digital dos comandos de risco ("step-up") em `POST /terminal/run`, agora removida (`ticket`/`credential` ignorados). Comandos barrados (`blocked`) seguem barrados. Teste: `test_terminal_comando_de_risco_roda_sem_segunda_digital`. O front (`app.js`, ramo 409) ficou como código morto inofensivo.
 
+## Notificações (decisão do usuário, 2026-10-30)
+Todas as notificações automáticas foram **desligadas**: Web Push (`push_enabled=False`, cobre "ação esperando aprovação", "resposta pronta" e "falta autorização"), aviso de Supervisão da tela (`screen_notify=False`), aviso do tablet no notebook (`tablet_watch_notify=False`, só log) e os `notify-send` de `scripts/boot-check.sh` e `scripts/sunshine-guard.sh`. Ficou a ferramenta `notificar`, que só roda se o usuário pedir. Motivo: ao permitir o Claude ler um arquivo, o aviso chegava no desktop e no celular. Para religar o push, `JARVIS_PUSH_ENABLED=true` no `.env`.
+
 ## Pendências
-1. Aviso push "terminou, quer aprovar?" e tela de aprovação do resultado.
+1. Tela de aprovação do resultado (sem push; o app aberto mostra os cartões).
 2. Definir o que acontece se o PC dormir ou cair (disponibilidade).

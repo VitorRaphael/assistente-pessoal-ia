@@ -272,7 +272,8 @@ class TabletWatch:
                 if found:
                     text, down = found
                     try:
-                        await files.notify("notebook", text)
+                        if settings.tablet_watch_notify:
+                            await files.notify("notebook", text)
                     except Exception as exc:  # noqa: BLE001  notebook desligado: tenta de novo no próximo ciclo
                         log.warning("tablet watch: não consegui avisar (%s): %s", exc, text)
                     else:

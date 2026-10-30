@@ -55,6 +55,7 @@ def _digitais_isoladas(tmp_path, monkeypatch):
 @pytest.fixture(autouse=True)
 def _push_isolado(tmp_path, monkeypatch):
     """Sem inscrições nem chaves reais: nenhum teste envia aviso de verdade."""
+    monkeypatch.setattr(settings, "push_enabled", True)   # o padrão é desligado (decisão do usuário); os testes exercitam o mecanismo
     monkeypatch.setattr(settings, "push_subs_path", str(tmp_path / "push_subs.json"))
     monkeypatch.setattr(settings, "push_vapid_path", str(tmp_path / "vapid.pem"))
 

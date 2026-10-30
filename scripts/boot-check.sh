@@ -2,7 +2,7 @@
 # Verificador de pós-boot do PC (autostart no login gráfico). Confere em ordem, conserta o que é seguro e avisa o resto:
 #   ollama, openrgb e jarvis (serviços de usuário) -> API do Jarvis -> OpenRGB (6742) -> telas (DP-1 do tablet) -> Sunshine.
 # Só usa `systemctl --user` (sem sudo). Nunca apaga token do portal nem mexe em layout de tela: layout só é conferido.
-# Log: ~/.cache/boot-check.log. Se algo continuar errado ao fim, manda notify-send (resumo).
+# Log: ~/.cache/boot-check.log. Se algo continuar errado ao fim, só registra no log (sem notificação, 2026-10-30).
 LOG="$HOME/.cache/boot-check.log"; mkdir -p "$(dirname "$LOG")"
 say() { echo "$(date '+%F %T') $*" >> "$LOG"; }
 exec 9>"$HOME/.cache/boot-check.lock"; flock -n 9 || exit 0
@@ -59,5 +59,4 @@ sun_ok && say "ok: Sunshine vivo com encoder" || PROBLEMS+=("Sunshine sem captur
 
 if ((${#PROBLEMS[@]})); then
   say "PROBLEMAS: ${PROBLEMS[*]}"
-  notify-send -u critical "Jarvis: pós-boot com problemas" "$(printf '%s\n' "${PROBLEMS[@]}")" 2>/dev/null
 else say "tudo certo"; fi
