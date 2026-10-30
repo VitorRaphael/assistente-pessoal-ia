@@ -1,26 +1,55 @@
+import hashlib
+import json
+import struct
 
+import cbor2
 import pytest
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
+from webauthn.helpers import bytes_to_base64url as b64
 
 from app.core.passkey import PasskeyError, Passkeys, SessionUnlocks, unlock_action
 
-PW = "pin-1234"
+RP, ORIGIN = "pc.test", "https://pc.test"
+
 
 class FakePhone:
-    """Quem digita a senha: `assert_` devolve a credencial que o app mandaria."""
+    """Autenticador de plataforma simulado (digital já verificada): ES256, formato de atestado 'none'."""
 
-    def __init__(self, password=PW):
-        self.password = password
+    def __init__(self):
+        self.key = ec.generate_private_key(ec.SECP256R1())
+        self.cred_id = b"cred-" + b"x" * 16
+        self.count = 0
 
-    def assert_(self, options, **_):
-        assert options == {"kind": "password"}
-        return {"password": self.password}
+    def _auth_data(self, flags, extra=b""):
+        return hashlib.sha256(RP.encode()).digest() + bytes([flags]) + struct.pack(">I", self.count) + extra
+
+    def register(self, options):
+        n = self.key.public_key().public_numbers()
+        cose = cbor2.dumps({1: 2, 3: -7, -1: 1, -2: n.x.to_bytes(32, "big"), -3: n.y.to_bytes(32, "big")})
+        data = self._auth_data(0x45, b"\0" * 16 + struct.pack(">H", len(self.cred_id)) + self.cred_id + cose)
+        client = json.dumps({"type": "webauthn.create", "challenge": options["challenge"], "origin": ORIGIN}).encode()
+        return {"id": b64(self.cred_id), "rawId": b64(self.cred_id), "type": "public-key", "clientExtensionResults": {},
+                "response": {"attestationObject": b64(cbor2.dumps({"fmt": "none", "attStmt": {}, "authData": data})), "clientDataJSON": b64(client)}}
+
+    def assert_(self, options, origin=ORIGIN):
+        self.count += 1
+        data = self._auth_data(0x05)
+        client = json.dumps({"type": "webauthn.get", "challenge": options["challenge"], "origin": origin}).encode()
+        sig = self.key.sign(data + hashlib.sha256(client).digest(), ec.ECDSA(hashes.SHA256()))
+        return {"id": b64(self.cred_id), "rawId": b64(self.cred_id), "type": "public-key", "clientExtensionResults": {},
+                "response": {"authenticatorData": b64(data), "clientDataJSON": b64(client), "signature": b64(sig)}}
+
 
 @pytest.fixture
 def env(tmp_path):
     clock = [1000.0]
-    pk = Passkeys(path=str(tmp_path / "pk.json"), clock=lambda: clock[0])
-    pk.set_password(PW)
-    return pk, FakePhone(), clock
+    pk = Passkeys(path=str(tmp_path / "pk.json"), clock=lambda: clock[0], rp_id=RP, origin=ORIGIN)
+    phone = FakePhone()
+    code = pk.create_registration_code("dev1", "celular")
+    pk.finish_registration(code, "dev1", phone.register(pk.begin_registration(code, "dev1")))
+    return pk, phone, clock
+
 
 def test_cadastro_e_aprovacao_da_sessao(env):
     pk, phone, _ = env
@@ -28,11 +57,24 @@ def test_cadastro_e_aprovacao_da_sessao(env):
     a = pk.begin_assertion("dev1", unlock_action("s1"))
     assert pk.verify_assertion(a["ticket"], "dev1", unlock_action("s1"), phone.assert_(a["options"])) is True
 
+
+def test_codigo_de_cadastro_e_de_uso_unico_e_do_aparelho(env):
+    pk, phone, _ = env
+    code = pk.create_registration_code("dev2", "tablet")
+    with pytest.raises(PasskeyError):
+        pk.begin_registration(code, "dev1")  # outro aparelho não usa o código
+    opts = pk.begin_registration(code, "dev2")
+    pk.finish_registration(code, "dev2", FakePhone().register(opts))
+    with pytest.raises(PasskeyError):
+        pk.begin_registration(code, "dev2")  # já gasto
+
+
 def test_acao_trocada_depois_do_pedido_e_recusada(env):
     pk, phone, _ = env
     a = pk.begin_assertion("dev1", unlock_action("s1"))
     with pytest.raises(PasskeyError, match="mudou"):
         pk.verify_assertion(a["ticket"], "dev1", unlock_action("OUTRA"), phone.assert_(a["options"]))
+
 
 def test_ticket_so_vale_uma_vez_e_vence(env):
     pk, phone, clock = env
@@ -46,12 +88,27 @@ def test_ticket_so_vale_uma_vez_e_vence(env):
     with pytest.raises(PasskeyError, match="expirado"):
         pk.verify_assertion(b["ticket"], "dev1", unlock_action("s1"), phone.assert_(b["options"]))
 
-def test_sem_senha_definida_nao_aprova(env):
+
+def test_assinatura_de_outra_chave_e_origem_errada_sao_recusadas(env):
     pk, phone, _ = env
-    pk.clear_password()
-    assert not pk.has_password()
+    a = pk.begin_assertion("dev1", unlock_action("s1"))
+    intruso = FakePhone()
+    intruso.cred_id = phone.cred_id  # mesmo id, chave diferente
+    with pytest.raises(PasskeyError, match="recusada"):
+        pk.verify_assertion(a["ticket"], "dev1", unlock_action("s1"), intruso.assert_(a["options"]))
+    b = pk.begin_assertion("dev1", unlock_action("s1"))
+    with pytest.raises(PasskeyError, match="recusada"):
+        pk.verify_assertion(b["ticket"], "dev1", unlock_action("s1"), phone.assert_(b["options"], origin="https://evil.test"))
+
+
+def test_aparelho_sem_digital_ou_revogado_nao_aprova(env):
+    pk, phone, _ = env
+    with pytest.raises(PasskeyError):
+        pk.begin_assertion("dev-sem-cadastro", unlock_action("s1"))
+    assert pk.revoke_device("dev1") == 1
     with pytest.raises(PasskeyError):
         pk.begin_assertion("dev1", unlock_action("s1"))
+
 
 def test_sessao_destravada_expira_por_ociosidade_e_teto_e_o_parar_trava():
     t = [0.0]
@@ -70,6 +127,7 @@ def test_sessao_destravada_expira_por_ociosidade_e_teto_e_o_parar_trava():
     t[0] = 5000
     assert not u.is_unlocked("s3", "dev1")  # ocioso
 
+
 # ---- rotas ----
 @pytest.fixture
 def api(tmp_path, monkeypatch):
@@ -77,16 +135,21 @@ def api(tmp_path, monkeypatch):
 
     from app.api import routes
     from app.main import app
-    pk = Passkeys(path=str(tmp_path / "pk.json"))
+    pk = Passkeys(path=str(tmp_path / "pk.json"), rp_id=RP, origin=ORIGIN)
     monkeypatch.setattr(routes, "passkeys", pk)
     monkeypatch.setattr(routes, "unlocks", SessionUnlocks())
     who = {"id": "dev1"}
     monkeypatch.setattr(routes.device_auth, "verify_token", lambda t: who["id"])
     return TestClient(app), pk, routes, who
 
+
 def _cadastra(c, pk):
-    pk.set_password(PW)
-    return FakePhone()
+    phone = FakePhone()
+    code = pk.create_registration_code("dev1", "celular")
+    opts = c.post("/passkey/register/begin", json={"code": code}).json()
+    assert c.post("/passkey/register/finish", json={"code": code, "credential": phone.register(opts)}).status_code == 200
+    return phone
+
 
 def test_rota_fluxo_completo_cadastro_destrava_e_parar_nao_trava(api):
     c, pk, routes, _ = api
@@ -100,6 +163,7 @@ def test_rota_fluxo_completo_cadastro_destrava_e_parar_nao_trava(api):
     c.post("/stop")
     assert c.get("/passkey/status?session=s1").json()["unlocked"] is True  # decisão do usuário (2026-10-20): Parar não pede digital de novo
 
+
 def test_rota_nao_destrava_com_assinatura_de_outra_conversa(api):
     c, pk, _, _ = api
     phone = _cadastra(c, pk)
@@ -109,16 +173,19 @@ def test_rota_nao_destrava_com_assinatura_de_outra_conversa(api):
     assert r.status_code == 403
     assert c.get("/passkey/status?session=s2").json()["unlocked"] is False
 
+
 def test_rota_exige_aparelho_pareado(api):
     c, _, routes, who = api
     who["id"] = None
     assert c.get("/passkey/status").status_code == 403
     assert c.post("/passkey/unlock/begin", json={"session": "s1"}).status_code == 403
 
+
 # ---- /terminal/run ----
 def _destrava(c, pk, phone, session="s1"):
     a = c.post("/passkey/unlock/begin", json={"session": session}).json()
     assert c.post("/passkey/unlock/finish", json={"session": session, "ticket": a["ticket"], "credential": phone.assert_(a["options"])}).status_code == 200
+
 
 def test_terminal_so_roda_com_a_conversa_destravada(api, monkeypatch, tmp_path):
     from app.core.config import settings
@@ -132,6 +199,7 @@ def test_terminal_so_roda_com_a_conversa_destravada(api, monkeypatch, tmp_path):
     r = c.post("/terminal/run", json=body)
     assert r.status_code == 200 and "ola-mundo" in r.text and "[saiu com código 0]" in r.text
     assert c.post("/terminal/run", json={**body, "session": "s2"}).status_code == 403  # outra conversa continua travada
+
 
 def test_terminal_comando_de_risco_pede_digital_de_novo_ligada_ao_texto(api, monkeypatch, tmp_path):
     from app.core.config import settings
@@ -153,12 +221,14 @@ def test_terminal_comando_de_risco_pede_digital_de_novo_ligada_ao_texto(api, mon
     assert r3.status_code == 200 and "[saiu com código" in r3.text
     assert c.post("/terminal/run", json={**body, "ticket": ch2["ticket"], "credential": cred}).status_code in (403, 409)  # sem reuso
 
+
 def test_terminal_bloqueado_nem_com_digital(api):
     c, pk, _, _ = api
     phone = _cadastra(c, pk)
     _destrava(c, pk, phone)
     r = c.post("/terminal/run", json={"session": "s1", "target": "pc", "command": "rm -rf /"})
     assert r.status_code == 400 and "barrado" in r.json()["detail"]
+
 
 def test_terminal_gemini_exige_digital_e_devolve_so_texto(api, monkeypatch):
     c, pk, routes, _ = api
@@ -172,6 +242,7 @@ def test_terminal_gemini_exige_digital_e_devolve_so_texto(api, monkeypatch):
     _destrava(c, pk, phone)
     r = c.post("/terminal/gemini", json=body)
     assert r.status_code == 200 and r.json()["resposta"] == "um loop repete"
+
 
 # ---- digital nas ações sensíveis (needs_unlock) ----
 def test_acao_sensivel_com_digital_cadastrada_so_roda_em_conversa_destravada(api, monkeypatch):
@@ -205,6 +276,7 @@ def test_acao_sensivel_com_digital_cadastrada_so_roda_em_conversa_destravada(api
     done = asyncio.run(reg.confirm("chat1", "dev1"))
     assert done["result"]["ok"] and ran == ["oi"]
 
+
 def test_aprovacao_pela_rota_pede_digital_e_depois_aprova(api, monkeypatch):
     from app.services import tools as tools_mod
     from app.services.agent import agent
@@ -231,9 +303,11 @@ def test_aprovacao_pela_rota_pede_digital_e_depois_aprova(api, monkeypatch):
     finally:
         object.__setattr__(tool, "handler", original)
 
+
 def test_sem_digital_cadastrada_o_confirmo_continua_valendo(monkeypatch):
     from app.core import passkey
     assert passkey.gate_active() is False  # conftest: arquivo de digitais vazio => ninguém ficaria sem acesso
+
 
 def test_aparelho_so_revoga_a_si_mesmo(api, monkeypatch):
     c, _, routes, who = api
@@ -243,6 +317,7 @@ def test_aparelho_so_revoga_a_si_mesmo(api, monkeypatch):
     assert c.post("/auth/devices/dev1/revoke").status_code == 200 and revoked == ["dev1"]
     who["id"] = None  # segredo local do PC / CLI: revoga qualquer um
     assert c.post("/auth/devices/outro-aparelho/revoke").status_code == 200
+
 
 def test_outro_aparelho_nao_aprova_acao_que_exige_digital_de_conversa_destravada_por_um_terceiro(api, monkeypatch):
     from app.core.security import confirmations
@@ -271,6 +346,7 @@ def test_outro_aparelho_nao_aprova_acao_que_exige_digital_de_conversa_destravada
     finally:
         object.__setattr__(tool, "handler", original)
 
+
 def test_supervisao_ligada_avisa_nas_maquinas(api, monkeypatch):
     import asyncio
 
@@ -288,6 +364,7 @@ def test_supervisao_ligada_avisa_nas_maquinas(api, monkeypatch):
     asyncio.run(asyncio.sleep(0))
     assert {d for d, _ in sent} <= {"pc", "notebook"}
 
+
 # ---- digital ao abrir o app (desbloqueio por aparelho) e aprovação automática ----
 def test_desbloqueio_por_aparelho_herdado_por_conversas_novas_e_travado_ao_sair():
     t = [0.0]
@@ -300,6 +377,7 @@ def test_desbloqueio_por_aparelho_herdado_por_conversas_novas_e_travado_ao_sair(
     assert u.lock_device("d1") == 2 and not u.device_unlocked("d1") and not u.is_unlocked("s1", "d1")
     assert u.attach("s3", "d1") is False                       # app saiu da tela: precisa da digital de novo
 
+
 def test_rotas_attach_e_lock_device(api):
     c, pk, routes, _ = api
     phone = _cadastra(c, pk)
@@ -309,6 +387,7 @@ def test_rotas_attach_e_lock_device(api):
     assert c.get("/passkey/status?session=nova").json()["unlocked"] is True
     assert c.post("/passkey/lock-device").json() == {"locked": 2}
     assert c.get("/passkey/status?session=nova").json()["unlocked"] is False and c.get("/passkey/status?session=s1").json()["unlocked"] is False
+
 
 def test_aprovacao_automatica_so_com_aparelho_destravado_e_comando_de_baixo_risco(api, monkeypatch):
     import asyncio
@@ -351,6 +430,7 @@ def test_aprovacao_automatica_so_com_aparelho_destravado_e_comando_de_baixo_risc
             object.__setattr__(reg.get(n), "handler", h)
         current_device.set(None)
 
+
 # ---- /visao (sessão remota do Claude Code): mesma trava do terminal ----
 def test_visao_exige_pareamento_e_digital(api):
     c, pk, _, who = api
@@ -367,31 +447,26 @@ def test_visao_exige_pareamento_e_digital(api):
     assert c.post("/visao/stop", json=body).status_code == 200            # parar nunca exige digital
 
 
-# ---- senha: erro, espera crescente, tamanho e armazenamento ----
-def test_senha_errada_e_recusada_e_consome_o_ticket(env):
-    pk, phone, _ = env
-    a = pk.begin_assertion("dev1", unlock_action("s1"))
-    with pytest.raises(PasskeyError, match="incorreta"):
-        pk.verify_assertion(a["ticket"], "dev1", unlock_action("s1"), FakePhone("errada").assert_(a["options"]))
-    with pytest.raises(PasskeyError, match="expirado"):
-        pk.verify_assertion(a["ticket"], "dev1", unlock_action("s1"), phone.assert_(a["options"]))   # o mesmo ticket não vale de novo
-
-
-def test_erros_seguidos_geram_espera_que_recusa_ate_a_senha_certa(env):
-    pk, _, clock = env
-    for _ in range(5):
-        assert pk.check_password("errada") is False
-    with pytest.raises(PasskeyError, match="Espere"):
-        pk.check_password(PW)
-    clock[0] += 31
-    assert pk.check_password(PW) is True
-    assert pk.check_password("errada") is False   # o contador recomeça depois do acerto
-
-
-def test_senha_curta_e_recusada_e_o_arquivo_nao_guarda_a_senha(tmp_path):
-    pk = Passkeys(path=str(tmp_path / "s.json"))
+# ---- 1º cadastro sem passo no PC (a digital/senha do próprio telefone é exigida pelo sistema) ----
+def test_primeiro_cadastro_sem_codigo_e_o_segundo_exige_codigo_do_pc(tmp_path):
+    clock = [1000.0]
+    pk = Passkeys(path=str(tmp_path / "pk.json"), clock=lambda: clock[0], rp_id=RP, origin=ORIGIN)
+    phone = FakePhone()
+    pk.finish_registration(None, "novo", phone.register(pk.begin_registration(None, "novo", True, "celular app novo")))
+    assert pk.has_credential("novo") and pk.credentials("novo")[0]["name"] == "celular app novo"
+    with pytest.raises(PasskeyError, match="já tem digital"):
+        pk.begin_registration(None, "novo")          # já cadastrado: outra digital só com código do PC
+    assert not pk.has_credential("outro")             # o cadastro de um aparelho não vale para outro
+    opts = pk.begin_registration(None, "outro")
     with pytest.raises(PasskeyError):
-        pk.set_password("123")
-    pk.set_password("minha-senha-longa")
-    assert "minha-senha-longa" not in (tmp_path / "s.json").read_text()
-    assert pk.check_password("minha-senha-longa") and not pk.check_password("outra")
+        pk.finish_registration(None, "novo", FakePhone().register(opts))   # o desafio do "outro" não serve a "novo"
+
+
+def test_rota_cadastro_sem_codigo_ja_destrava_a_conversa(api):
+    c, pk, routes, _ = api
+    phone = FakePhone()
+    opts = c.post("/passkey/register/begin", json={"platform": True}).json()
+    r = c.post("/passkey/register/finish", json={"session": "s9", "credential": phone.register(opts)})
+    assert r.status_code == 200 and r.json()["unlocked"] is True
+    assert c.get("/passkey/status?session=s9").json() == {"registered": True, "unlocked": True}
+    assert c.post("/passkey/register/begin", json={}).status_code == 400   # 2ª vez sem código do PC: recusado

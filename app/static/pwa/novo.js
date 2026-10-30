@@ -195,39 +195,42 @@ async function pollJobs() {
 }
 setInterval(pollJobs, 6000);
 
-// ---------------------------------------------------------------- trava por senha (ou PIN; no celular o preenchimento automático usa a digital do aparelho)
-const lockEl = $("lock"), lockForm = $("lockForm"), lockPw = $("lockPw");
+// ---------------------------------------------------------------- trava pela digital/senha do próprio aparelho (WebAuthn; 1ª vez cadastra sozinho)
+const lockEl = $("lock");
 let locked = false, authBusy = false, hasPasskey = false, unlockWaiters = [];
 try { hasPasskey = localStorage.getItem("jarvis.haspk") === "1"; } catch (e) {}
-function released() { locked = false; lockMsg(""); lockPw.value = ""; lockEl.hidden = true; unlockWaiters.splice(0).forEach((f) => f()); }
+function released() { locked = false; lockMsg(""); lockEl.hidden = true; unlockWaiters.splice(0).forEach((f) => f()); }
 function showLock() { locked = true; lockEl.hidden = false; if (liveOn) stopLive(); }
-async function tryUnlock() {   // o app aberto/voltando à tela: só põe o foco no campo (o preenchimento automático oferece a digital do celular)
-  if (!hasPasskey) { await bootLock(); return; }
-  setTimeout(() => lockPw.focus(), 60);
+function lockError(e) {
+  const n = (e && e.name) || "";
+  if (n === "NotAllowedError" || n === "AbortError") return "Toque no ícone e confirme com a digital ou a senha do celular.";
+  if (n === "NotSupportedError" || n === "SecurityError") return "Este navegador não liberou a digital aqui (precisa ser o endereço HTTPS do Jarvis).";
+  return (e && e.message) || "Não consegui destravar. Toque para tentar de novo.";
+}
+async function tryUnlock() {   // o sistema do celular pede a digital (ou o padrão/PIN); na 1ª vez cadastra o aparelho no mesmo gesto
+  if (authBusy) return;
+  authBusy = true; $("lockBtn").disabled = true;
+  try {
+    await jarvisPasskey.unlock(session);
+    hasPasskey = true; try { localStorage.setItem("jarvis.haspk", "1"); } catch (e) {}
+    released();
+  } catch (e) { lockMsg(lockError(e)); }
+  finally { authBusy = false; $("lockBtn").disabled = false; }
 }
 $("lockBtn").addEventListener("click", tryUnlock);
-lockForm.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  if (authBusy || !lockPw.value) return;
-  if (!hasPasskey) { await bootLock(); if (!hasPasskey) return; }
-  authBusy = true; lockForm.querySelector("button").disabled = true; lockMsg("");
-  try { await jarvisPasskey.unlockWith(session, lockPw.value); released(); }
-  catch (err) { lockMsg(err.message || "Não consegui destravar."); lockPw.value = ""; lockPw.focus(); }
-  finally { authBusy = false; lockForm.querySelector("button").disabled = false; }
-});
 const whenUnlocked = () => (locked ? new Promise((r) => unlockWaiters.push(r)) : Promise.resolve());
 function lockNow() {
-  if (!hasPasskey || authBusy || DEMO) return;
+  if (authBusy || DEMO) return;
   showLock(); fetch("/passkey/lock-device", { method: "POST", keepalive: true }).catch(() => {});
 }
 document.addEventListener("visibilitychange", async () => {
   if (document.hidden) { stopLive(); lockNow(); return; }
-  if (locked) tryUnlock();
+  if (locked && !authBusy) tryUnlock();
   await whenUnlocked(); if (mode === "voice") wake(); pollJobs();
 });
 addEventListener("pagehide", lockNow);
-async function revalidateLock() {
-  if (DEMO || !hasPasskey || locked || authBusy) return;
+async function revalidateLock() {   // o servidor reiniciou ou o desbloqueio venceu: pede de novo
+  if (DEMO || locked || authBusy) return;
   try {
     const st = await jarvisPasskey.status(session);
     if (st.unlocked) return;
@@ -237,16 +240,9 @@ async function revalidateLock() {
 }
 async function bootLock() {
   if (DEMO) return;
-  if (hasPasskey) showLock();   // nunca mostra o app aberto antes da senha
-  try {
-    const st = await jarvisPasskey.status(session);
-    if (typeof st.registered !== "boolean") throw new Error("sem resposta");   // 401/erro: NÃO conta como "sem senha"
-    hasPasskey = st.registered;
-    try { localStorage.setItem("jarvis.haspk", hasPasskey ? "1" : "0"); } catch (e) {}
-    showLock();   // SEMPRE pede a senha ao abrir, mesmo que o servidor ainda ache o aparelho liberado
-    if (hasPasskey) { lockMsg(""); setTimeout(() => lockPw.focus(), 60); }
-    else lockMsg("Ainda não há senha. No PC: scripts/parear.sh --senha");
-  } catch (e) { showLock(); lockMsg("Sem resposta do Jarvis. Toque no cadeado para tentar de novo."); }   // na dúvida, fica travado
+  showLock();   // nunca mostra o app aberto antes da digital/senha
+  try { await fetch("/passkey/lock-device", { method: "POST" }); } catch (e) {}   // abrir o app SEMPRE pede de novo, mesmo que o servidor ainda ache o aparelho liberado
+  await tryUnlock();
 }
 
 // ---------------------------------------------------------------- partida

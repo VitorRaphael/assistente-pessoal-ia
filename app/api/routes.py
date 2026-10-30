@@ -129,6 +129,17 @@ def _device_of(request: Request) -> str:
     return device
 
 
+class PasskeyRegisterBegin(BaseModel):
+    code: str | None = Field(default=None, min_length=8, max_length=80)   # sem código = o aparelho pareado cadastra a própria digital (1ª vez)
+    platform: bool = True   # False: PC sem leitor de digital próprio (aceita outro dispositivo/chave)
+
+
+class PasskeyRegisterFinish(BaseModel):
+    code: str | None = Field(default=None, min_length=8, max_length=80)
+    session: str | None = Field(default=None, min_length=1, max_length=80)   # a conversa a destravar (o cadastro já provou a presença)
+    credential: dict
+
+
 class PasskeySession(BaseModel):
     session: str = Field(min_length=1, max_length=80)
 
@@ -136,6 +147,28 @@ class PasskeySession(BaseModel):
 class PasskeyUnlockFinish(PasskeySession):
     ticket: str = Field(min_length=8, max_length=80)
     credential: dict
+
+
+@router.post("/passkey/register/begin")
+async def passkey_register_begin(req: PasskeyRegisterBegin, request: Request):
+    device = _device_of(request)
+    name = next((d["name"] for d in device_auth.devices() if d["id"] == device), "aparelho")
+    try:
+        return passkeys.begin_registration(req.code, device, req.platform, name)
+    except PasskeyError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.post("/passkey/register/finish")
+async def passkey_register_finish(req: PasskeyRegisterFinish, request: Request):
+    device = _device_of(request)
+    try:
+        out = passkeys.finish_registration(req.code, device, req.credential)
+    except PasskeyError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if req.session:
+        unlocks.unlock(req.session, device)   # cadastrou agora, com a digital/senha do telefone: já está destravado (sem pedir de novo)
+    return {**out, "unlocked": bool(req.session)}
 
 
 @router.get("/passkey/status")
