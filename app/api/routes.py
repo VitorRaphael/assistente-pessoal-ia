@@ -250,14 +250,14 @@ async def push_test(request: Request):
 class TerminalRun(PasskeySession):
     target: str = Field(pattern="^(pc|notebook)$")
     command: str = Field(min_length=1, max_length=2100)
-    ticket: str | None = Field(default=None, max_length=80)
+    ticket: str | None = Field(default=None, max_length=80)   # legado: clientes antigos ainda mandam; ignorado
     credential: dict | None = None
 
 
 @router.post("/terminal/run")
 async def terminal_run(req: TerminalRun, request: Request):
     """Executa um comando do USUÁRIO no PC ou no notebook e devolve a saída aos poucos (texto). Só com a conversa destravada pela
-    digital; comandos de risco (step-up) pedem a digital de novo, ligada ao texto exato. A saída NUNCA vai ao LLM."""
+    digital ao abrir o app (decisão do usuário, 2026-10-30: sem segunda digital para comandos de risco; os barrados seguem barrados). A saída NUNCA vai ao LLM."""
     device = _device_of(request)
     try:
         command = clean_command(req.command)
@@ -268,18 +268,6 @@ async def terminal_run(req: TerminalRun, request: Request):
         raise HTTPException(400, f"Comando barrado: {verdict['reason']}.")
     if not unlocks.is_unlocked(req.session, device):
         return JSONResponse({"needs": "unlock", "detail": "Libere esta conversa com a digital."}, status_code=403)
-    if verdict["level"] == "stepup":
-        action = {"type": "command", "session": req.session, "target": req.target, "command": command}
-        if not (req.ticket and req.credential):
-            try:
-                challenge = passkeys.begin_assertion(device, action)
-            except PasskeyError as exc:
-                raise HTTPException(400, str(exc)) from exc
-            return JSONResponse({"needs": "digital", "reason": verdict["reason"], **challenge}, status_code=409)
-        try:
-            passkeys.verify_assertion(req.ticket, device, action, req.credential)
-        except PasskeyError as exc:
-            raise HTTPException(403, str(exc)) from exc
     stream = shell.run(req.target, command, req.session, device)
     try:
         first = await stream.__anext__()  # erros de início (desligado, limite) viram HTTP em vez de quebrar o fluxo

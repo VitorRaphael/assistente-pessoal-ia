@@ -22,9 +22,8 @@ ordem pelo celular → o PC trabalha sozinho → aviso push ao terminar → o us
 - **Uma única restrição: a digital (ou senha do aparelho) ao iniciar o app.** Destravado, o app comanda o computador sem novas confirmações do usuário.
 - O que continua valendo, por ser do servidor e não do app: pareamento por aparelho, token que vence às 04:00, revogação de aparelho pelo PC, auditoria e `shell.BLOCKED`.
 - **Risco aceito pelo usuário:** com o app aberto e destravado, qualquer pedido vale. Celular perdido: revogar o aparelho pelo PC.
-- **Diferença para o código atual (a ajustar quando o usuário pedir):** hoje ações irreversíveis pedem "confirmo" falado e comandos de risco pedem a digital de novo ([[Seguranca-Terminal]]). Isso ainda NÃO foi mudado.
+- **Feito em 2026-10-30:** o app destravado já rodava as ferramentas do chat sem cartão nem "confirmo" (`trust_unlocked_device`, desde 20/10); faltava a 2ª digital dos comandos de risco ("step-up") em `POST /terminal/run`, agora removida (`ticket`/`credential` ignorados). Comandos barrados (`blocked`) seguem barrados. Teste: `test_terminal_comando_de_risco_roda_sem_segunda_digital`. O front (`app.js`, ramo 409) ficou como código morto inofensivo.
 
 ## Pendências
-1. Implementar a política acima (retirar as confirmações extras do app destravado) em tarefa própria, com testes.
-2. Aviso push "terminou, quer aprovar?" e tela de aprovação do resultado.
-3. Definir o que acontece se o PC dormir ou cair (disponibilidade).
+1. Aviso push "terminou, quer aprovar?" e tela de aprovação do resultado.
+2. Definir o que acontece se o PC dormir ou cair (disponibilidade).
