@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import tomllib
@@ -164,16 +165,22 @@ def iniciar(pasta: Path) -> Path:
     return destino
 
 
+def _instalado(exe: str) -> bool:
+    """Procura no PATH e também em ~/.local/bin (o atalho do menu não herda o PATH do terminal)."""
+    extra = os.pathsep.join([str(Path.home() / ".local" / "bin"), "/usr/local/bin"])
+    return shutil.which(exe) is not None or shutil.which(exe, path=extra) is not None
+
+
 def sem_programas_ausentes(b: Bancada) -> tuple[Bancada, list[str]]:
     """Raia cujo programa não está instalado (ex.: `agy` no notebook) passa a usar o `claude`, com as mesmas travas de só leitura.
     Devolve também os avisos. Sem o claude também, a raia fica como está (a mesa mostra "parado")."""
     avisos, raias = [], []
     for r in b.raias:
         exe = (r.programa.split() or ["bash"])[0]
-        if shutil.which(exe) is None and shutil.which("claude") is not None and r.cli in ("agy", "gemini"):
+        if not _instalado(exe) and _instalado("claude") and r.cli in ("agy", "gemini"):
             avisos.append(f"'{exe}' não está instalado: a raia {r.titulo} vai usar o claude")
             r = replace(r, programa="claude", argumentos=(), modo=r.modo or "acceptEdits")
-        elif shutil.which(exe) is None:
+        elif not _instalado(exe):
             avisos.append(f"'{exe}' não está instalado: a raia {r.titulo} não vai abrir")
         raias.append(r)
     return replace(b, raias=tuple(raias)), avisos

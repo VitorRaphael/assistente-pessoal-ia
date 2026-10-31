@@ -5,5 +5,5 @@ set -euo pipefail
 RAIZ="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 export PYTHONPATH="$RAIZ${PYTHONPATH:+:$PYTHONPATH}"
 # O tmux ignora `-e PATH=...`: o painel novo herda o PATH do cliente tmux. Por isso o PATH das raias vem daqui.
-export PATH="$RAIZ/scripts:$PATH"
+export PATH="$RAIZ/scripts:$HOME/.local/bin:$PATH"   # ~/.local/bin: onde ficam o agy e o claude (atalho do menu não herda o PATH do terminal)
 exec "$RAIZ/venv/bin/python" -m app.bancada "$@"

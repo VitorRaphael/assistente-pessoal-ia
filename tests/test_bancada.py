@@ -499,11 +499,17 @@ def test_bordas_com_fundo_preto_e_guia_de_uso(mesa, capsys):
 def test_programa_ausente_vira_claude_com_aviso_e_pasta_inexistente_e_recusada(bancada, monkeypatch, capsys, tmp_path):
     from app.bancada import config as cfg
 
-    monkeypatch.setattr(cfg.shutil, "which", lambda x: None if x == "agy" else "/usr/bin/" + x)
+    monkeypatch.setattr(cfg.shutil, "which", lambda x, path=None: None if x == "agy" else "/usr/bin/" + x)
     b, avisos = cfg.sem_programas_ausentes(bancada)
     assert [r.cli for r in b.raias] == ["claude"] * 4 and len(avisos) == 2 and "agy" in avisos[0]
     assert not b.raia("revisao").pode_editar          # a trava de só leitura continua
-    monkeypatch.setattr(cfg.shutil, "which", lambda x: "/usr/bin/" + x)
+    monkeypatch.setattr(cfg.shutil, "which", lambda x, path=None: "/usr/bin/" + x)
     assert cfg.sem_programas_ausentes(bancada)[1] == []
     assert main(["abrir", str(tmp_path / "caminho" / "do" / "projeto")]) == 1
     assert "não existe" in capsys.readouterr().err
+
+
+def test_painel_compacto_deixa_o_resto_para_as_raias():
+    from app.bancada.mesa import ALTURA_PAINEL
+
+    assert ALTURA_PAINEL <= 6   # cartões 4 + botões/comando 1 + mensagem 1

@@ -35,13 +35,11 @@ class Cartao(Static):
         tokens = ""
         if s.tokens:
             tokens = f"  [#6c6c6c]↑{curto(s.tokens['entrada'])} ↓{curto(s.tokens['saida'])}[/]"
-        if s.cota and s.cota[0] >= 80:
-            tokens += f"  [#ff5f5f]⛽ {s.cota[0]}%[/]"
-        linha3 = s.resumo or ("só leitura" if not r.pode_editar else "escreve no projeto")
+        cota = f"  [#ff5f5f]⛽ {s.cota[0]}%[/]" if s.cota and s.cota[0] >= 80 else ""
+        extra = s.resumo or tokens.strip() or ("só leitura" if not r.pode_editar else "escreve")
         self.update(
             f"[bold #5fafff]{r.icone} {s.numero}[/] [bold]{r.titulo}[/] [#6c6c6c]{r.cli}[/]{olho}\n"
-            f"[{cor}]{est.ICONE.get(s.estado, '·')} {s.estado}[/] [#6c6c6c]{_tempo(agora - s.desde)}[/]{fila}{retida}{tokens}\n"
-            f"[#8a8a8a]{linha3}[/]"
+            f"[{cor}]{est.ICONE.get(s.estado, '·')} {s.estado}[/] [#6c6c6c]{_tempo(agora - s.desde)}[/]{fila}{retida}{cota}  [#8a8a8a]{extra}[/]"
         )
         for nivel in ("alerta", "trabalhando", "pronto"):
             self.set_class(self._nivel(s) == nivel, nivel)
@@ -55,8 +53,8 @@ class PainelApp(App):
     TITLE = "Jarvis · Bancada"
     CSS = """
     Screen { background: #000000; color: #b2b2b2; }
-    #raias { height: 5; }
-    Cartao { width: 1fr; height: 5; border: round #262626; padding: 0 1; background: #000000; }
+    #raias { height: 4; }
+    Cartao { width: 1fr; height: 4; border: round #262626; padding: 0 1; background: #000000; text-wrap: nowrap; text-overflow: ellipsis; }
     Cartao.trabalhando { border: round #ffd75f; }
     Cartao.pronto { border: round #3a3a3a; }
     Cartao.alerta { border: heavy #ff5f5f; }
@@ -65,7 +63,7 @@ class PainelApp(App):
     #barra Button:hover { background: #303030; }
     #barra Button.-primary { background: #1d3b5a; color: #5fafff; }
     #linha { width: 1fr; height: 1; color: #6c6c6c; padding: 0 1; }
-    #cmd { height: 1; border: none; background: #0b0b0b; color: #d0d0d0; padding: 0 1; }
+    #cmd { width: 1fr; height: 1; border: none; background: #0b0b0b; color: #d0d0d0; padding: 0 1; }
     #cmd:focus { border: none; background: #121212; }
     """
 
@@ -81,8 +79,8 @@ class PainelApp(App):
         with Horizontal(id="barra"):
             yield Button("◎ Tarefa", id="b-tarefa", variant="primary", compact=True)
             yield Button("? Como usar", id="b-ajuda", compact=True)
-            yield Static(f"◉ Jarvis · {self.mesa.b.nome} — digite ? para a lista de comandos", id="linha")
-        yield Input(placeholder="comando (? ajuda) — ex.: d o teste quebrou com KeyError", id="cmd")
+            yield Input(placeholder="comando (? lista) — ex.: d o teste quebrou com KeyError", id="cmd")
+        yield Static(f"◉ Jarvis · {self.mesa.b.nome}", id="linha")
 
     def on_mount(self) -> None:
         self.set_interval(1.0, self._volta)

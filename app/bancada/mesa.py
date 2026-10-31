@@ -27,7 +27,7 @@ from .uso import tokens_por_raia
 
 REPO = Path(__file__).resolve().parents[2]
 BIN = REPO / "scripts" / "bancada"
-ALTURA_PAINEL = 9
+ALTURA_PAINEL = 6   # cartões (4) + botões/comando (1) + mensagem (1): o resto da tela é das raias
 _FERRAMENTAS_DE_ESCRITA = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 
 # Tema escuro (decisão do usuário: desktop preto, ícone pequeno com "Jarvis" no canto superior esquerdo).

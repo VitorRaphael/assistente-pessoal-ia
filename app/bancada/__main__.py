@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -73,8 +74,17 @@ def cmd_abrir(args) -> int:
     if SOCKET in os.environ.get("TMUX", ""):
         mesa.t.cmd("switch-client", "-t", f"={mesa.sessao}")
         return 0
-    os.execvp("tmux", ["tmux", "-L", SOCKET, "attach-session", "-t", f"={mesa.sessao}"])
-    return 0
+    # Fundo do terminal preto enquanto a mesa está aberta (acaba com o roxo do tema na barra e nas bordas); volta ao sair.
+    tty = sys.stdout.isatty()
+    if tty:
+        sys.stdout.write("\033]11;#000000\007")
+        sys.stdout.flush()
+    try:
+        return subprocess.run(["tmux", "-L", SOCKET, "attach-session", "-t", f"={mesa.sessao}"]).returncode
+    finally:
+        if tty:
+            sys.stdout.write("\033]111\007")
+            sys.stdout.flush()
 
 
 def cmd_painel(args) -> int:
