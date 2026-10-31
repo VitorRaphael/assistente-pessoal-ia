@@ -165,3 +165,6 @@ Dizer "abrir mesa de trabalho" ao Jarvis do celular abre a Bancada na tela do PC
 ### Ajustes de interface (2026-10-31)
 - Bordas entre as raias com fundo preto (antes o tmux usava o fundo do tema do terminal, roxo no Ubuntu).
 - O painel do topo ganhou dois botões: **◎ Tarefa** (abre o popup de tarefa) e **? Como usar** (abre o guia `bancada ajuda`). Atalho do guia: `C-b ?`. O comando `t objetivo || critério` continua valendo.
+
+### Nomes das raias (2026-10-31, decisão do usuário)
+1 **Conversar** (era Pesquisa, agy, só lê) · 2 **Trabalhar** (era Edição, claude, única que escreve) · 3 **Erros** (era Desvios, claude) · 4 **Conferir** (era Revisão, agy, só lê). Só o título mudou: os ids internos (`pesquisa`, `edicao`, `desvios`, `revisao`) seguem iguais, então `bancada enviar --para edicao` continua valendo, e a raia também responde pelo número ou pelo título novo. Projetos que já copiaram o modelo (`bancada iniciar`) mantêm os nomes antigos no próprio `.bancada/bancada.toml` até serem editados.

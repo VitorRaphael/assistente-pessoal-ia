@@ -285,7 +285,7 @@ def montar_parser() -> argparse.ArgumentParser:
     s.add_argument("--de-painel", dest="de_painel")
     s.add_argument("--interativo", action="store_true")
     s.add_argument("texto", nargs="*")
-    s = novo("desvio", cmd_desvio, "manda um erro lateral para a raia Desvios, com o fim da tela de origem")
+    s = novo("desvio", cmd_desvio, "manda um erro lateral para a raia Erros, com o fim da tela de origem")
     s.add_argument("--de-painel", dest="de_painel")
     s.add_argument("texto", nargs="*")
     s = novo("passar", cmd_passar, "passa o bastão de uma raia para outra")

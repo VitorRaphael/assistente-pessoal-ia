@@ -176,7 +176,7 @@ class Mesa:
         self.t.cmd("resize-pane", "-t", painel, "-y", str(ALTURA_PAINEL))
         for gancho in ("client-resized", "client-attached"):   # ao anexar, o tmux redimensiona a janela e o painel cresceria
             self.t.cmd("set-hook", "-t", self.t.alvo(self.sessao), gancho, f"resize-pane -t {painel} -y {ALTURA_PAINEL}")
-        self.t.cmd("select-pane", "-t", ids[min(1, len(ids) - 1)])   # começa na Edição (ou na única raia)
+        self.t.cmd("select-pane", "-t", ids[min(1, len(ids) - 1)])   # começa na raia Trabalhar (ou na única raia)
         self.diario.registrar("abriu", raias=[r.id for r in self.b.raias], pasta=pasta)
         return True
 
@@ -379,7 +379,7 @@ class Mesa:
             pass
 
     def desvio(self, nota: str, origem_painel: str = "") -> Mensagem:
-        """O usuário viu um erro lateral: vai para a raia Desvios com o fim da tela de origem; a origem não é tocada."""
+        """O usuário viu um erro lateral: vai para a raia Erros com o fim da tela de origem; a origem não é tocada."""
         alvo = self.b.raia_desvios()
         paineis = self.paineis()
         origem = (self.raia_do_painel(origem_painel, paineis) if origem_painel else None) or self.ultima_raia()

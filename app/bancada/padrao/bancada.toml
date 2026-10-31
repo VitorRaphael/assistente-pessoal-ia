@@ -20,7 +20,7 @@ limite_mensagens_hora = 20   # mais que isso, de uma IA para outra, fica retido 
 
 [[raia]]
 id = "pesquisa"
-titulo = "Pesquisa"
+titulo = "Conversar"
 icone = "◆"
 programa = "agy"
 missao = "missoes/pesquisa.md"
@@ -30,7 +30,7 @@ inicia_tarefa = true
 
 [[raia]]
 id = "edicao"
-titulo = "Edição"
+titulo = "Trabalhar"
 icone = "✎"
 programa = "claude"
 missao = "missoes/edicao.md"
@@ -42,7 +42,7 @@ inicia_tarefa = true
 
 [[raia]]
 id = "desvios"
-titulo = "Desvios"
+titulo = "Erros"
 icone = "⚑"
 programa = "claude"
 missao = "missoes/desvios.md"
@@ -53,7 +53,7 @@ papel = "desvios"
 
 [[raia]]
 id = "revisao"
-titulo = "Revisão"
+titulo = "Conferir"
 icone = "✓"
 programa = "agy"
 missao = "missoes/revisao.md"

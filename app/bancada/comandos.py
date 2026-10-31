@@ -12,14 +12,14 @@ AJUDA = ("d <texto> desvio · m <raia> <texto> mensagem · b <de> <para> [nota] 
 GUIA = """COMO USAR A MESA DE TRABALHO
 
 A ideia: cada raia tem UMA missão, para você não perder o foco.
-  1 Pesquisa  (só lê)   procura o que a Edição precisa saber
-  2 Edição    (escreve) a única raia que altera o projeto
-  3 Desvios   (escreve) recebe os erros laterais, sem tirar você da Edição
-  4 Revisão   (só lê)   confere o que a Edição fez
+  1 Conversar (só lê)   pesquisa e conversa para achar o que a raia Trabalhar precisa saber
+  2 Trabalhar (escreve) a única raia que altera os arquivos do projeto
+  3 Erros     (escreve) recebe os erros laterais, sem tirar você da raia Trabalhar
+  4 Conferir  (só lê)   confere o que a raia Trabalhar fez
 
 ATALHOS (aperte Ctrl+b, solte, e depois a tecla)
-  d  Desvio: manda um erro para a raia Desvios, com o fim da tela de onde você está
-  t  Tarefa: define objetivo e critério; a Pesquisa e a Edição começam, a Revisão entra depois
+  d  Desvio: manda um erro para a raia Erros, com o fim da tela de onde você está
+  t  Tarefa: define objetivo e critério; Conversar e Trabalhar começam, Conferir entra depois
   m  Mensagem para uma raia
   b  Bastão: passa o trabalho de uma IA para outra (ex.: a cota de uma acabou)
   e  Entrega as mensagens que ficaram na fila
@@ -31,7 +31,7 @@ CORES DA BORDA
 
 DICAS
   - Um erro lateral? Use o Desvio e continue onde estava; o resultado volta como mensagem.
-  - A tarefa só fica pronta quando a Revisão disser que está.
+  - A tarefa só fica pronta quando a raia Conferir disser que está.
   - Se uma raia pedir permissão, você decide: a mesa nunca aprova sozinha.
   - Cota do Claude acima de 80% aparece na borda; passe o bastão para a raia do agy.
   - Para encerrar tudo, rode: bancada fechar (fechar só a janela mantém as raias vivas).

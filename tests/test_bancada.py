@@ -186,7 +186,7 @@ def test_uma_linha_nunca_tem_quebra_e_respeita_limite():
 def test_config_padrao_tem_quatro_raias_e_resolve_referencias(bancada):
     assert [r.id for r in bancada.raias] == ["pesquisa", "edicao", "desvios", "revisao"]
     assert [r.cli for r in bancada.raias] == ["agy", "claude", "claude", "agy"]   # revisora ≠ editora
-    assert bancada.raia("2").id == "edicao" and bancada.raia("Revisão").id == "revisao"
+    assert bancada.raia("2").id == "edicao" and bancada.raia("Conferir").id == "revisao"
     assert bancada.raia_desvios().id == "desvios"
     assert "ÚNICA raia que escreve" in bancada.raia("edicao").missao
     with pytest.raises(ConfigError):
@@ -248,7 +248,7 @@ def test_correio_curta_digitada_longa_vira_arquivo(tmp_path):
     assert not curta.arquivo and longa.arquivo.startswith(".bancada/correio/")
     corpo = (tmp_path / longa.arquivo).read_text()
     assert "linha 2" in corpo
-    assert "\n" not in linha_de_entrega(longa, "Pesquisa") and longa.arquivo in linha_de_entrega(longa, "Pesquisa")
+    assert "\n" not in linha_de_entrega(longa, "Conversar") and longa.arquivo in linha_de_entrega(longa, "Conversar")
     assert [m.id for m in c.pendentes()] == [curta.id, longa.id]
 
 
@@ -290,7 +290,7 @@ def test_mensagem_de_ia_espera_o_usuario_sair_da_raia(mesa):
     assert mesa.t.digitado == []                                     # o usuário está na Edição
     assert any(c[0] == "display-message" for c in mesa.t.comandos)  # mas é avisado
     mesa.entregar_pendentes(forcar_painel="%2")                     # C-b e
-    assert mesa.t.digitado[0][1].startswith("[Jarvis · mensagem de Pesquisa]")
+    assert mesa.t.digitado[0][1].startswith("[Jarvis · mensagem de Conversar]")
 
 
 def test_mensagem_de_ia_nao_atropela_rascunho(mesa):
@@ -318,7 +318,7 @@ def test_desvio_leva_o_erro_e_nao_toca_a_origem(mesa):
 def test_desvio_sem_origem_usa_a_ultima_raia_vista(mesa):
     mesa.t.sessao_opcoes["@bancada_ultima"] = "pesquisa"
     m = mesa.desvio("verifique isso")
-    assert "Origem: raia Pesquisa" in m.texto
+    assert "Origem: raia Conversar" in m.texto
 
 
 def test_bastao_leva_contexto_para_outra_ia(mesa):
@@ -330,7 +330,7 @@ def test_bastao_leva_contexto_para_outra_ia(mesa):
 def test_tarefa_escreve_estado_compartilhado_e_da_largada(mesa):
     enviadas = mesa.tarefa("Pesquisar e escrever um resumo sobre tmux", "3 fontes e revisão aprovada")
     tarefa = (mesa.b.dados / "TAREFA.md").read_text()
-    assert "Pesquisar e escrever" in tarefa and "3 fontes" in tarefa and "Só a raia Revisão declara" in tarefa
+    assert "Pesquisar e escrever" in tarefa and "3 fontes" in tarefa and "Só a raia Conferir declara" in tarefa
     assert sorted(m.para for m in enviadas) == ["edicao", "pesquisa"]
 
 
@@ -351,7 +351,7 @@ def test_vigia_registra_transicoes_avisa_e_rotula(mesa):
     situacoes, _ = mesa.tick()
     pesquisa = next(s for s in situacoes if s.raia.id == "pesquisa")
     assert pesquisa.estado == est.PERMISSAO
-    assert mesa.avisos == ["Bancada · Pesquisa precisa de você"]
+    assert mesa.avisos == ["Bancada · Conversar precisa de você"]
     assert mesa.t.opcoes[("%1", "@bancada_nivel")] == "alerta"
     assert "permissão" in mesa.t.opcoes[("%1", "@bancada_rotulo")]
     mesa.t.paineis_["%1"]["tela"] = AGY_TRABALHANDO
@@ -430,8 +430,8 @@ def test_hook_registra_evento_e_ignora_lixo(tmp_path):
 
 # ---------------------------------------------------------------- painel
 def test_comandos_do_painel(mesa):
-    assert executar(mesa, "m 2 revise a seção 3").startswith("✉ para Edição")
-    assert executar(mesa, "d deu erro no import").startswith("⚑ desvio para Desvios")
+    assert executar(mesa, "m 2 revise a seção 3").startswith("✉ para Trabalhar")
+    assert executar(mesa, "d deu erro no import").startswith("⚑ desvio para Erros")
     assert executar(mesa, "t escrever o resumo || revisão aprova").startswith("◎ tarefa criada")
     assert executar(mesa, "m 2").startswith("✖")
     assert executar(mesa, "zz").startswith("✖ comando desconhecido")
@@ -447,7 +447,7 @@ def test_painel_textual_monta_e_mostra_as_raias(mesa):
         async with app.run_test(size=(160, 9)) as pilot:
             await pilot.pause(0.3)
             texto = str(app.query_one("#r-edicao", Cartao).render())
-            assert "Edição" in texto
+            assert "Trabalhar" in texto
             await pilot.press("?", "enter")
             await pilot.pause(0.3)
 
@@ -492,7 +492,7 @@ def test_bordas_com_fundo_preto_e_guia_de_uso(mesa, capsys):
     assert f"fg={COR['borda']},bg={COR['fundo']}" in opcoes and f"fg={COR['azul']},bg={COR['fundo']}" in opcoes
     assert "#[default]" not in opcoes   # voltaria ao fundo do tema do terminal
     assert "bind-key ? display-popup" in " ".join(" ".join(c) for c in mesa.t.comandos)
-    assert "Desvio" in GUIA and "Tarefa" in GUIA and "Revisão" in GUIA
+    assert "Desvio" in GUIA and "Tarefa" in GUIA and "Conferir" in GUIA
     assert main(["ajuda"]) == 0 and "COMO USAR" in capsys.readouterr().out
 
 
