@@ -494,3 +494,16 @@ def test_bordas_com_fundo_preto_e_guia_de_uso(mesa, capsys):
     assert "bind-key ? display-popup" in " ".join(" ".join(c) for c in mesa.t.comandos)
     assert "Desvio" in GUIA and "Tarefa" in GUIA and "Revisão" in GUIA
     assert main(["ajuda"]) == 0 and "COMO USAR" in capsys.readouterr().out
+
+
+def test_programa_ausente_vira_claude_com_aviso_e_pasta_inexistente_e_recusada(bancada, monkeypatch, capsys, tmp_path):
+    from app.bancada import config as cfg
+
+    monkeypatch.setattr(cfg.shutil, "which", lambda x: None if x == "agy" else "/usr/bin/" + x)
+    b, avisos = cfg.sem_programas_ausentes(bancada)
+    assert [r.cli for r in b.raias] == ["claude"] * 4 and len(avisos) == 2 and "agy" in avisos[0]
+    assert not b.raia("revisao").pode_editar          # a trava de só leitura continua
+    monkeypatch.setattr(cfg.shutil, "which", lambda x: "/usr/bin/" + x)
+    assert cfg.sem_programas_ausentes(bancada)[1] == []
+    assert main(["abrir", str(tmp_path / "caminho" / "do" / "projeto")]) == 1
+    assert "não existe" in capsys.readouterr().err

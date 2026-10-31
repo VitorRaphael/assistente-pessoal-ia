@@ -8,7 +8,7 @@ import sys
 import time
 from pathlib import Path
 
-from .config import ConfigError, carregar, encontrar_pasta, iniciar
+from .config import ConfigError, carregar, encontrar_pasta, iniciar, sem_programas_ausentes
 from .correio import HUMANO
 from .diario import placar
 from .limpeza import uma_linha
@@ -21,8 +21,13 @@ def _pasta(args) -> Path:
     return encontrar_pasta(Path(bruto))
 
 
+def _carregar(pasta: Path):
+    """Config já adaptada a esta máquina (programa ausente → claude). Todo subcomando passa por aqui, para o painel e a mesa concordarem."""
+    return sem_programas_ausentes(carregar(pasta))
+
+
 def _mesa(args) -> Mesa:
-    return Mesa(carregar(_pasta(args)))
+    return Mesa(_carregar(_pasta(args))[0])
 
 
 def _perguntar(texto: str) -> str:
@@ -51,10 +56,15 @@ def cmd_ajuda(args) -> int:
 
 
 def cmd_abrir(args) -> int:
-    pasta = Path(args.pasta or os.getcwd()).resolve()
+    pasta = Path(args.pasta or os.getcwd()).expanduser().resolve()
+    if not pasta.is_dir():
+        raise MesaError(f"a pasta {pasta} não existe. Use o caminho REAL do seu projeto (ex.: bancada abrir ~/Projeto-jarvis).")
     if args.iniciar:
         print(f"modelo copiado: {iniciar(pasta)}")
-    mesa = Mesa(carregar(encontrar_pasta(pasta)))
+    config, avisos = _carregar(encontrar_pasta(pasta))
+    for aviso in avisos:
+        print(f"⚠ {aviso}")
+    mesa = Mesa(config)
     largura, altura = os.get_terminal_size() if sys.stdout.isatty() else (200, 50)
     criou = mesa.abrir(largura=largura, altura=max(altura - 1, 30))
     print(f"bancada {'criada' if criou else 'já aberta'}: {mesa.sessao} ({mesa.b.pasta})")

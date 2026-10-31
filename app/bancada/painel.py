@@ -129,7 +129,7 @@ class PainelApp(App):
     def _abrir_popup(self, tecla: str) -> None:
         try:
             self.mesa.popup(tecla)
-        except MesaError as e:
+        except Exception as e:   # um botão nunca derruba o painel
             self.call_from_thread(self._linha, f"✖ {e}")
 
     def on_input_submitted(self, evento: Input.Submitted) -> None:
