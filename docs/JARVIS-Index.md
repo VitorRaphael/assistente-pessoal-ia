@@ -22,6 +22,7 @@ Bem-vindo ao núcleo de documentação do JARVIS, um assistente inteligente e pr
 * [[Novo-App-Jarvis]] - Especificação do app novo: minimalista, ícone vivo, voz por padrão, gestos.
 * [[Palacio-de-Memoria]] - Memória em árvore de camadas (cérebro externo do usuário).
 * [[Jarvis-do-Filme]] - Idealização e plano de elevação: raciocínio, inteligência, memória, controle e humanização.
+* [[Jarvis-Desktop]] - A Bancada: TUI em tmux com 4 IAs (Pesquisa, Edição, Desvios, Revisão), cada raia com missão; estudo em docs/estudo-bancada/.
 * [[Jarvis-Mobile-e-Desktop]] - Princípio: desktop = bancada de trabalho; mobile = controle remoto, com a digital ao abrir como única trava.
 * [[Orquestracao-de-IA]] - Estudo: orquestrar várias IAs para concluir o PVD (Orca, Claude Squad, Alethe, Codex), hierarquia planejador→executor→verificador.
 * [[Estrategia-IA-Tripla]] - Debate e decisões da estratégia das 3 IAs.
@@ -70,6 +71,8 @@ graph LR
     Script2 --> Scrcpy
     API -->|/visao pombo-correio| Visao[VisaoHub: janelas do Claude]
     Visao -->|claude -p| ClaudePC[Claude no PC]
+    Bancada[Bancada tmux: painel + 4 raias] -->|missão + correio| Raias[Pesquisa agy · Edição claude · Desvios claude · Revisão agy]
+    Bancada -->|resumo local| Ollama
     Visao -->|SSH claude visao + selo| Script2
     Scrcpy -->|adb sem fio| Tablet[Tablet / celular Android]
     SF -.->|experimental| VR[Expansão VR: Meta Quest 3 + 2 câmeras RTSP]

@@ -35,6 +35,8 @@ class Cartao(Static):
         tokens = ""
         if s.tokens:
             tokens = f"  [#6c6c6c]↑{curto(s.tokens['entrada'])} ↓{curto(s.tokens['saida'])}[/]"
+        if s.cota and s.cota[0] >= 80:
+            tokens += f"  [#ff5f5f]⛽ {s.cota[0]}%[/]"
         linha3 = s.resumo or ("só leitura" if not r.pode_editar else "escreve no projeto")
         self.update(
             f"[bold #5fafff]{r.icone} {s.numero}[/] [bold]{r.titulo}[/] [#6c6c6c]{r.cli}[/]{olho}\n"

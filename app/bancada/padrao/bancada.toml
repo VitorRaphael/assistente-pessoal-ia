@@ -5,8 +5,10 @@
 nome = "Bancada"
 
 [aviso]
-precisa_de_voce = true   # permissão, confiar na pasta, cota, raia parada
-terminou = false         # "terminou" vira só cor na borda; ligue se quiser aviso também
+# Aviso no desktop (notify-send). Desligado por padrão: decisão do usuário de 2026-10-30, sem notificações
+# automáticas (docs/Jarvis-Mobile-e-Desktop.md). Sem ele, o estado aparece na cor da borda e no painel.
+precisa_de_voce = false  # permissão, confiar na pasta, cota, raia parada
+terminou = false
 
 [vigia]
 resumo_local = true      # quando uma raia termina, o modelo local (Ollama) resume a tela em 1 linha

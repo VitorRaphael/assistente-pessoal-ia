@@ -57,6 +57,7 @@ class Situacao:
     retidas: int = 0
     tokens: dict | None = None
     resumo: str = ""
+    cota: tuple[int, str] | None = None
 
 
 def notificar_desktop(titulo: str, corpo: str) -> None:
@@ -303,8 +304,8 @@ class Mesa:
         self.diario.registrar("mensagem", id=m.id, de=origem, para=destino.id, classe=tipo, estado=m.estado,
                               texto=uma_linha(texto, 160))
         if m.estado == RETIDA:
-            self._notificar("Bancada: mensagem retida", f"{origem} passou de {self.b.limite_mensagens_hora} "
-                            "mensagens na hora; libere no painel com: liberar")
+            self._na_tela(f"⏸ mensagem de {origem} retida: passou de {self.b.limite_mensagens_hora}/hora · "
+                          "libere no painel com: l")
             return m
         self.entregar_pendentes(somente=m.id)
         return m
@@ -355,6 +356,13 @@ class Mesa:
                            f"✉ {self.b.raia(m.de).titulo} → {r.titulo}: {uma_linha(m.texto, 80)} · C-b e entrega")
             return False
         return True
+
+    def _na_tela(self, texto: str) -> None:
+        """Recado na barra do tmux da bancada (não é notificação do sistema)."""
+        try:
+            self.t.cmd("display-message", "-d", "5000", "-t", self.t.alvo(self.sessao), texto)
+        except Exception:   # noqa: BLE001 - recado perdido não pode derrubar o envio
+            pass
 
     def desvio(self, nota: str, origem_painel: str = "") -> Mensagem:
         """O usuário viu um erro lateral: vai para a raia Desvios com o fim da tela de origem; a origem não é tocada."""
@@ -470,8 +478,11 @@ class Mesa:
             self.t.cmd("select-pane", "-t", alvo.id)
 
     # ------------------------------------------------------------------ vigia
-    def _rotulo(self, r: Raia, estado: str, pendentes: int = 0, extra: bool = False) -> str:
+    def _rotulo(self, r: Raia, estado: str, pendentes: int = 0, extra: bool = False,
+                cota: tuple[int, str] | None = None) -> str:
         marca = f" · ✉ {pendentes}" if pendentes else ""
+        if cota and cota[0] >= 80:
+            marca += f" · cota {cota[0]}%"
         trava = "" if r.pode_editar else " · só leitura"
         return (f"{r.icone} {self.b.numero(r)} {r.titulo}{' +' if extra else ''} · {r.cli}{trava} · "
                 f"{est.ICONE.get(estado, '·')} {estado}{marca}")
@@ -500,6 +511,7 @@ class Mesa:
                 h = hashlib.blake2b(tela.encode(), digest_size=8).hexdigest()
                 novo = est.ler(tela, est.perfil(r.cli), mudou=h != mem["hash"], morto=p.morto)
                 mem["hash"] = h
+                self._ver_cota(r, tela, mem)
             anterior = mem["estado"]
             if novo != anterior:
                 self._transicao(r, anterior, novo, p, tela, terminaram)
@@ -508,7 +520,7 @@ class Mesa:
                     mem["pronto_desde"] = agora
             pend, ret = filas.get(r.id, [0, 0])
             if p is not None:
-                rotulo = self._rotulo(r, novo, pend + ret)
+                rotulo = self._rotulo(r, novo, pend + ret, cota=mem.get("cota"))
                 if rotulo != mem["rotulo"]:
                     nivel = "alerta" if novo in est.PRECISA_DE_VOCE else novo
                     self.t.opcao_painel(p.id, "@bancada_rotulo", rotulo)
@@ -516,10 +528,21 @@ class Mesa:
                     mem["rotulo"] = rotulo
             situacoes.append(Situacao(r, self.b.numero(r), novo, mem["desde"], p.id if p else "",
                                       bool(p and p.humano_olhando), pend, ret, tokens.get(r.id),
-                                      self.resumos.get(r.id, "")))
+                                      self.resumos.get(r.id, ""), mem.get("cota")))
         self._rotular_extras(paineis)
         self.entregar_pendentes()
         return situacoes, terminaram
+
+    def _ver_cota(self, r: Raia, tela: str, mem: dict) -> None:
+        """Guarda a última cota vista na tela; registra no diário ao cruzar 80, 90 e 95%."""
+        cota = est.cota_usada(tela)
+        if cota is None:
+            return
+        faixa = max((x for x in (80, 90, 95) if cota[0] >= x), default=0)
+        if faixa and faixa > mem.get("cota_faixa", 0):
+            self.diario.registrar("cota", raia=r.id, usado=cota[0], janela=cota[1])
+            self._na_tela(f"⛽ {r.titulo}: {cota[0]}% da cota ({cota[1]}) · pense em passar o bastão (C-b b) para o agy")
+        mem["cota"], mem["cota_faixa"] = cota, max(faixa, mem.get("cota_faixa", 0))
 
     def _transicao(self, r: Raia, de: str, para: str, p: Painel | None, tela: str,
                    terminaram: list[tuple[Raia, str]]) -> None:

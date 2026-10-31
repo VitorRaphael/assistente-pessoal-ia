@@ -44,7 +44,7 @@ class Bancada:
     pasta: Path
     nome: str
     raias: tuple[Raia, ...]
-    aviso_precisa: bool = True
+    aviso_precisa: bool = False   # sem notificação automática por padrão (decisão do usuário, 2026-10-30)
     aviso_terminou: bool = False
     resumo_local: bool = True
     limite_mensagens_hora: int = 20
@@ -111,7 +111,7 @@ def carregar(pasta: Path) -> Bancada:
         pasta=pasta,
         nome=str(dados.get("nome", "Bancada")),
         raias=raias,
-        aviso_precisa=bool(aviso.get("precisa_de_voce", True)),
+        aviso_precisa=bool(aviso.get("precisa_de_voce", False)),
         aviso_terminou=bool(aviso.get("terminou", False)),
         resumo_local=bool(vigia.get("resumo_local", True)),
         limite_mensagens_hora=int(vigia.get("limite_mensagens_hora", 20)),

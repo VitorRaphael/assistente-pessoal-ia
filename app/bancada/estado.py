@@ -60,6 +60,19 @@ PERFIS["gemini"] = PERFIS["agy"]
 PERFIS["shell"] = Perfil("shell")
 
 
+# Aviso de consumo do Claude no rodapé ("You've used 94% of your session limit · resets 9:20pm"), medido 2026-10-30.
+_COTA_USADA = re.compile(r"used (\d{1,3})% of your (session|weekly|week|5-hour|opus)[\w ]*? limit", re.I)
+
+
+def cota_usada(tela: str) -> tuple[int, str] | None:
+    """(porcentagem, janela) quando a CLI mostra quanto da cota já foi; senão None. A conta é a mesma em todas as raias do Claude."""
+    achados = list(_COTA_USADA.finditer("\n".join(tela.splitlines()[-_LINHAS:])))
+    if not achados:
+        return None
+    m = achados[-1]
+    return min(int(m.group(1)), 100), m.group(2).lower()
+
+
 def perfil(cli: str) -> Perfil:
     return PERFIS.get(cli, PERFIS["shell"])
 

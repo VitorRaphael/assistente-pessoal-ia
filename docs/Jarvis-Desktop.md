@@ -132,10 +132,29 @@ bancada/
 **Raias iniciais (teste):** Pesquisa (`agy`) · Edição (`claude`) · Desvios (`claude`/`agy`) · Revisão (a IA diferente da que edita; somente leitura).
 **Fatia 0 (descartável, antes de qualquer código do app):** abrir as 4 raias em tmux, conferir se hooks do Claude e a tela do `agy` realmente revelam trabalhando/pronto/permissão.
 
-## 3. Perguntas em aberto
-1. Forma do app: **página no navegador** (terminais reais via `xterm.js` + PTY no FastAPI, serve também ao celular) ou **TUI no terminal**? Proposta: página.
-2. Tarefa-teste inicial e arquivo-alvo.
-3. Quais ideias da seção 2 entram na primeira fatia.
+## 3. Perguntas em aberto (respondidas)
+1. Forma do app: **TUI no terminal** (decisão do usuário).
+2. Tarefa-teste: pesquisa + edição + revisão de um mesmo arquivo (feita, seção 5).
+3. Primeira fatia: implementada inteira (seção 5), com o super estudo em `docs/estudo-bancada/reports/Bancada multiagente em terminal.md`.
+
+## 5. Implementado (2026-10-30): a Bancada
+**Uso:** `bancada abrir <pasta do projeto>` (link em `~/.local/bin/bancada` → `scripts/bancada`; desfazer: `rm ~/.local/bin/bancada`). `bancada iniciar <pasta>` copia o modelo para `.bancada/bancada.toml` + `.bancada/missoes/*.md` para ajustar raias e missões.
+
+**Tela:** servidor tmux próprio (`-L jarvis-bancada`, não toca no tmux do usuário). Barra preta no topo com "◉ Jarvis" no canto esquerdo e os atalhos à direita; painel Textual (4 cartões: estado, tempo, fila ✉, tokens, cota, resumo do vigia; linha de comando); 4 raias em grade (1 ↖ Pesquisa `agy`, 2 ↗ Edição `claude`, 3 ↙ Desvios `claude`, 4 ↘ Revisão `agy`), cada borda com ícone, nome, CLI, "só leitura" e o estado colorido (verde pronto, amarelo trabalhando, vermelho precisa de você).
+
+**Atalhos (C-b + tecla):** `d` desvio (pop-up; o fim da tela da raia atual vai para Desvios, a origem não é tocada) · `m` mensagem · `b` passar o bastão · `t` tarefa · `e` entregar a fila na raia atual · `n` mais um terminal na raia · `0-4` foco · `z` zoom. No painel: `d/m/b/t/n/r/f/l/q` (`?` ajuda).
+
+**Peças (`app/bancada/`):** `config.py` (TOML, 1–4 raias, recusa `bypassPermissions`/`--dangerously-skip-permissions`), `tmux.py` (único ponto que fala com o tmux), `estado.py` (padrões medidos ao vivo: claude 2.1.288, agy 1.4.10; ordem confiança > permissão > cota > pergunta > trabalhando; só o rodapé conta), `correio.py` (append-only + fsync, trava contra entrega dupla, corpo longo em arquivo, limite de 20 msgs/hora por IA), `mesa.py` (montagem, missão + protocolo, entrega segura, desvio, bastão, tarefa, vigia), `vigia.py` (resumo de 1 linha pelo Ollama local, só exibido), `uso.py` (tokens do transcript via hook `Stop`), `diario.py` (linha do tempo + placar), `painel.py`, `comandos.py`, `__main__.py`.
+
+**Regras de segurança aplicadas (do estudo):** nada é digitado em raia que não esteja pronta e estável (um Enter num menu aprovaria algo; CAO #405); mensagem de IA não é digitada onde o usuário está olhando nem por cima de rascunho (avisa e espera `C-b e`); nenhuma aprovação automática; texto de terminal entra limpo (sem ANSI/OSC/invisíveis, segredos mascarados) e marcado como dado; `allow-set-title off` nas raias; estado guardado em opções `@` que só a bancada escreve; raias do Claude com `--permission-mode acceptEdits` (fora do projeto pedem licença) e `--effort medium` (4 IAs dividem a mesma cota); raias só-leitura do Claude ganham `--disallowedTools Edit Write MultiEdit NotebookEdit` (Bash ainda escapa: limite conhecido).
+
+**Sem notificações do sistema por padrão** (decisão do usuário de 2026-10-30, [[Jarvis-Mobile-e-Desktop]]): `aviso.precisa_de_voce = false`; estados e cota aparecem só na borda, no painel e na barra do tmux.
+
+**Teste ao vivo (2026-10-30, pasta de rascunho):** tarefa "2 fatos sobre tmux no documento.md" rodou sozinha em ~3 min: Pesquisa (agy) achou 2 fatos com fonte e enviou à Edição; Edição escreveu `## Fatos` e pediu revisão; Revisão recebeu. No caminho a Edição mandou um erro lateral à Desvios (o `bancada` fora do PATH do shell do Claude), que o corrigiu sozinha editando `scripts/bancada` **fora da pasta do projeto** (motivou o `acceptEdits`). Os pedidos de permissão do agy foram detectados e respondidos à mão. Achados do teste: rodapé do Claude cortado em raia estreita ("esc to interrup…", padrão ampliado), `set-option -t =nome` não funciona no tmux 3.6 (usa-se o id `$N`), o aviso "used 94% of your session limit" (agora vira "cota 94%" no rótulo e entra no diário em 80/90/95%).
+
+**Testes:** `tests/test_bancada.py` (44, telas reais como base, tmux falso). Suíte completa: 904.
+
+**Próximos passos:** worktree própria para a raia Desvios; canal nativo de mensagens do Claude (socket, formato ainda não documentado) no lugar de digitar; hooks do agy (`.agents/hooks.json`) para estado; conferir `git status` após cada turno de raia só-leitura; "migalha" de onde o usuário estava ao mandar um desvio; métricas do relatório (tempo de retomada após desvio).
 
 ## Fontes
 - https://alethe-agents.kc1t.com · https://github.com/Kc1t/alethe-agents (AGPL-3.0)

@@ -197,6 +197,19 @@ def test_iniciar_copia_modelo_e_config_propria_vale(tmp_path):
     assert carregar(tmp_path).nome == "PVD"
 
 
+def test_config_recusa_ia_sem_permissoes(tmp_path):
+    (tmp_path / ".bancada").mkdir()
+    for raia in ('modo = "bypassPermissions"', 'argumentos = ["--dangerously-skip-permissions"]'):
+        (tmp_path / ".bancada" / "bancada.toml").write_text(f'[[raia]]\nid = "a"\nprograma = "claude"\n{raia}\n')
+        with pytest.raises(ConfigError):
+            carregar(tmp_path)
+
+
+def test_raias_do_claude_editam_so_no_projeto_e_com_esforco_medio(mesa):
+    cmd = mesa.comando_raia(mesa.b.raia("edicao"))
+    assert "--permission-mode acceptEdits" in cmd and "--effort medium" in cmd
+
+
 def test_config_invalida_e_recusada(tmp_path):
     (tmp_path / ".bancada").mkdir()
     (tmp_path / ".bancada" / "bancada.toml").write_text('[[raia]]\nid = "A b"\nprograma = "bash"\n')
@@ -326,6 +339,7 @@ def test_status_guarda_as_ultimas_linhas(mesa):
 
 # ---------------------------------------------------------------- vigia
 def test_vigia_registra_transicoes_avisa_e_rotula(mesa):
+    mesa.b = mesa.b.__class__(**{**mesa.b.__dict__, "aviso_precisa": True})   # aviso no desktop ligado pelo usuário
     mesa.tick()
     mesa.t.paineis_["%1"]["tela"] = AGY_TRABALHANDO
     mesa.tick()
@@ -343,7 +357,32 @@ def test_vigia_registra_transicoes_avisa_e_rotula(mesa):
     assert [r.id for r, _ in terminaram] == ["pesquisa"]
 
 
+def test_sem_notificacao_do_sistema_por_padrao(mesa):
+    """Decisão do usuário (2026-10-30): nada de notificação automática; o estado fica na borda e no painel."""
+    assert mesa.b.aviso_precisa is False
+    mesa.tick()
+    mesa.t.paineis_["%1"]["tela"] = AGY_PERMISSAO
+    mesa.tick()
+    assert mesa.avisos == [] and mesa.t.opcoes[("%1", "@bancada_nivel")] == "alerta"
+    for i in range(25):
+        mesa.enviar("edicao", f"m{i}", de="pesquisa")   # retida também não vira notificação
+    assert mesa.avisos == []
+
+
+def test_cota_do_claude_aparece_no_rotulo_e_no_diario(mesa):
+    tela = CLAUDE_PRONTO + "\n  You've used 94% of your session limit · resets 9:20pm (America/Sao_Paulo) · /upgrade"
+    assert est.cota_usada(tela) == (94, "session")
+    assert est.cota_usada(CLAUDE_PRONTO) is None
+    mesa.t.paineis_["%2"]["tela"] = tela
+    situacoes, _ = mesa.tick()
+    assert next(s for s in situacoes if s.raia.id == "edicao").cota == (94, "session")
+    assert "cota 94%" in mesa.t.opcoes[("%2", "@bancada_rotulo")]
+    mesa.tick()
+    assert [e["usado"] for e in mesa.diario.todos() if e["tipo"] == "cota"] == [94]   # uma vez por faixa
+
+
 def test_vigia_nao_avisa_o_que_voce_ja_esta_vendo(mesa):
+    mesa.b = mesa.b.__class__(**{**mesa.b.__dict__, "aviso_precisa": True})
     mesa.tick()
     mesa.t.paineis_["%2"]["tela"] = CLAUDE_PERMISSAO   # a Edição é o painel ativo
     mesa.tick()
