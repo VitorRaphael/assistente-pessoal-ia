@@ -92,6 +92,17 @@ class LauncherService:
         log.info("terminal vazio aberto em %s", cwd)
         return {"pasta": str(cwd), "aviso": "Terminal vazio aberto na tela do PC. Eu não digito nele."}
 
+    async def open_bancada(self) -> dict:
+        """"Abrir mesa de trabalho": janela do terminal do PC já dentro da Bancada (tmux com 4 raias). Pasta e comando são FIXOS."""
+        self._check_allowed()
+        bancada = shutil.which("bancada") or str(Path(__file__).resolve().parents[3] / "scripts" / "bancada")
+        cwd = workdir() if not settings.bancada_pasta else Path(settings.bancada_pasta).expanduser()
+        cwd.mkdir(parents=True, exist_ok=True)
+        await asyncio.to_thread(self._spawn, [TERMINAL, "-s", "-d", str(cwd), "--", bancada, "abrir", str(cwd)], str(cwd))
+        self._launches.append(self._clock())
+        log.info("bancada aberta em %s", cwd)
+        return {"pasta": str(cwd), "aviso": "Mesa de trabalho aberta na tela do PC (4 raias). Eu não digito nela."}
+
     async def open_gemini(self, prompt: str, session: str = "*") -> dict:
         p = clean_prompt(prompt)
         self._check_allowed()

@@ -222,6 +222,7 @@ _TOOL_TOPICS: tuple[tuple[re.Pattern, tuple[str, ...]], ...] = tuple((re.compile
     # Handoff: só quando o usuário PEDE o Gemini (o conteúdo sai do PC; a ferramenta ainda exige confirmação)
     (r"\bresum\w*\b.*\bgemini\b|\bgemini\b.*\bresum\w*\b", ("resumir_com_gemini",)),
     (r"\bterminal\b|\bagy\b|antigravity", ("abrir_terminal", "abrir_gemini_no_terminal")),
+    (r"\b(mesa de trabalho|bancada)\b", ("abrir_mesa_de_trabalho",)),
     (r"\b(minimiz\w*|maximiz\w*|fech\w*|alterne\w*|alternar|troc\w*|janelas?|abas?|guias?|digit\w*|escrev\w*|escrit\w*|tela cheia|recarreg\w*|atualiz\w*|volt\w*)\b",
      ("atalho_janela", "digitar_texto")),
     (r"\b(apag\w*|delet\w*|limp\w*|corrij\w*|corrig\w*|desfa[zç]\w*)\b.*\b(terminal|linha|palavra|letra|caractere|escrit\w*|digitad\w*|texto|campo|barra)\b",

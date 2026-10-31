@@ -138,7 +138,7 @@ class IntentRouter:
             # Pergunta ou negação ("a sexta feira ativou?", "não desliga") NUNCA executa ação: só consultas.
             steps = (self._commands, self._audit, self._tablet_down, self._system, self._sexta_question, self._sleep_question)
         else:
-            steps = (self._commands, self._audit, self._tablet_fix, self._presence, self._night, self._windows, self._sleep, self._screens, self._sexta, self._system, self._site, self._lights, self._media)
+            steps = (self._commands, self._audit, self._tablet_fix, self._presence, self._night, self._windows, self._bancada, self._sleep, self._screens, self._sexta, self._system, self._site, self._lights, self._media)
         for step in steps:
             route = step(n)
             if route:
@@ -243,6 +243,12 @@ class IntentRouter:
         """"estou indo dormir", "vou dormir", "boa noite": apaga tudo e reinicia PC e notebook (substitui o antigo modo sono por frase)."""
         if re.search(r"\b(estou indo dormir|to indo dormir|indo dormir|vou dormir|vou la dormir|bora dormir|boa noite)\b", n):
             return Route("boa_noite")
+        return None
+
+    def _bancada(self, n: str) -> Route | None:
+        """"abrir mesa de trabalho" / "abre a bancada": abre a Bancada de IAs no PC (docs/Jarvis-Desktop.md)."""
+        if re.search(r"\b(abr(e|a|ir)|inici(a|e|ar)|lig(a|ue|ar)|sobe)\b.*\b(mesa de trabalho|bancada)\b", n):
+            return Route("abrir_mesa_de_trabalho")
         return None
 
     def _windows(self, n: str) -> Route | None:
@@ -413,6 +419,8 @@ def render(route: Route, result: dict) -> str:
         return "Sexta Feira desativada."
     if tool == "sexta_feira_status":
         return ("Sexta Feira ativa: " + " → ".join(result.get("order", []))) if result.get("active") else "A Sexta Feira está desativada."
+    if tool == "abrir_mesa_de_trabalho":
+        return "Mesa de trabalho aberta na tela do PC, com as 4 raias."
     if tool == "boa_noite":
         return "Boa noite, senhor. Telas e luzes apagadas; reiniciando o notebook e o PC para amanhecer limpo. Diga \"cheguei na oficina\" de manhã."
     if tool == "reiniciar_no_windows":

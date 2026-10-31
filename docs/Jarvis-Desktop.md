@@ -158,3 +158,6 @@ bancada/
 
 ## Fontes
 - https://alethe-agents.kc1t.com · https://github.com/Kc1t/alethe-agents (AGPL-3.0)
+
+### Abrir pelo celular (2026-10-31)
+Dizer "abrir mesa de trabalho" ao Jarvis do celular abre a Bancada na tela do PC (`abrir_mesa_de_trabalho`, `app/services/skills/launcher.py`). A pasta vem de `JARVIS_BANCADA_PASTA` (padrão `~/Jarvis`), nunca da frase. Exige a digital, como o terminal. O celular só dispara a abertura; o trabalho nas raias continua no PC.

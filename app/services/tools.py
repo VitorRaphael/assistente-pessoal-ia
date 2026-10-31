@@ -405,6 +405,10 @@ async def _open_terminal_tool(dispositivo="pc") -> dict:
     return {"ok": True, **await launcher.open_terminal(str(dispositivo))}
 
 
+async def _open_bancada_tool() -> dict:
+    return {"ok": True, **await launcher.open_bancada()}
+
+
 async def _keys_tool(dispositivo="pc", acao="", teclas="") -> dict:
     return {"ok": True, **await desktop.key(str(dispositivo), str(acao), str(teclas))}
 
@@ -761,6 +765,18 @@ def build_default_registry() -> ToolRegistry:
         tier=Tier.SENSITIVE,
         title='Abrir terminal',
         effect='Abre um terminal vazio na pasta ~/Jarvis, na tela do aparelho escolhido (PC por padrão; "{dispositivo}" = notebook). O Jarvis não digita nada nele.',
+        reversible=True,
+        needs_unlock=True,
+        auto=lambda a: True,
+    ))
+    registry.register(Tool(
+        name="abrir_mesa_de_trabalho",
+        description="Abre a Bancada (mesa de trabalho com 4 IAs em terminais) numa janela na tela do PC. Sem parâmetros: pasta e comando são fixos.",
+        parameters={"type": "object", "properties": {}},
+        handler=_open_bancada_tool,
+        tier=Tier.SENSITIVE,
+        title='Abrir mesa de trabalho',
+        effect='Abre no PC uma janela de terminal com a Bancada (tmux, 4 raias: Pesquisa, Edição, Desvios, Revisão). O Jarvis não digita nada nela.',
         reversible=True,
         needs_unlock=True,
         auto=lambda a: True,

@@ -256,3 +256,31 @@ def test_terminal_no_notebook_usa_so_a_acao_fixa(env, monkeypatch):
     monkeypatch.setattr(settings, "terminal_enabled", False)
     with pytest.raises(L.SkillError):
         go(svc.open_terminal("notebook"))  # a chave geral vale também para o notebook
+
+
+def test_abrir_mesa_de_trabalho_abre_a_bancada_com_comando_e_pasta_fixos(env, tmp_path, monkeypatch):
+    svc, calls, _ = env
+    monkeypatch.setattr(settings, "bancada_pasta", str(tmp_path / "mesa"))
+    r = go(svc.open_bancada())
+    argv, cwd = calls[0]
+    assert argv[:3] == [L.TERMINAL, "-s", "-d"] and argv[-2:] == ["abrir", str(tmp_path / "mesa")] and argv[4] == "--"
+    assert argv[5].endswith("bancada") and cwd == str(tmp_path / "mesa") and r["pasta"] == cwd
+    reg = build_default_registry()
+    t = reg.get("abrir_mesa_de_trabalho")
+    assert t.tier is Tier.SENSITIVE and t.needs_unlock and t.parameters["properties"] == {}  # nada vem do LLM nem da frase
+
+
+@pytest.mark.parametrize("frase", ["Abrir mesa de trabalho", "abre a mesa de trabalho", "inicia a bancada", "Abrir a Mesa de Trabalho no PC"])
+def test_frase_abrir_mesa_de_trabalho_vai_direto_para_a_ferramenta(frase):
+    from app.services.router import render, router
+    route = router.match(frase)
+    assert route is not None and route.tool == "abrir_mesa_de_trabalho"
+    assert "Mesa de trabalho aberta" in render(route, {"ok": True})
+    assert "abrir_mesa_de_trabalho" in select_tools(frase, {"abrir_mesa_de_trabalho"})
+
+
+@pytest.mark.parametrize("frase", ["o que é uma mesa de trabalho?", "não abre a bancada", "abrir o terminal"])
+def test_frases_parecidas_nao_abrem_a_bancada(frase):
+    from app.services.router import router
+    route = router.match(frase)
+    assert route is None or route.tool != "abrir_mesa_de_trabalho"

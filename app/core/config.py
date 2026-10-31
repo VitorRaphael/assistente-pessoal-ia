@@ -106,6 +106,7 @@ class Settings(BaseSettings):
     terminal_enabled: bool = True  # chave geral das ferramentas de terminal/Gemini em janela (docs/Seguranca-Terminal.md)
     terminal_launches_per_hour: int = 6
     terminal_workdir: str = "~/Jarvis"
+    bancada_pasta: str = "~/Jarvis"  # projeto aberto por "abrir mesa de trabalho" (a frase não escolhe pasta; ver docs/Jarvis-Desktop.md)
     shell_timeout_seconds: int = 120  # comandos pelo telefone: tempo máximo (docs/Plano-Comandos-pelo-Telefone.md)
     shell_output_max_bytes: int = 200_000
     shell_exec_secret_path: str = "data/exec_secret"  # segredo do selo dos comandos do notebook (0600; a cópia fica no notebook)
