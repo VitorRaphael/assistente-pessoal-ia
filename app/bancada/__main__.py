@@ -226,6 +226,22 @@ def cmd_placar(args) -> int:
     return 0
 
 
+def cmd_tokens(args) -> int:
+    from .estado import cota_usada
+    from .uso import curto
+
+    mesa = _mesa(args)
+    usados = mesa._tokens_atuais()
+    print(f"{'raia':<10} {'IA':<7} {'entrada':>9} {'saída':>9} {'cota':>6}")
+    for r, p in ((r, mesa.principal(r)) for r in mesa.b.raias):
+        t = usados.get(r.id, {})
+        cota = cota_usada(mesa.t.tela(p.id)) if p is not None else None
+        print(f"{r.titulo:<10} {r.cli:<7} {curto(t.get('entrada', 0)) if t else '-':>9} {curto(t.get('saida', 0)) if t else '-':>9} "
+              f"{(str(cota[0]) + '%') if cota else '-':>6}")
+    print("(entrada/saída: só raias claude; o agy não informa tokens. cota: o que a própria IA mostra na tela)")
+    return 0
+
+
 def cmd_simples(args) -> int:
     mesa = _mesa(args)
     if args.acao == "fechar":
@@ -304,6 +320,7 @@ def montar_parser() -> argparse.ArgumentParser:
     s = novo("entregar", cmd_entregar, "entrega as mensagens na fila (C-b e)")
     s.add_argument("--painel")
     novo("estado", cmd_estado, "mostra o estado de cada raia")
+    novo("tokens", cmd_tokens, "tokens usados e cota de cada raia")
     s = novo("diario", cmd_diario, "linha do tempo da bancada")
     s.add_argument("-n", type=int, default=30)
     novo("placar", cmd_placar, "medidas por raia (tempo trabalhando, avisos, mensagens, desvios)")

@@ -438,7 +438,7 @@ def test_comandos_do_painel(mesa):
 
 
 def test_painel_textual_monta_e_mostra_as_raias(mesa):
-    from app.bancada.painel import Cartao, PainelApp
+    from app.bancada.painel import PainelApp
 
     mesa.b = mesa.b.__class__(**{**mesa.b.__dict__, "resumo_local": False})
 
@@ -446,8 +446,7 @@ def test_painel_textual_monta_e_mostra_as_raias(mesa):
         app = PainelApp(mesa)
         async with app.run_test(size=(160, 9)) as pilot:
             await pilot.pause(0.3)
-            texto = str(app.query_one("#r-edicao", Cartao).render())
-            assert "Trabalhar" in texto
+            assert app.query_one("#cmd") is not None and app.query_one("#linha") is not None
             await pilot.press("?", "enter")
             await pilot.pause(0.3)
 
@@ -512,7 +511,7 @@ def test_programa_ausente_vira_claude_com_aviso_e_pasta_inexistente_e_recusada(b
 def test_painel_compacto_deixa_o_resto_para_as_raias():
     from app.bancada.mesa import ALTURA_PAINEL
 
-    assert ALTURA_PAINEL <= 6   # cartões 4 + botões/comando 1 + mensagem 1
+    assert ALTURA_PAINEL <= 3   # botões/comando 1 + mensagem 1 + título da borda 1
 
 
 def test_pasta_pessoal_nao_engole_subpastas_e_pasta_dita_e_exata(tmp_path, monkeypatch):
@@ -558,3 +557,13 @@ def test_abrir_nova_encerra_a_mesa_quando_a_janela_fecha(tmp_path, monkeypatch):
     monkeypatch.setattr(m.subprocess, "run", lambda *a, **k: type("R", (), {"returncode": 0})())
     assert m.main(["abrir", str(tmp_path), "--nova"]) == 0
     assert falso.comandos.count(["kill-server"]) == 2   # antes de abrir (limpa) e depois de sair (encerra)
+
+
+def test_nome_da_raia_em_destaque_e_comando_tokens(mesa, capsys, monkeypatch):
+    from app.bancada.mesa import _FORMATO_BORDA
+
+    assert "#{@bancada_nome}" in _FORMATO_BORDA and "bg=#ffd75f#,fg=#000000#,bold" in _FORMATO_BORDA   # plaquinha colorida
+    mesa.t.add("%2", "edicao", CLAUDE_PRONTO)
+    mesa.tick()
+    assert mesa.t.opcoes[("%2", "@bancada_nome")] == "✎ 2 TRABALHAR"
+    assert main(["tokens", "--pasta", str(mesa.b.pasta)]) in (0, 1)

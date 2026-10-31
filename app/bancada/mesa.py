@@ -27,17 +27,24 @@ from .uso import tokens_por_raia
 
 REPO = Path(__file__).resolve().parents[2]
 BIN = REPO / "scripts" / "bancada"
-ALTURA_PAINEL = 6   # cartões (4) + botões/comando (1) + mensagem (1): o resto da tela é das raias
+ALTURA_PAINEL = 3   # botões+comando (1) + mensagem (1) + título da borda (1): o resto da tela é das raias
 _FERRAMENTAS_DE_ESCRITA = ("Edit", "Write", "NotebookEdit")
 
 # Tema escuro (decisão do usuário: desktop preto, ícone pequeno com "Jarvis" no canto superior esquerdo).
 COR = {"fundo": "#000000", "azul": "#5fafff", "cinza": "#6c6c6c", "borda": "#262626", "verde": "#87d787",
        "amarelo": "#ffd75f", "vermelho": "#ff5f5f"}
+def _por_nivel(modelo: str) -> str:
+    """Condicional do tmux que escolhe a cor da borda pelo nível da raia (`{c}` no modelo vira a cor)."""
+    def f(cor: str) -> str:
+        return modelo.format(c=cor).replace(",", "#,")   # vírgula dentro de #[...] precisa de escape no formato
+    return ("#{?#{==:#{@bancada_nivel},alerta}," + f(COR["vermelho"]) + ",#{?#{==:#{@bancada_nivel},trabalhando}," + f(COR["amarelo"])
+            + ",#{?#{==:#{@bancada_nivel},pronto}," + f(COR["verde"]) + "," + f(COR["azul"]) + "}}}")
+
+
+# Título da raia em destaque: plaquinha colorida com o nome em maiúsculas, depois o estado na mesma cor.
 _FORMATO_BORDA = (
-    "#{?#{==:#{@bancada_nivel},alerta},#[fg=" + COR["vermelho"] + "#,bold],"
-    "#{?#{==:#{@bancada_nivel},trabalhando},#[fg=" + COR["amarelo"] + "],"
-    "#{?#{==:#{@bancada_nivel},pronto},#[fg=" + COR["verde"] + "],#[fg=" + COR["azul"] + "]}}}"
-    " #{@bancada_rotulo} #[fg=" + COR["cinza"] + ",bg=" + COR["fundo"] + "]"
+    _por_nivel("#[bg={c},fg=#000000,bold]") + " #{@bancada_nome} "
+    + _por_nivel("#[bg=" + COR["fundo"] + ",fg={c},nobold]") + " #{@bancada_rotulo} #[fg=" + COR["cinza"] + ",bg=" + COR["fundo"] + "]"
 )
 
 
@@ -198,7 +205,8 @@ class Mesa:
             ids.append(dividir(ids[1], "-v", "50%", raias[3]))
         for r, pid in zip(raias, ids, strict=True):
             self._marcar(pid, r)
-        self.t.opcao_painel(painel, "@bancada_rotulo", f"◉ Jarvis · {self.b.nome}")
+        self.t.opcao_painel(painel, "@bancada_nome", "◉ JARVIS")
+        self.t.opcao_painel(painel, "@bancada_rotulo", self.b.nome)
         self.t.opcao_painel(painel, "@bancada_nivel", "painel")
         return ids
 
@@ -206,6 +214,7 @@ class Mesa:
         self.t.opcao_painel(pid, "@bancada_raia", r.id)
         self.t.opcao_painel(pid, "@bancada_extra", "1" if extra else "")
         self.t.opcao_painel(pid, "allow-set-title", "off")   # o programa não falsifica o rótulo
+        self.t.opcao_painel(pid, "@bancada_nome", self._nome(r))
         self.t.opcao_painel(pid, "@bancada_rotulo", self._rotulo(r, "iniciando"))
         self.t.opcao_painel(pid, "@bancada_nivel", "trabalhando")
 
@@ -492,14 +501,16 @@ class Mesa:
             self.t.cmd("select-pane", "-t", alvo.id)
 
     # ------------------------------------------------------------------ vigia
+    def _nome(self, r: Raia, extra: bool = False) -> str:
+        return f"{r.icone} {self.b.numero(r)} {r.titulo.upper()}{' +' if extra else ''}"
+
     def _rotulo(self, r: Raia, estado: str, pendentes: int = 0, extra: bool = False,
                 cota: tuple[int, str] | None = None) -> str:
         marca = f" · ✉ {pendentes}" if pendentes else ""
         if cota and cota[0] >= 80:
             marca += f" · cota {cota[0]}%"
         trava = "" if r.pode_editar else " · só leitura"
-        return (f"{r.icone} {self.b.numero(r)} {r.titulo}{' +' if extra else ''} · {r.cli}{trava} · "
-                f"{est.ICONE.get(estado, '·')} {estado}{marca}")
+        return f"{r.cli}{trava} · {est.ICONE.get(estado, '·')} {estado}{marca}"
 
     def tick(self) -> tuple[list[Situacao], list[tuple[Raia, str]]]:
         """Uma volta do vigia: estados, rótulos, avisos e entregas. Devolve (situações, raias que acabaram de terminar)."""
@@ -537,6 +548,7 @@ class Mesa:
                 rotulo = self._rotulo(r, novo, pend + ret, cota=mem.get("cota"))
                 if rotulo != mem["rotulo"]:
                     nivel = "alerta" if novo in est.PRECISA_DE_VOCE else novo
+                    self.t.opcao_painel(p.id, "@bancada_nome", self._nome(r))
                     self.t.opcao_painel(p.id, "@bancada_rotulo", rotulo)
                     self.t.opcao_painel(p.id, "@bancada_nivel", nivel)
                     mem["rotulo"] = rotulo
@@ -581,6 +593,7 @@ class Mesa:
                 except ConfigError:
                     continue
                 novo = est.ler(self.t.tela(p.id), est.perfil(r.cli), morto=p.morto)
+                self.t.opcao_painel(p.id, "@bancada_nome", self._nome(r, extra=True))
                 self.t.opcao_painel(p.id, "@bancada_rotulo", self._rotulo(r, novo, extra=True))
                 self.t.opcao_painel(p.id, "@bancada_nivel", "alerta" if novo in est.PRECISA_DE_VOCE else novo)
             vistos.add(p.raia)

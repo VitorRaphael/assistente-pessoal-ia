@@ -168,3 +168,6 @@ Dizer "abrir mesa de trabalho" ao Jarvis do celular abre a Bancada na tela do PC
 
 ### Nomes das raias (2026-10-31, decisão do usuário)
 1 **Conversar** (era Pesquisa, agy, só lê) · 2 **Trabalhar** (era Edição, claude, única que escreve) · 3 **Erros** (era Desvios, claude) · 4 **Conferir** (era Revisão, agy, só lê). Só o título mudou: os ids internos (`pesquisa`, `edicao`, `desvios`, `revisao`) seguem iguais, então `bancada enviar --para edicao` continua valendo, e a raia também responde pelo número ou pelo título novo. Projetos que já copiaram o modelo (`bancada iniciar`) mantêm os nomes antigos no próprio `.bancada/bancada.toml` até serem editados.
+
+### Interface enxuta (2026-10-31)
+Sem os 4 cartões no topo: o painel ficou com 3 linhas (botões + comando, mensagem, título). O estado de cada raia fica na própria borda, com o nome em **plaquinha colorida em maiúsculas** (cor = estado: verde pronta, amarelo trabalhando, vermelho precisa de você). Tokens e cota: `bancada tokens`. Raias ganham o resto da tela.
