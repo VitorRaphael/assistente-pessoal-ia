@@ -13,3 +13,4 @@ segno>=1.6  # QR do pareamento de aparelhos (docs/Seguranca-Acesso.md)
 webauthn>=2.5  # aprovação por digital/passkey (docs/Plano-Comandos-pelo-Telefone.md)
 pywebpush>=2.0  # aviso (push) quando a resposta fica pronta com o app fechado
 numpy>=1.26  # cliente de microfone (client/mic_client.py); já chega por tabela do faster-whisper/onnxruntime
+textual>=8.0  # painel da Bancada (app/bancada/painel.py)
