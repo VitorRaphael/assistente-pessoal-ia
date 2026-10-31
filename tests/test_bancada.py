@@ -544,3 +544,17 @@ def test_abrir_nova_encerra_a_mesa_velha_antes_de_criar(tmp_path, monkeypatch):
     monkeypatch.setattr(m.Mesa, "__init__", init)
     assert m.main(["abrir", str(tmp_path), "--nova", "--sem-entrar"]) == 0
     assert ["kill-server"] in falso.comandos
+
+
+def test_abrir_nova_encerra_a_mesa_quando_a_janela_fecha(tmp_path, monkeypatch):
+    from app.bancada import __main__ as m
+
+    falso = TmuxFalso()
+    monkeypatch.setattr(m, "sem_programas_ausentes", lambda b: (b, []))
+    original = m.Mesa.__init__
+    monkeypatch.setattr(m.Mesa, "__init__", lambda self, b, *a, **k: original(self, b, tmux=falso))
+    monkeypatch.setattr(m.Mesa, "abrir", lambda self, **k: True)
+    monkeypatch.delenv("TMUX", raising=False)
+    monkeypatch.setattr(m.subprocess, "run", lambda *a, **k: type("R", (), {"returncode": 0})())
+    assert m.main(["abrir", str(tmp_path), "--nova"]) == 0
+    assert falso.comandos.count(["kill-server"]) == 2   # antes de abrir (limpa) e depois de sair (encerra)

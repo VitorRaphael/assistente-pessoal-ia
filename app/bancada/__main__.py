@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -84,12 +85,21 @@ def cmd_abrir(args) -> int:
     if tty:
         sys.stdout.write("\033]11;#000000\007")
         sys.stdout.flush()
+    if args.nova:   # fechar a janela do terminal manda SIGHUP: vira saída normal para o `finally` encerrar a mesa
+        signal.signal(signal.SIGHUP, lambda *_: sys.exit(129))
     try:
         return subprocess.run(["tmux", "-L", SOCKET, "attach-session", "-t", f"={mesa.sessao}"]).returncode
     finally:
         if tty:
             sys.stdout.write("\033]111\007")
             sys.stdout.flush()
+        if args.nova:
+            signal.signal(signal.SIGHUP, signal.SIG_DFL)
+        if args.nova:   # mesa do ícone vive só enquanto a janela está aberta: fechou, encerrou; o próximo clique abre limpa
+            try:
+                mesa.t.cmd("kill-server")
+            except TmuxError:
+                pass
 
 
 def cmd_painel(args) -> int:
@@ -264,7 +274,7 @@ def montar_parser() -> argparse.ArgumentParser:
     s.add_argument("pasta_pos", nargs="?", metavar="pasta")
     s.add_argument("--iniciar", action="store_true", help="copia o modelo de raias/missões para .bancada/")
     s.add_argument("--sem-entrar", action="store_true", help="só cria, sem abrir a tela")
-    s.add_argument("--nova", action="store_true", help="encerra qualquer mesa aberta e começa uma limpa (o ícone do menu usa isto)")
+    s.add_argument("--nova", action="store_true", help="começa uma mesa limpa e a encerra ao fechar a janela (o ícone do menu usa isto)")
     s = novo("ajuda", cmd_ajuda, "explica como usar a mesa de trabalho e seus atalhos")
     s.add_argument("--esperar", action="store_true")
     s = novo("iniciar", cmd_iniciar, "copia o modelo (bancada.toml + missões) para .bancada/ do projeto")
