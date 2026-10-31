@@ -161,3 +161,7 @@ bancada/
 
 ### Abrir pelo celular (2026-10-31)
 Dizer "abrir mesa de trabalho" ao Jarvis do celular abre a Bancada na tela do PC (`abrir_mesa_de_trabalho`, `app/services/skills/launcher.py`). A pasta vem de `JARVIS_BANCADA_PASTA` (padrão `~/Jarvis`), nunca da frase. Exige a digital, como o terminal. O celular só dispara a abertura; o trabalho nas raias continua no PC.
+
+### Ajustes de interface (2026-10-31)
+- Bordas entre as raias com fundo preto (antes o tmux usava o fundo do tema do terminal, roxo no Ubuntu).
+- O painel do topo ganhou dois botões: **◎ Tarefa** (abre o popup de tarefa) e **? Como usar** (abre o guia `bancada ajuda`). Atalho do guia: `C-b ?`. O comando `t objetivo || critério` continua valendo.

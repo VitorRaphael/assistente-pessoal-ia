@@ -9,10 +9,10 @@ import time
 
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal
-from textual.widgets import Input, Static
+from textual.widgets import Button, Input, Static
 
 from . import estado as est
-from .comandos import AJUDA, executar
+from .comandos import executar
 from .mesa import Mesa, MesaError, Situacao
 from .uso import curto
 from .vigia import resumir
@@ -60,7 +60,11 @@ class PainelApp(App):
     Cartao.trabalhando { border: round #ffd75f; }
     Cartao.pronto { border: round #3a3a3a; }
     Cartao.alerta { border: heavy #ff5f5f; }
-    #linha { height: 1; color: #6c6c6c; padding: 0 1; }
+    #barra { height: 1; }
+    #barra Button { min-width: 0; height: 1; border: none; margin: 0 1 0 0; padding: 0 1; background: #1c1c1c; color: #d0d0d0; }
+    #barra Button:hover { background: #303030; }
+    #barra Button.-primary { background: #1d3b5a; color: #5fafff; }
+    #linha { width: 1fr; height: 1; color: #6c6c6c; padding: 0 1; }
     #cmd { height: 1; border: none; background: #0b0b0b; color: #d0d0d0; padding: 0 1; }
     #cmd:focus { border: none; background: #121212; }
     """
@@ -74,7 +78,10 @@ class PainelApp(App):
         with Horizontal(id="raias"):
             for r in self.mesa.b.raias:
                 yield Cartao(id=f"r-{r.id}")
-        yield Static(f"◉ Jarvis · {self.mesa.b.nome} — {AJUDA}", id="linha")
+        with Horizontal(id="barra"):
+            yield Button("◎ Tarefa", id="b-tarefa", variant="primary", compact=True)
+            yield Button("? Como usar", id="b-ajuda", compact=True)
+            yield Static(f"◉ Jarvis · {self.mesa.b.nome} — digite ? para a lista de comandos", id="linha")
         yield Input(placeholder="comando (? ajuda) — ex.: d o teste quebrou com KeyError", id="cmd")
 
     def on_mount(self) -> None:
@@ -113,6 +120,17 @@ class PainelApp(App):
 
     def _linha(self, texto: str) -> None:
         self.query_one("#linha", Static).update(texto)
+
+    def on_button_pressed(self, evento: Button.Pressed) -> None:
+        tecla = {"b-tarefa": "t", "b-ajuda": "?"}.get(evento.button.id or "")
+        if tecla:
+            self.run_worker(lambda: self._abrir_popup(tecla), thread=True, group="popup")
+
+    def _abrir_popup(self, tecla: str) -> None:
+        try:
+            self.mesa.popup(tecla)
+        except MesaError as e:
+            self.call_from_thread(self._linha, f"✖ {e}")
 
     def on_input_submitted(self, evento: Input.Submitted) -> None:
         linha = evento.value

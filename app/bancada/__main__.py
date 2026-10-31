@@ -42,6 +42,14 @@ def _fim_popup(texto: str) -> None:
     time.sleep(1.4)
 
 
+def cmd_ajuda(args) -> int:
+    from .comandos import GUIA
+    print(GUIA)
+    if args.esperar:   # dentro do popup: fica na tela até uma tecla
+        input("\n[Enter para fechar] ")
+    return 0
+
+
 def cmd_abrir(args) -> int:
     pasta = Path(args.pasta or os.getcwd()).resolve()
     if args.iniciar:
@@ -231,6 +239,8 @@ def montar_parser() -> argparse.ArgumentParser:
     s.add_argument("pasta_pos", nargs="?", metavar="pasta")
     s.add_argument("--iniciar", action="store_true", help="copia o modelo de raias/missões para .bancada/")
     s.add_argument("--sem-entrar", action="store_true", help="só cria, sem abrir a tela")
+    s = novo("ajuda", cmd_ajuda, "explica como usar a mesa de trabalho e seus atalhos")
+    s.add_argument("--esperar", action="store_true")
     s = novo("iniciar", cmd_iniciar, "copia o modelo (bancada.toml + missões) para .bancada/ do projeto")
     novo("painel", cmd_painel, "painel de controle (roda no topo da bancada)")
     s = novo("enviar", cmd_enviar, "manda uma mensagem a uma raia")

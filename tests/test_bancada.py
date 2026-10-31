@@ -11,6 +11,7 @@ from app.bancada.comandos import executar
 from app.bancada.config import ConfigError, carregar, iniciar
 from app.bancada.correio import Correio, linha_de_entrega
 from app.bancada.diario import placar
+from app.bancada.__main__ import main
 from app.bancada.limpeza import limpar, uma_linha
 from app.bancada.mesa import Mesa, MesaError, rascunho
 from app.bancada.tmux import Painel, Tmux
@@ -84,6 +85,9 @@ class TmuxFalso(Tmux):
 
     def existe(self, sessao):
         return self.aberta
+
+    def alvo(self, sessao):
+        return "$1"
 
     def paineis(self, sessao):
         return [Painel(id=k, raia=v["raia"], ativo=v["ativo"], cliente=True, morto=v["morto"], comando="x")
@@ -453,3 +457,40 @@ def test_painel_textual_monta_e_mostra_as_raias(mesa):
 def test_script_existe_e_e_executavel():
     script = Path(__file__).resolve().parents[1] / "scripts" / "bancada"
     assert script.exists() and script.stat().st_mode & 0o111
+
+
+def test_botoes_do_painel_abrem_tarefa_e_ajuda_em_popup(mesa):
+    from textual.widgets import Button
+
+    from app.bancada.painel import PainelApp
+
+    mesa.b = mesa.b.__class__(**{**mesa.b.__dict__, "resumo_local": False})
+
+    async def rodar():
+        app = PainelApp(mesa)
+        async with app.run_test(size=(160, 9)) as pilot:
+            await pilot.pause(0.3)
+            assert {b.id for b in app.query(Button)} == {"b-tarefa", "b-ajuda"}
+            await pilot.click("#b-tarefa")
+            await pilot.click("#b-ajuda")
+            await pilot.pause(0.5)
+
+    asyncio.run(rodar())
+    popups = [c for c in mesa.t.comandos if c[0] == "display-popup"]
+    assert len(popups) == 2 and "tarefa" in popups[0][-1] and "--interativo" in popups[0][-1]
+    assert popups[1][-1].endswith("ajuda --esperar")
+    with pytest.raises(MesaError):
+        mesa.popup("d")
+
+
+def test_bordas_com_fundo_preto_e_guia_de_uso(mesa, capsys):
+    from app.bancada.comandos import GUIA
+    from app.bancada.mesa import COR
+
+    mesa._aparencia("%1")
+    opcoes = " ".join(" ".join(c) for c in mesa.t.comandos)
+    assert f"fg={COR['borda']},bg={COR['fundo']}" in opcoes and f"fg={COR['azul']},bg={COR['fundo']}" in opcoes
+    assert "#[default]" not in opcoes   # voltaria ao fundo do tema do terminal
+    assert "bind-key ? display-popup" in " ".join(" ".join(c) for c in mesa.t.comandos)
+    assert "Desvio" in GUIA and "Tarefa" in GUIA and "Revisão" in GUIA
+    assert main(["ajuda"]) == 0 and "COMO USAR" in capsys.readouterr().out

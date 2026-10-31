@@ -9,6 +9,34 @@ AJUDA = ("d <texto> desvio · m <raia> <texto> mensagem · b <de> <para> [nota] 
          "t <objetivo> [|| critério] tarefa · n <raia> [bash] nova · r <raia> reiniciar · f <raia> foco · "
          "l liberar retidas · q sair")
 
+GUIA = """COMO USAR A MESA DE TRABALHO
+
+A ideia: cada raia tem UMA missão, para você não perder o foco.
+  1 Pesquisa  (só lê)   procura o que a Edição precisa saber
+  2 Edição    (escreve) a única raia que altera o projeto
+  3 Desvios   (escreve) recebe os erros laterais, sem tirar você da Edição
+  4 Revisão   (só lê)   confere o que a Edição fez
+
+ATALHOS (aperte Ctrl+b, solte, e depois a tecla)
+  d  Desvio: manda um erro para a raia Desvios, com o fim da tela de onde você está
+  t  Tarefa: define objetivo e critério; a Pesquisa e a Edição começam, a Revisão entra depois
+  m  Mensagem para uma raia
+  b  Bastão: passa o trabalho de uma IA para outra (ex.: a cota de uma acabou)
+  e  Entrega as mensagens que ficaram na fila
+  n  Novo terminal dentro da raia onde você está
+  1-4  vai para a raia   ·   z  zoom na raia   ·   ?  esta ajuda
+
+CORES DA BORDA
+  verde = pronta · amarelo = trabalhando · vermelho = precisa de você · azul = sem estado
+
+DICAS
+  - Um erro lateral? Use o Desvio e continue onde estava; o resultado volta como mensagem.
+  - A tarefa só fica pronta quando a Revisão disser que está.
+  - Se uma raia pedir permissão, você decide: a mesa nunca aprova sozinha.
+  - Cota do Claude acima de 80% aparece na borda; passe o bastão para a raia do agy.
+  - Para encerrar tudo, rode: bancada fechar (fechar só a janela mantém as raias vivas).
+"""
+
 
 def executar(mesa: Mesa, linha: str) -> str:
     """Executa e devolve uma linha de resultado para o painel. Erro esperado vira texto, nunca exceção."""

@@ -37,7 +37,7 @@ _FORMATO_BORDA = (
     "#{?#{==:#{@bancada_nivel},alerta},#[fg=" + COR["vermelho"] + "#,bold],"
     "#{?#{==:#{@bancada_nivel},trabalhando},#[fg=" + COR["amarelo"] + "],"
     "#{?#{==:#{@bancada_nivel},pronto},#[fg=" + COR["verde"] + "],#[fg=" + COR["azul"] + "]}}}"
-    " #{@bancada_rotulo} #[default]"
+    " #{@bancada_rotulo} #[fg=" + COR["cinza"] + ",bg=" + COR["fundo"] + "]"
 )
 
 
@@ -216,8 +216,8 @@ class Mesa:
             "status-style": f"bg={c['fundo']},fg={c['cinza']}",
             "status-left": f" #[fg={c['azul']},bold]◉ Jarvis#[fg={c['borda']}] │ #[fg={c['cinza']}]{self.b.nome} ",
             "status-left-length": "60",
-            "status-right": (f"#[fg={c['cinza']}]C-b d desvio · m mensagem · b bastão · t tarefa · e entregar · "
-                             "n nova · 1-4 raia · z zoom "),
+            "status-right": (f"#[fg={c['cinza']}]C-b d desvio · m mensagem · b bastão · t tarefa · "
+                             "e entregar · 1-4 raia · ? como usar "),
             "status-right-length": "120",
             "window-status-format": "", "window-status-current-format": "",
             "mouse": "on", "history-limit": "20000", "focus-events": "on",
@@ -227,7 +227,8 @@ class Mesa:
             self.t.cmd("set-option", "-t", s, nome, valor)
         janela = {
             "pane-border-status": "top", "pane-border-format": _FORMATO_BORDA,
-            "pane-border-style": f"fg={c['borda']}", "pane-active-border-style": f"fg={c['azul']}",
+            # bg preto também nas bordas: sem ele o tmux pinta o fundo do tema do terminal (roxo no Ubuntu) entre as raias
+            "pane-border-style": f"fg={c['borda']},bg={c['fundo']}", "pane-active-border-style": f"fg={c['azul']},bg={c['fundo']}",
             "window-style": f"bg={c['fundo']}", "window-active-style": f"bg={c['fundo']}",
             "remain-on-exit": "on", "allow-rename": "off",
         }
@@ -245,6 +246,7 @@ class Mesa:
             "m": (" ✉ Mensagem ", f"{b} enviar {pasta} --de-painel '#{{pane_id}}' --interativo"),
             "b": (" ⇄ Passar o bastão ", f"{b} passar {pasta} --de-painel '#{{pane_id}}' --interativo"),
             "t": (" ◎ Nova tarefa ", f"{b} tarefa {pasta} --interativo"),
+            "?": (" ? Como usar a mesa ", f"{b} ajuda --esperar"),
         }
         for tecla, (titulo, comando) in popups.items():
             self.t.cmd("bind-key", tecla, "display-popup", "-E", "-w", "78%", "-h", "50%", "-T", titulo,
@@ -253,6 +255,14 @@ class Mesa:
         self.t.cmd("bind-key", "n", "run-shell", f"{b} nova {pasta} --de-painel '#{{pane_id}}'")
         for n in range(5):
             self.t.cmd("bind-key", str(n), "run-shell", f"{b} foco {pasta} {n}")
+
+    def popup(self, tecla: str) -> None:
+        """Abre o mesmo popup do atalho C-b <tecla> (usado pelos botões do painel). Só os que não dependem do painel de origem."""
+        if tecla not in ("t", "?"):
+            raise MesaError(f"sem popup para {tecla!r}")
+        titulo, comando = {"t": (" ◎ Nova tarefa ", f"{shlex.quote(str(BIN))} tarefa --pasta {shlex.quote(str(self.b.pasta))} --interativo"),
+                           "?": (" ? Como usar a mesa ", f"{shlex.quote(str(BIN))} ajuda --esperar")}[tecla]
+        self.t.cmd("display-popup", "-E", "-w", "78%", "-h", "70%", "-T", titulo, "-S", f"fg={COR['azul']}", comando)
 
     def fechar(self) -> None:
         if self.t.existe(self.sessao):
