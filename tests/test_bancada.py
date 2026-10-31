@@ -513,3 +513,18 @@ def test_painel_compacto_deixa_o_resto_para_as_raias():
     from app.bancada.mesa import ALTURA_PAINEL
 
     assert ALTURA_PAINEL <= 6   # cartões 4 + botões/comando 1 + mensagem 1
+
+
+def test_pasta_pessoal_nao_engole_subpastas_e_pasta_dita_e_exata(tmp_path, monkeypatch):
+    from app.bancada.config import DADOS, encontrar_pasta
+
+    casa = tmp_path / "casa"
+    (casa / DADOS).mkdir(parents=True)
+    projeto = casa / "Projeto"
+    projeto.mkdir()
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: casa))
+    assert encontrar_pasta(projeto) == projeto          # antes subia até ~/.bancada
+    assert encontrar_pasta(casa) == casa
+    (projeto / DADOS).mkdir()
+    (projeto / "src").mkdir()
+    assert encontrar_pasta(projeto / "src") == projeto  # dentro do projeto com bancada continua achando

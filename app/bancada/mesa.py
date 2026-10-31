@@ -28,7 +28,7 @@ from .uso import tokens_por_raia
 REPO = Path(__file__).resolve().parents[2]
 BIN = REPO / "scripts" / "bancada"
 ALTURA_PAINEL = 6   # cartões (4) + botões/comando (1) + mensagem (1): o resto da tela é das raias
-_FERRAMENTAS_DE_ESCRITA = ("Edit", "Write", "MultiEdit", "NotebookEdit")
+_FERRAMENTAS_DE_ESCRITA = ("Edit", "Write", "NotebookEdit")
 
 # Tema escuro (decisão do usuário: desktop preto, ícone pequeno com "Jarvis" no canto superior esquerdo).
 COR = {"fundo": "#000000", "azul": "#5fafff", "cinza": "#6c6c6c", "borda": "#262626", "verde": "#87d787",
@@ -174,8 +174,8 @@ class Mesa:
         self._aparencia(painel)
         ids = self._montar_raias(painel)
         self.t.cmd("resize-pane", "-t", painel, "-y", str(ALTURA_PAINEL))
-        self.t.cmd("set-hook", "-t", self.t.alvo(self.sessao), "client-resized",
-                   f"resize-pane -t {painel} -y {ALTURA_PAINEL}")
+        for gancho in ("client-resized", "client-attached"):   # ao anexar, o tmux redimensiona a janela e o painel cresceria
+            self.t.cmd("set-hook", "-t", self.t.alvo(self.sessao), gancho, f"resize-pane -t {painel} -y {ALTURA_PAINEL}")
         self.t.cmd("select-pane", "-t", ids[min(1, len(ids) - 1)])   # começa na Edição (ou na única raia)
         self.diario.registrar("abriu", raias=[r.id for r in self.b.raias], pasta=pasta)
         return True

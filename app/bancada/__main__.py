@@ -62,7 +62,7 @@ def cmd_abrir(args) -> int:
         raise MesaError(f"a pasta {pasta} não existe. Use o caminho REAL do seu projeto (ex.: bancada abrir ~/Projeto-jarvis).")
     if args.iniciar:
         print(f"modelo copiado: {iniciar(pasta)}")
-    config, avisos = _carregar(encontrar_pasta(pasta))
+    config, avisos = _carregar(pasta if args.pasta else encontrar_pasta(pasta))   # pasta dita = exatamente ela
     for aviso in avisos:
         print(f"⚠ {aviso}")
     mesa = Mesa(config)

@@ -84,6 +84,8 @@ def encontrar_pasta(inicio: Path) -> Path:
     """Sobe a partir de `inicio` até achar um projeto com bancada; senão fica no próprio `inicio`."""
     inicio = inicio.resolve()
     for p in (inicio, *inicio.parents):
+        if p == Path.home() and p != inicio:
+            break   # a pasta pessoal nunca é "o projeto" (um .bancada/ antigo nela engolia todas as subpastas)
         if (p / DADOS).is_dir():
             return p
     return inicio
