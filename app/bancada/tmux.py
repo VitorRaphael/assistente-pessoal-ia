@@ -11,7 +11,7 @@ SOCKET = "jarvis-bancada"
 _SEP = "\x1f"   # separador de campos que nenhum título de painel usa
 _CAMPOS = (
     "#{pane_id}", "#{@bancada_raia}", "#{pane_active}", "#{window_active}", "#{session_attached}",
-    "#{pane_dead}", "#{pane_current_command}", "#{pane_start_command}",
+    "#{pane_dead}", "#{pane_current_command}", "#{pane_start_command}", "#{pane_height}",
 )
 
 
@@ -27,6 +27,7 @@ class Painel:
     cliente: bool      # alguém está com a sessão aberta
     morto: bool
     comando: str
+    altura: int = 0    # linhas do painel (0 = desconhecida)
 
     @property
     def humano_olhando(self) -> bool:
@@ -80,7 +81,7 @@ class Tmux:
                 continue
             paineis.append(Painel(
                 id=c[0], raia=c[1], ativo=c[2] == "1" and c[3] == "1", cliente=c[4] not in ("", "0"),
-                morto=c[5] == "1", comando=c[6],
+                morto=c[5] == "1", comando=c[6], altura=int(c[8]) if c[8].isdigit() else 0,
             ))
         return paineis
 

@@ -27,7 +27,7 @@ from .uso import tokens_por_raia
 
 REPO = Path(__file__).resolve().parents[2]
 BIN = REPO / "scripts" / "bancada"
-ALTURA_PAINEL = 3   # botões+comando (1) + mensagem (1) + título da borda (1): o resto da tela é das raias
+ALTURA_PAINEL = 2   # botões+comando (1) + mensagem (1); o título da borda fica à parte. O resto da tela é das raias
 _FERRAMENTAS_DE_ESCRITA = ("Edit", "Write", "NotebookEdit")
 
 # Tema escuro (decisão do usuário: desktop preto, ícone pequeno com "Jarvis" no canto superior esquerdo).
@@ -515,6 +515,9 @@ class Mesa:
         """Uma volta do vigia: estados, rótulos, avisos e entregas. Devolve (situações, raias que acabaram de terminar)."""
         agora = self._relogio()
         paineis = self.paineis()
+        for p in paineis:   # o tmux redimensiona os painéis ao conectar/trocar de tela; o do topo volta ao tamanho mínimo
+            if not p.raia and p.altura and p.altura != ALTURA_PAINEL:
+                self.t.cmd("resize-pane", "-t", p.id, "-y", str(ALTURA_PAINEL))
         ativo = next((p for p in paineis if p.ativo), None)
         if ativo is not None and ativo.raia:
             self.t.opcao_sessao(self.sessao, "@bancada_ultima", ativo.raia)

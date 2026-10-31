@@ -515,7 +515,7 @@ def test_programa_ausente_vira_claude_com_aviso_e_pasta_inexistente_e_recusada(b
 def test_painel_compacto_deixa_o_resto_para_as_raias():
     from app.bancada.mesa import ALTURA_PAINEL
 
-    assert ALTURA_PAINEL <= 3   # botões/comando 1 + mensagem 1 + título da borda 1
+    assert ALTURA_PAINEL <= 2   # botões/comando 1 + mensagem 1
 
 
 def test_pasta_pessoal_nao_engole_subpastas_e_pasta_dita_e_exata(tmp_path, monkeypatch):
@@ -590,3 +590,13 @@ def test_erro_com_colchetes_nao_derruba_o_painel_e_resumo_do_ollama_vem_desligad
             assert "fg=#5fafff" in str(app.query_one("#linha", Static).render())
 
     asyncio.run(rodar())
+
+
+def test_painel_do_topo_volta_ao_tamanho_minimo_quando_o_tmux_o_estica(mesa):
+    from app.bancada.mesa import ALTURA_PAINEL
+    from app.bancada.tmux import Painel
+
+    painel = Painel(id="%0", raia="", ativo=False, cliente=True, morto=False, comando="painel", altura=9)
+    mesa.paineis = lambda: [painel]
+    mesa.tick()
+    assert ["resize-pane", "-t", "%0", "-y", str(ALTURA_PAINEL)] in mesa.t.comandos
