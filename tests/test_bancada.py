@@ -528,3 +528,19 @@ def test_pasta_pessoal_nao_engole_subpastas_e_pasta_dita_e_exata(tmp_path, monke
     (projeto / DADOS).mkdir()
     (projeto / "src").mkdir()
     assert encontrar_pasta(projeto / "src") == projeto  # dentro do projeto com bancada continua achando
+
+
+def test_abrir_nova_encerra_a_mesa_velha_antes_de_criar(tmp_path, monkeypatch):
+    from app.bancada import __main__ as m
+
+    falso = TmuxFalso()
+    monkeypatch.setattr(m, "Tmux", lambda *a, **k: falso)
+    monkeypatch.setattr(m.Mesa, "abrir", lambda self, **k: True)
+    monkeypatch.setattr(m, "sem_programas_ausentes", lambda b: (b, []))
+    original = m.Mesa.__init__
+
+    def init(self, b, *a, **k):
+        original(self, b, tmux=falso)
+    monkeypatch.setattr(m.Mesa, "__init__", init)
+    assert m.main(["abrir", str(tmp_path), "--nova", "--sem-entrar"]) == 0
+    assert ["kill-server"] in falso.comandos

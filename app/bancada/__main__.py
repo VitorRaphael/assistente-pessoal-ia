@@ -66,6 +66,11 @@ def cmd_abrir(args) -> int:
     for aviso in avisos:
         print(f"⚠ {aviso}")
     mesa = Mesa(config)
+    if args.nova:   # recomeço limpo: some qualquer mesa velha (de outra pasta, com raias antigas) deste servidor próprio da bancada
+        try:
+            mesa.t.cmd("kill-server")
+        except TmuxError:
+            pass   # nada aberto
     largura, altura = os.get_terminal_size() if sys.stdout.isatty() else (200, 50)
     criou = mesa.abrir(largura=largura, altura=max(altura - 1, 30))
     print(f"bancada {'criada' if criou else 'já aberta'}: {mesa.sessao} ({mesa.b.pasta})")
@@ -259,6 +264,7 @@ def montar_parser() -> argparse.ArgumentParser:
     s.add_argument("pasta_pos", nargs="?", metavar="pasta")
     s.add_argument("--iniciar", action="store_true", help="copia o modelo de raias/missões para .bancada/")
     s.add_argument("--sem-entrar", action="store_true", help="só cria, sem abrir a tela")
+    s.add_argument("--nova", action="store_true", help="encerra qualquer mesa aberta e começa uma limpa (o ícone do menu usa isto)")
     s = novo("ajuda", cmd_ajuda, "explica como usar a mesa de trabalho e seus atalhos")
     s.add_argument("--esperar", action="store_true")
     s = novo("iniciar", cmd_iniciar, "copia o modelo (bancada.toml + missões) para .bancada/ do projeto")

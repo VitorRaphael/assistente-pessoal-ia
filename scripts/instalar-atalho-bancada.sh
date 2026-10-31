@@ -8,11 +8,11 @@ ICONE="$RAIZ/app/static/pwa/icon-192.png"
 
 # Terminal disponível nesta máquina (Ubuntu 25+ usa o Ptyxis; o 24.04 usa o GNOME Terminal).
 if command -v ptyxis >/dev/null; then
-  EXEC="ptyxis -s -d \"$PROJETO\" -- \"$RAIZ/scripts/bancada\" abrir \"$PROJETO\""
+  EXEC="ptyxis -s -d \"$PROJETO\" -- \"$RAIZ/scripts/bancada\" abrir --nova \"$PROJETO\""
 elif command -v gnome-terminal >/dev/null; then
-  EXEC="gnome-terminal --maximize --working-directory=\"$PROJETO\" -- \"$RAIZ/scripts/bancada\" abrir \"$PROJETO\""
+  EXEC="gnome-terminal --maximize --working-directory=\"$PROJETO\" -- \"$RAIZ/scripts/bancada\" abrir --nova \"$PROJETO\""
 else
-  EXEC="x-terminal-emulator -e \"$RAIZ/scripts/bancada\" abrir \"$PROJETO\""
+  EXEC="x-terminal-emulator -e \"$RAIZ/scripts/bancada\" abrir --nova \"$PROJETO\""
 fi
 
 ARQ="$HOME/.local/share/applications/jarvis-bancada.desktop"
