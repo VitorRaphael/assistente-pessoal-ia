@@ -22,7 +22,7 @@ from .config import Bancada, ConfigError, Raia
 from .correio import HUMANO, PENDENTE, RETIDA, Correio, Mensagem, linha_de_entrega
 from .diario import Diario
 from .limpeza import limpar, uma_linha
-from .tmux import Painel, Tmux, TmuxError
+from .tmux import LANE, Painel, Tmux, TmuxError
 from .uso import tokens_por_raia
 
 REPO = Path(__file__).resolve().parents[2]
@@ -154,6 +154,36 @@ class Mesa:
         partes += list(r.argumentos)
         return " ".join(q(p) for p in partes)
 
+    def _socket(self, r: Raia) -> str:
+        return f"jarvis-lane-{self.sessao}-{r.id}"
+
+    def _conf_interna(self, r: Raia) -> Path:
+        """Config do tmux interno da raia: a barra de abas (1, 2, 3...) no topo dela, clicável, e o botão ＋ aba."""
+        c, pasta = COR, shlex.quote(str(self.b.pasta))
+        nova = f"new-window -c {pasta} {shlex.quote(self.comando_raia(r))}"
+        linhas = [
+            "set -g prefix None", "set -g prefix2 None", "set -g base-index 1", "set -g mouse on", "set -g escape-time 10",
+            "set -g history-limit 20000", "set -g allow-rename off", "set -g automatic-rename off", "set -g remain-on-exit on",
+            "set -g status on", "set -g status-position top", "set -g status-interval 2", "set -g status-left-length 60",
+            "set -g status-right-length 20", "set -g window-status-separator ''",
+            f'set -g status-style "bg={c["fundo"]},fg={c["cinza"]}"', f'set -g window-style "bg={c["fundo"]}"',
+            f'set -g status-left "{_FORMATO_BORDA} "',
+            f'set -g window-status-format "#[bg={c["fundo"]},fg={c["cinza"]}] #I#{{?@aba_estado, #{{@aba_estado}},}} "',
+            f'set -g window-status-current-format "#[bg=#303030,fg=#ffffff,bold] #I#{{?@aba_estado, #{{@aba_estado}},}} "',
+            f'set -g status-right "#[bg=#1d3b5a,fg={c["azul"]},bold] ＋ aba "',
+            f"bind -n MouseDown1StatusRight {nova}",
+        ]
+        caminho = self.b.dados / "interno" / f"{r.id}.conf"
+        caminho.parent.mkdir(parents=True, exist_ok=True)
+        caminho.write_text("\n".join(linhas) + "\n", encoding="utf-8")
+        return caminho
+
+    def comando_externo(self, r: Raia) -> str:
+        """O que roda no painel da raia: o cliente do tmux interno (aba 1 = a IA da raia). Abas novas não dividem a tela."""
+        q = shlex.quote
+        return (f"exec tmux -L {q(self._socket(r))} -f {q(str(self._conf_interna(r)))} new-session -A -s {LANE} -n 1 "
+                f"-c {q(str(self.b.pasta))} {q(self.comando_raia(r))}")
+
     def _ajustes_claude(self, r: Raia) -> Path:
         """Hooks só desta sessão (`--settings`): o `~/.claude` do usuário não é tocado."""
         gancho = {"hooks": [{"type": "command", "command": f"{shlex.quote(str(BIN))} hook", "timeout": 10}]}
@@ -193,7 +223,7 @@ class Mesa:
 
         def dividir(alvo: str, direcao: str, tamanho: str, r: Raia) -> str:
             saida = self.t.cmd("split-window", direcao, "-t", alvo, "-l", tamanho, "-c", pasta, *self._env(r.id),
-                               "-P", "-F", "#{pane_id}", self.comando_raia(r))
+                               "-P", "-F", "#{pane_id}", self.comando_externo(r))
             return saida.strip()
 
         ids = [dividir(painel, "-v", "85%", raias[0])]
@@ -210,9 +240,10 @@ class Mesa:
         self.t.opcao_painel(painel, "@bancada_nivel", "painel")
         return ids
 
-    def _marcar(self, pid: str, r: Raia, extra: bool = False) -> None:
+    def _marcar(self, pid: str, r: Raia) -> None:
         self.t.opcao_painel(pid, "@bancada_raia", r.id)
-        self.t.opcao_painel(pid, "@bancada_extra", "1" if extra else "")
+        self.t.opcao_painel(pid, "@bancada_interno", self._socket(r))
+        self.t.interno[pid] = self._socket(r)
         self.t.opcao_painel(pid, "allow-set-title", "off")   # o programa não falsifica o rótulo
         self.t.opcao_painel(pid, "@bancada_nome", self._nome(r))
         self.t.opcao_painel(pid, "@bancada_rotulo", self._rotulo(r, "iniciando"))
@@ -235,7 +266,7 @@ class Mesa:
         for nome, valor in opcoes.items():
             self.t.cmd("set-option", "-t", s, nome, valor)
         janela = {
-            "pane-border-status": "top", "pane-border-format": _FORMATO_BORDA,
+            "pane-border-status": "off",   # nome e estado da raia ficam na barra de abas dela
             # bg preto também nas bordas: sem ele o tmux pinta o fundo do tema do terminal (roxo no Ubuntu) entre as raias
             "pane-border-style": f"fg={c['borda']},bg={c['fundo']}", "pane-active-border-style": f"fg={c['azul']},bg={c['fundo']}",
             "window-style": f"bg={c['fundo']}", "window-active-style": f"bg={c['fundo']}",
@@ -262,6 +293,8 @@ class Mesa:
                        "-S", f"fg={COR['azul']}", comando)
         self.t.cmd("bind-key", "e", "run-shell", f"{b} entregar {pasta} --painel '#{{pane_id}}'")
         self.t.cmd("bind-key", "n", "run-shell", f"{b} nova {pasta} --de-painel '#{{pane_id}}'")
+        self.t.cmd("bind-key", ">", "run-shell", f"{b} aba {pasta} --de-painel '#{{pane_id}}' +")   # teclado, se o clique não pegar
+        self.t.cmd("bind-key", "<", "run-shell", f"{b} aba {pasta} --de-painel '#{{pane_id}}' -")
         for n in range(5):
             self.t.cmd("bind-key", str(n), "run-shell", f"{b} foco {pasta} {n}")
 
@@ -280,6 +313,7 @@ class Mesa:
         if self.t.existe(self.sessao):
             self.t.cmd("kill-session", "-t", f"={self.sessao}")
             self.diario.registrar("fechou")
+        self.t.matar_internos()
 
     # ------------------------------------------------------------------ consulta
     def paineis(self) -> list[Painel]:
@@ -396,7 +430,7 @@ class Mesa:
             p = self.principal(origem, paineis) if not origem_painel else next(
                 (x for x in paineis if x.id == origem_painel), None)
             if p is not None:
-                anexo = self.t.tela(p.id, historico=80)
+                anexo = self.t.tela_ativa(p.id, historico=80)
             de_onde = (f"\n\nOrigem: raia {origem.titulo} ({origem.id}). Não mexa no trabalho dela além do necessário. "
                        f'Ao resolver, avise com: bancada enviar --para {origem.id} "resolvido: ..."')
         m = self.enviar(alvo.id, (nota.strip() or "Veja o erro no contexto anexado.") + de_onde, tipo="desvio",
@@ -469,24 +503,26 @@ class Mesa:
         return n
 
     def nova(self, raia: str, programa: str = "") -> str:
-        """Mais um terminal dentro da raia (herda a missão; `programa` = 'bash' para um shell simples)."""
+        """Mais uma ABA na raia (botão 2, 3... na barra dela; não divide a tela). `programa` = 'bash' para um shell simples."""
         r = self.b.raia(raia)
         p = self.principal(r)
         if p is None:
             raise MesaError(f"a raia {r.titulo} não tem painel aberto")
-        comando = programa or self.comando_raia(r)
-        pid = self.t.cmd("split-window", "-t", p.id, "-c", str(self.b.pasta), *self._env(r.id), "-P", "-F",
-                         "#{pane_id}", comando).strip()
-        self._marcar(pid, r, extra=True)
-        self.diario.registrar("nova", raia=r.id, programa=programa or r.cli)
-        return pid
+        aba = self.t.nova_aba(p.id, str(self.b.pasta), programa or self.comando_raia(r))
+        self.diario.registrar("nova", raia=r.id, programa=programa or r.cli, aba=aba)
+        return aba
+
+    def aba(self, painel_id: str, ref: str) -> None:
+        if not self.raia_do_painel(painel_id):
+            raise MesaError("esta não é uma raia")
+        self.t.trocar_aba(painel_id, ref)
 
     def reiniciar(self, raia: str) -> None:
         r = self.b.raia(raia)
         p = self.principal(r)
         if p is None:
             raise MesaError(f"a raia {r.titulo} não tem painel")
-        self.t.cmd("respawn-pane", "-k", "-t", p.id, "-c", str(self.b.pasta), *self._env(r.id), self.comando_raia(r))
+        self.t.reiniciar_principal(p.id, str(self.b.pasta), self.comando_raia(r))
         self._marcar(p.id, r)
         self.diario.registrar("reiniciou", raia=r.id)
 
@@ -504,8 +540,10 @@ class Mesa:
         return f"{r.icone} {self.b.numero(r)} {r.titulo.upper()}{' +' if extra else ''}"
 
     def _rotulo(self, r: Raia, estado: str, pendentes: int = 0, extra: bool = False,
-                cota: tuple[int, str] | None = None) -> str:
+                cota: tuple[int, str] | None = None, abas: list[int] | None = None) -> str:
         marca = f" · ✉ {pendentes}" if pendentes else ""
+        if abas:
+            marca += " · aba " + ",".join(str(a) for a in abas) + " precisa de você"
         if cota and cota[0] >= 80:
             marca += f" · cota {cota[0]}%"
         trava = "" if r.pode_editar else " · só leitura"
@@ -546,10 +584,11 @@ class Mesa:
                 if novo == est.PRONTO:
                     mem["pronto_desde"] = agora
             pend, ret = filas.get(r.id, [0, 0])
+            alertas = self._abas(r, p, mem) if p is not None else []
             if p is not None:
-                rotulo = self._rotulo(r, novo, pend + ret, cota=mem.get("cota"))
+                rotulo = self._rotulo(r, novo, pend + ret, cota=mem.get("cota"), abas=alertas)
                 if rotulo != mem["rotulo"]:
-                    nivel = "alerta" if novo in est.PRECISA_DE_VOCE else novo
+                    nivel = "alerta" if novo in est.PRECISA_DE_VOCE or alertas else novo
                     self.t.opcao_painel(p.id, "@bancada_nome", self._nome(r))
                     self.t.opcao_painel(p.id, "@bancada_rotulo", rotulo)
                     self.t.opcao_painel(p.id, "@bancada_nivel", nivel)
@@ -557,7 +596,6 @@ class Mesa:
             situacoes.append(Situacao(r, self.b.numero(r), novo, mem["desde"], p.id if p else "",
                                       bool(p and p.humano_olhando), pend, ret, tokens.get(r.id),
                                       self.resumos.get(r.id, ""), mem.get("cota")))
-        self._rotular_extras(paineis)
         self.entregar_pendentes()
         return situacoes, terminaram
 
@@ -584,21 +622,18 @@ class Mesa:
             if self.b.aviso_terminou and not olhando:
                 self._notificar(f"Bancada · {r.titulo} terminou", "pronta para o próximo passo")
 
-    def _rotular_extras(self, paineis: list[Painel]) -> None:
-        vistos: set[str] = set()
-        for p in paineis:
-            if not p.raia:
-                continue
-            if p.raia in vistos:
-                try:
-                    r = self.b.raia(p.raia)
-                except ConfigError:
-                    continue
-                novo = est.ler(self.t.tela(p.id), est.perfil(r.cli), morto=p.morto)
-                self.t.opcao_painel(p.id, "@bancada_nome", self._nome(r, extra=True))
-                self.t.opcao_painel(p.id, "@bancada_rotulo", self._rotulo(r, novo, extra=True))
-                self.t.opcao_painel(p.id, "@bancada_nivel", "alerta" if novo in est.PRECISA_DE_VOCE else novo)
-            vistos.add(p.raia)
+    def _abas(self, r: Raia, p: Painel, mem: dict) -> list[int]:
+        """Estado das abas 2, 3... da raia: a aba mostra ⚠ quando precisa de você. Devolve os índices que precisam."""
+        marcas, alertas = mem.setdefault("abas", {}), []
+        for idx, tela, morta in self.t.abas(p.id):
+            estado = est.ler(tela, est.perfil(r.cli), morto=morta)
+            marca = est.ICONE[estado] if estado in est.PRECISA_DE_VOCE else ""
+            if marca:
+                alertas.append(idx)
+            if marcas.get(idx) != marca:
+                self.t.marcar_aba(p.id, idx, marca)
+                marcas[idx] = marca
+        return alertas
 
     def _tokens_atuais(self) -> dict[str, dict]:
         """Relê os transcripts só quando um hook novo chegou (ou a cada 30 s)."""

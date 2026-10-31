@@ -75,6 +75,9 @@ class TmuxFalso(Tmux):
         self.opcoes = {}
         self.sessao_opcoes = {}
         self.aberta = True
+        self.abas_ = {}
+        self.marcas_aba = {}
+        self.novas_abas = []
 
     def _runner_falso(self, args):
         self.comandos.append(list(args[3:]))
@@ -88,6 +91,25 @@ class TmuxFalso(Tmux):
 
     def disparar(self, *args):
         self.comandos.append(list(args))
+
+    def tela_ativa(self, painel, historico=0):
+        return self.tela(painel, historico)
+
+    def abas(self, painel):
+        return list(self.abas_.get(painel, []))
+
+    def marcar_aba(self, painel, indice, texto):
+        self.marcas_aba[(painel, indice)] = texto
+
+    def nova_aba(self, painel, pasta, comando):
+        self.novas_abas.append((painel, pasta, comando))
+        return "2"
+
+    def reiniciar_principal(self, painel, pasta, comando):
+        self.comandos.append(["respawn-principal", painel])
+
+    def matar_internos(self):
+        self.comandos.append(["matar-internos"])
 
     def alvo(self, sessao):
         return "$1"
@@ -600,3 +622,32 @@ def test_painel_do_topo_volta_ao_tamanho_minimo_quando_o_tmux_o_estica(mesa):
     mesa.paineis = lambda: [painel]
     mesa.tick()
     assert ["resize-pane", "-t", "%0", "-y", str(ALTURA_PAINEL)] in mesa.t.comandos
+
+
+def test_nova_sessao_vira_aba_da_raia_sem_dividir_a_tela(mesa):
+    assert mesa.nova("edicao") == "2"
+    assert mesa.t.novas_abas[0][0] == "%2" and "split-window" not in [c[0] for c in mesa.t.comandos]
+    mesa.reiniciar("edicao")
+    assert ["respawn-principal", "%2"] in mesa.t.comandos
+    mesa.fechar()
+    assert ["matar-internos"] in mesa.t.comandos
+
+
+def test_aba_que_precisa_de_voce_marca_a_aba_e_avisa_na_raia(mesa):
+    mesa.t.abas_["%2"] = [(2, CLAUDE_PERMISSAO, False)]
+    mesa.tick()
+    assert mesa.t.marcas_aba[("%2", 2)] == est.ICONE[est.PERMISSAO]
+    assert "aba 2 precisa de você" in mesa.t.opcoes[("%2", "@bancada_rotulo")]
+    assert mesa.t.opcoes[("%2", "@bancada_nivel")] == "alerta"
+    mesa.t.abas_["%2"] = [(2, CLAUDE_PRONTO, False)]
+    mesa.tick()
+    assert mesa.t.marcas_aba[("%2", 2)] == ""
+
+
+def test_comando_externo_abre_tmux_interno_com_abas_clicaveis(mesa):
+    r = mesa.b.raia("edicao")
+    cmd = mesa.comando_externo(r)
+    assert cmd.startswith("exec tmux -L jarvis-lane-") and "new-session -A -s lane -n 1" in cmd
+    conf = (mesa.b.dados / "interno" / "edicao.conf").read_text()
+    assert "set -g prefix None" in conf and "MouseDown1StatusRight new-window" in conf and "＋ aba" in conf
+    assert "window-status-current-format" in conf and "@bancada_nome" in conf

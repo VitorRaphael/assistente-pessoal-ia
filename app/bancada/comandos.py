@@ -23,7 +23,9 @@ ATALHOS (aperte Ctrl+b, solte, e depois a tecla)
   m  Mensagem para uma raia
   b  Bastão: passa o trabalho de uma IA para outra (ex.: a cota de uma acabou)
   e  Entrega as mensagens que ficaram na fila
-  n  Novo terminal dentro da raia onde você está
+  n  Nova aba na raia onde você está (ou clique em ＋ aba no topo da raia)
+  Clique nos números (1, 2, 3) no topo de cada raia para trocar de aba; a tela não é dividida
+  >  próxima aba  ·  <  aba anterior (teclado)
   1-4  vai para a raia   ·   z  zoom na raia   ·   ?  esta ajuda
 
 CORES DA BORDA

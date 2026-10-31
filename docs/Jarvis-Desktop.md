@@ -176,3 +176,11 @@ Sem os 4 cartões no topo: o painel ficou com 3 linhas (botões + comando, mensa
 - Resumo local (Ollama) desligado por padrão e removido do painel (decisão do usuário).
 - Botão **＋ Sessão** no painel (e `bancada nova --interativo`): pergunta a raia e o programa e abre mais um terminal nela. Atalho antigo `C-b n` continua.
 - Popups dos botões não esperam mais (antes estouravam em 10 s e o erro, com `[colchetes]`, derrubava o painel; mensagens agora nunca são lidas como markup).
+
+### Abas por raia (2026-10-31, decisão do usuário)
+Abrir mais uma sessão numa raia **não divide mais a tela**. Cada raia roda um tmux interno (`-L jarvis-lane-<mesa>-<raia>`, config em `.bancada/interno/<raia>.conf`) cuja barra de abas fica no topo dela: nome da raia e estado à esquerda, **1 2 3...** clicáveis, **＋ aba** à direita. Detalhes:
+- A aba 1 é a principal: o vigia lê e as mensagens são digitadas nela, mesmo que você esteja numa aba 2 (nunca por cima do que você está fazendo).
+- Aba que precisa de você (permissão, confiar na pasta...) ganha ⚠ no número, e a raia fica vermelha ("aba 2 precisa de você").
+- Teclado, se o clique não pegar: `C-b >` próxima aba, `C-b <` anterior, `C-b n` nova aba; botão **＋ Sessão** do painel também.
+- O desvio (`C-b d`) leva o fim da aba que você está vendo.
+- Fechar a mesa (ou `bancada abrir --nova`) encerra também o tmux interno de cada raia.

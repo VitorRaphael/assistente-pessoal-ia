@@ -72,6 +72,7 @@ def cmd_abrir(args) -> int:
             mesa.t.cmd("kill-server")
         except TmuxError:
             pass   # nada aberto
+        mesa.t.matar_internos()   # e o tmux interno (abas) de cada raia
     largura, altura = os.get_terminal_size() if sys.stdout.isatty() else (200, 50)
     criou = mesa.abrir(largura=largura, altura=max(altura - 1, 30))
     print(f"bancada {'criada' if criou else 'já aberta'}: {mesa.sessao} ({mesa.b.pasta})")
@@ -100,6 +101,7 @@ def cmd_abrir(args) -> int:
                 mesa.t.cmd("kill-server")
             except TmuxError:
                 pass
+            mesa.t.matar_internos()
 
 
 def cmd_painel(args) -> int:
@@ -266,6 +268,11 @@ def cmd_simples(args) -> int:
     return 0
 
 
+def cmd_aba(args) -> int:
+    _mesa(args).aba(args.de_painel or "", args.ref)
+    return 0
+
+
 def cmd_hook(_args) -> int:
     """Hook do Claude: nunca quebra a sessão da IA (sempre sai com 0)."""
     from .uso import registrar_hook
@@ -341,6 +348,9 @@ def montar_parser() -> argparse.ArgumentParser:
             s.add_argument("programa", nargs="?", default="")
             s.add_argument("--de-painel", dest="de_painel")
             s.add_argument("--interativo", action="store_true")
+    s = novo("aba", cmd_aba, "troca de aba na raia (+ próxima, - anterior, ou o número)")
+    s.add_argument("--de-painel", dest="de_painel")
+    s.add_argument("ref")
     sub.add_parser("hook", help="(interno) hook do Claude").set_defaults(func=cmd_hook)
     return p
 
