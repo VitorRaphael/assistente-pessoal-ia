@@ -131,6 +131,7 @@ class Mesa:
         self.resumos: dict[str, str] = {}
         self._tokens: dict[str, dict] = {}
         self._tokens_marca = (0.0, 0)
+        self._tela_total: int | None = None   # altura somada dos painéis na última vez em que as fileiras foram igualadas
 
     @property
     def sessao(self) -> str:
@@ -226,13 +227,12 @@ class Mesa:
                                "-P", "-F", "#{pane_id}", self.comando_externo(r))
             return saida.strip()
 
-        ids = [dividir(painel, "-v", "85%", raias[0])]
-        if len(raias) >= 2:
-            ids.append(dividir(ids[0], "-h", "50%", raias[1]))
-        if len(raias) >= 3:
-            ids.append(dividir(ids[0], "-v", "50%", raias[2]))
-        if len(raias) >= 4:
-            ids.append(dividir(ids[1], "-v", "50%", raias[3]))
+        # Duas fileiras de verdade (1|2 em cima, 3|4 embaixo): redimensionar a janela mantém as raias da fileira na mesma altura.
+        topo_esq = dividir(painel, "-v", "85%", raias[0])
+        baixo_esq = dividir(topo_esq, "-v", "50%", raias[2]) if len(raias) >= 3 else None
+        topo_dir = dividir(topo_esq, "-h", "50%", raias[1]) if len(raias) >= 2 else None
+        baixo_dir = dividir(baixo_esq, "-h", "50%", raias[3]) if len(raias) >= 4 and baixo_esq else None
+        ids = [i for i in (topo_esq, topo_dir, baixo_esq, baixo_dir) if i]
         for r, pid in zip(raias, ids, strict=True):
             self._marcar(pid, r)
         self.t.opcao_painel(painel, "@bancada_nome", "◉ JARVIS")
@@ -553,9 +553,14 @@ class Mesa:
         """Uma volta do vigia: estados, rótulos, avisos e entregas. Devolve (situações, raias que acabaram de terminar)."""
         agora = self._relogio()
         paineis = self.paineis()
+        mexeu = False
         for p in paineis:   # o tmux redimensiona os painéis ao conectar/trocar de tela; o do topo volta ao tamanho mínimo
             if not p.raia and p.altura and p.altura != ALTURA_PAINEL:
                 self.t.cmd("resize-pane", "-t", p.id, "-y", str(ALTURA_PAINEL))
+                mexeu = True
+        if mexeu:
+            paineis = self.paineis()
+        self._equilibrar(paineis, forcar=mexeu)
         ativo = next((p for p in paineis if p.ativo), None)
         if ativo is not None and ativo.raia:
             self.t.opcao_sessao(self.sessao, "@bancada_ultima", ativo.raia)
@@ -598,6 +603,23 @@ class Mesa:
                                       self.resumos.get(r.id, ""), mem.get("cota")))
         self.entregar_pendentes()
         return situacoes, terminaram
+
+    def _equilibrar(self, paineis: list[Painel], forcar: bool = False) -> None:
+        """Fileiras de raias com a mesma altura. Só mexe quando o tamanho da tela mudou (conectar, redimensionar a janela):
+        quem arrasta a borda com o mouse não é desfeito."""
+        fileiras: dict[int, Painel] = {}
+        for p in paineis:
+            if p.raia and p.altura:
+                fileiras.setdefault(p.topo, p)
+        total = sum(p.altura for p in fileiras.values()) + sum(p.altura for p in paineis if not p.raia)
+        if len(fileiras) < 2 or (total == self._tela_total and not forcar):
+            return
+        alvo = sum(p.altura for p in fileiras.values()) // len(fileiras)
+        topos = sorted(fileiras)
+        for topo in topos[:-1]:
+            if abs(fileiras[topo].altura - alvo) > 1:
+                self.t.cmd("resize-pane", "-t", fileiras[topo].id, "-y", str(alvo))
+        self._tela_total = total
 
     def _ver_cota(self, r: Raia, tela: str, mem: dict) -> None:
         """Guarda a última cota vista na tela; registra no diário ao cruzar 80, 90 e 95%."""

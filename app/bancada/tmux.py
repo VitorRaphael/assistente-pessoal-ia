@@ -13,7 +13,7 @@ SOCKET = "jarvis-bancada"
 _SEP = "\x1f"   # separador de campos que nenhum título de painel usa
 _CAMPOS = (
     "#{pane_id}", "#{@bancada_raia}", "#{pane_active}", "#{window_active}", "#{session_attached}",
-    "#{pane_dead}", "#{pane_current_command}", "#{pane_start_command}", "#{pane_height}", "#{@bancada_interno}",
+    "#{pane_dead}", "#{pane_current_command}", "#{pane_start_command}", "#{pane_height}", "#{@bancada_interno}", "#{pane_top}",
 )
 LANE = "lane"   # nome da sessão dentro do tmux interno de cada raia: as abas da raia são as janelas dela
 _OPCOES_INTERNAS = frozenset({"@bancada_nome", "@bancada_rotulo", "@bancada_nivel"})   # o título/cor da raia vive na barra de abas dela
@@ -32,6 +32,7 @@ class Painel:
     morto: bool
     comando: str
     altura: int = 0    # linhas do painel (0 = desconhecida)
+    topo: int = 0      # linha em que o painel começa (raias da mesma fileira têm o mesmo topo)
 
     @property
     def humano_olhando(self) -> bool:
@@ -107,6 +108,7 @@ class Tmux:
             paineis.append(Painel(
                 id=c[0], raia=c[1], ativo=c[2] == "1" and c[3] == "1", cliente=c[4] not in ("", "0"),
                 morto=morto, comando=c[6], altura=int(c[8]) if c[8].isdigit() else 0,
+                topo=int(c[10]) if c[10].isdigit() else 0,
             ))
         return paineis
 

@@ -651,3 +651,18 @@ def test_comando_externo_abre_tmux_interno_com_abas_clicaveis(mesa):
     conf = (mesa.b.dados / "interno" / "edicao.conf").read_text()
     assert "set -g prefix None" in conf and "MouseDown1StatusRight new-window" in conf and "＋ aba" in conf
     assert "window-status-current-format" in conf and "@bancada_nome" in conf
+
+
+def test_fileiras_de_raias_ficam_com_a_mesma_altura_quando_a_tela_muda(mesa):
+    from app.bancada.tmux import Painel
+
+    def p(id_, raia, altura, topo):
+        return Painel(id=id_, raia=raia, ativo=False, cliente=True, morto=False, comando="x", altura=altura, topo=topo)
+    # painel 2 linhas, fileira de cima enorme (38) e a de baixo espremida (1): como na tela do usuário
+    mesa.paineis = lambda: [p("%0", "", 2, 0), p("%1", "pesquisa", 38, 3), p("%2", "edicao", 38, 3),
+                            p("%3", "desvios", 1, 42), p("%4", "revisao", 1, 42)]
+    mesa.tick()
+    assert ["resize-pane", "-t", "%1", "-y", "19"] in mesa.t.comandos
+    mesa.t.comandos.clear()
+    mesa.tick()   # tamanho da tela igual: não desfaz ajuste manual
+    assert not [c for c in mesa.t.comandos if c[0] == "resize-pane"]
