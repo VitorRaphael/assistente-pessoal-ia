@@ -267,15 +267,14 @@ class Mesa:
 
     def popup(self, tecla: str) -> None:
         """Abre o mesmo popup do atalho C-b <tecla> (usado pelos botões do painel). Só os que não dependem do painel de origem."""
-        if tecla not in ("t", "?"):
+        bin_, pasta = shlex.quote(str(BIN)), shlex.quote(str(self.b.pasta))
+        popups = {"t": (" ◎ Nova tarefa ", f"{bin_} tarefa --pasta {pasta} --interativo"),
+                  "?": (" ? Como usar a mesa ", f"{bin_} ajuda --esperar"),
+                  "n": (" ＋ Nova sessão numa raia ", f"{bin_} nova --pasta {pasta} --interativo")}
+        if tecla not in popups:
             raise MesaError(f"sem popup para {tecla!r}")
-        titulo, comando = {"t": (" ◎ Nova tarefa ", f"{shlex.quote(str(BIN))} tarefa --pasta {shlex.quote(str(self.b.pasta))} --interativo"),
-                           "?": (" ? Como usar a mesa ", f"{shlex.quote(str(BIN))} ajuda --esperar")}[tecla]
-        try:
-            self.t.cmd("display-popup", "-E", "-w", "78%", "-h", "70%", "-T", titulo, "-S", f"fg={COR['azul']}", comando)
-        except TmuxError as e:
-            if not str(e).endswith(("(129)", "(130)")):   # o popup foi fechado/interrompido por quem o usava: não é erro
-                raise MesaError(f"não consegui abrir o popup: {e}") from e
+        titulo, comando = popups[tecla]
+        self.t.disparar("display-popup", "-E", "-w", "78%", "-h", "70%", "-T", titulo, "-S", f"fg={COR['azul']}", comando)   # fica aberto: não espera
 
     def fechar(self) -> None:
         if self.t.existe(self.sessao):

@@ -56,6 +56,14 @@ class Tmux:
     def cmd(self, *args: str) -> str:
         return self._runner(["tmux", "-L", self.socket, *args])
 
+    def disparar(self, *args: str) -> None:
+        """Comando que fica aberto até alguém fechá-lo (popup): não espera, não tem limite de tempo."""
+        try:
+            subprocess.Popen(["tmux", "-L", self.socket, *args], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+        except OSError as e:
+            raise TmuxError(f"tmux não respondeu: {e}") from e
+
     def existe(self, sessao: str) -> bool:
         try:
             self.cmd("has-session", "-t", f"={sessao}")

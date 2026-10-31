@@ -11,7 +11,7 @@ precisa_de_voce = false  # permissão, confiar na pasta, cota, raia parada
 terminou = false
 
 [vigia]
-resumo_local = true      # quando uma raia termina, o modelo local (Ollama) resume a tela em 1 linha
+resumo_local = false     # (desligado por pedido do usuário) quando uma raia termina, o modelo local (Ollama) resume a tela em 1 linha
 limite_mensagens_hora = 20   # mais que isso, de uma IA para outra, fica retido até você liberar
 
 # Campos de cada raia: id, titulo, icone, programa (claude | agy | bash...), missao (arquivo .md ou texto),

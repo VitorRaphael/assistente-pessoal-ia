@@ -86,6 +86,9 @@ class TmuxFalso(Tmux):
     def existe(self, sessao):
         return self.aberta
 
+    def disparar(self, *args):
+        self.comandos.append(list(args))
+
     def alvo(self, sessao):
         return "$1"
 
@@ -469,15 +472,16 @@ def test_botoes_do_painel_abrem_tarefa_e_ajuda_em_popup(mesa):
         app = PainelApp(mesa)
         async with app.run_test(size=(160, 9)) as pilot:
             await pilot.pause(0.3)
-            assert {b.id for b in app.query(Button)} == {"b-tarefa", "b-ajuda"}
+            assert {b.id for b in app.query(Button)} == {"b-tarefa", "b-nova", "b-ajuda"}
             await pilot.click("#b-tarefa")
+            await pilot.click("#b-nova")
             await pilot.click("#b-ajuda")
             await pilot.pause(0.5)
 
     asyncio.run(rodar())
     popups = [c for c in mesa.t.comandos if c[0] == "display-popup"]
-    assert len(popups) == 2 and "tarefa" in popups[0][-1] and "--interativo" in popups[0][-1]
-    assert popups[1][-1].endswith("ajuda --esperar")
+    assert len(popups) == 3 and "tarefa" in popups[0][-1] and "--interativo" in popups[0][-1]
+    assert "nova" in popups[1][-1] and "--interativo" in popups[1][-1] and popups[2][-1].endswith("ajuda --esperar")
     with pytest.raises(MesaError):
         mesa.popup("d")
 
@@ -567,3 +571,22 @@ def test_nome_da_raia_em_destaque_e_comando_tokens(mesa, capsys, monkeypatch):
     mesa.tick()
     assert mesa.t.opcoes[("%2", "@bancada_nome")] == "✎ 2 TRABALHAR"
     assert main(["tokens", "--pasta", str(mesa.b.pasta)]) in (0, 1)
+
+
+def test_erro_com_colchetes_nao_derruba_o_painel_e_resumo_do_ollama_vem_desligado(mesa, bancada):
+    from textual.widgets import Static
+
+    from app.bancada.painel import PainelApp
+
+    assert bancada.resumo_local is False
+    mesa.b = mesa.b.__class__(**{**mesa.b.__dict__, "resumo_local": False})
+
+    async def rodar():
+        app = PainelApp(mesa)
+        async with app.run_test(size=(150, 3)) as pilot:
+            await pilot.pause(0.2)
+            app._linha("tmux falhou ['tmux', '-S', 'fg=#5fafff', '/x/bancada tarefa'] timed out")
+            await pilot.pause(0.2)
+            assert "fg=#5fafff" in str(app.query_one("#linha", Static).render())
+
+    asyncio.run(rodar())

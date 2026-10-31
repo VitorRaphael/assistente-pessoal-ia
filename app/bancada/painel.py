@@ -11,7 +11,6 @@ from textual.widgets import Button, Input, Static
 
 from .comandos import executar
 from .mesa import Mesa, MesaError
-from .vigia import resumir
 
 
 class PainelApp(App):
@@ -30,14 +29,14 @@ class PainelApp(App):
     def __init__(self, mesa: Mesa) -> None:
         super().__init__()
         self.mesa = mesa
-        self._resumindo: set[str] = set()
 
     def compose(self) -> ComposeResult:
         with Horizontal(id="barra"):
             yield Button("◎ Tarefa", id="b-tarefa", variant="primary", compact=True)
+            yield Button("＋ Sessão", id="b-nova", compact=True)
             yield Button("? Como usar", id="b-ajuda", compact=True)
             yield Input(placeholder="comando (? lista) — ex.: d o teste quebrou com KeyError", id="cmd")
-        yield Static(f"◉ Jarvis · {self.mesa.b.nome}", id="linha")
+        yield Static(f"◉ Jarvis · {self.mesa.b.nome}", id="linha", markup=False)   # mensagens de erro têm [colchetes]: nunca como markup
 
     def on_mount(self) -> None:
         self.set_interval(1.0, self._volta)
@@ -48,31 +47,16 @@ class PainelApp(App):
 
     def _vigiar(self) -> None:
         try:
-            situacoes, terminaram = self.mesa.tick()
+            self.mesa.tick()
         except MesaError as e:
             self.call_from_thread(self._linha, f"✖ {e}")
             return
-        if self.mesa.b.resumo_local:
-            for raia, tela in terminaram:
-                if raia.id not in self._resumindo:
-                    self._resumindo.add(raia.id)
-                    self.run_worker(lambda r=raia, t=tela: self._resumir(r, t), thread=True, group="resumo")
-
-    def _resumir(self, raia, tela: str) -> None:
-        try:
-            texto = resumir(tela)
-            if texto:
-                self.mesa.resumos[raia.id] = texto
-                self.mesa.diario.registrar("resumo", raia=raia.id, texto=texto)
-                self.call_from_thread(self._linha, f"↳ {raia.titulo}: {texto}")
-        finally:
-            self._resumindo.discard(raia.id)
 
     def _linha(self, texto: str) -> None:
         self.query_one("#linha", Static).update(texto)
 
     def on_button_pressed(self, evento: Button.Pressed) -> None:
-        tecla = {"b-tarefa": "t", "b-ajuda": "?"}.get(evento.button.id or "")
+        tecla = {"b-tarefa": "t", "b-nova": "n", "b-ajuda": "?"}.get(evento.button.id or "")
         if tecla:
             self.run_worker(lambda: self._abrir_popup(tecla), thread=True, group="popup")
 

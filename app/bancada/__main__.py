@@ -251,6 +251,14 @@ def cmd_simples(args) -> int:
     elif args.acao == "reiniciar":
         mesa.reiniciar(args.raia)
     elif args.acao == "nova":
+        if args.interativo:
+            _mostrar_raias(mesa)
+            raia = _perguntar("＋ Em qual raia? (número ou nome) ")
+            programa = _perguntar("   Programa (Enter = o da raia · bash = terminal simples) ")
+            if not raia:
+                return 0
+            _fim_popup(f"＋ novo terminal na raia {mesa.b.raia(raia).titulo}" if mesa.nova(raia, programa) else "")
+            return 0
         raia = args.raia or (mesa.raia_do_painel(args.de_painel).id if args.de_painel and mesa.raia_do_painel(args.de_painel) else "")
         if not raia:
             raise MesaError("diga a raia (ou use C-b n dentro dela)")
@@ -332,6 +340,7 @@ def montar_parser() -> argparse.ArgumentParser:
         if acao == "nova":
             s.add_argument("programa", nargs="?", default="")
             s.add_argument("--de-painel", dest="de_painel")
+            s.add_argument("--interativo", action="store_true")
     sub.add_parser("hook", help="(interno) hook do Claude").set_defaults(func=cmd_hook)
     return p
 

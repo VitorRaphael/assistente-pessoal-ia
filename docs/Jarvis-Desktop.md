@@ -171,3 +171,8 @@ Dizer "abrir mesa de trabalho" ao Jarvis do celular abre a Bancada na tela do PC
 
 ### Interface enxuta (2026-10-31)
 Sem os 4 cartões no topo: o painel ficou com 3 linhas (botões + comando, mensagem, título). O estado de cada raia fica na própria borda, com o nome em **plaquinha colorida em maiúsculas** (cor = estado: verde pronta, amarelo trabalhando, vermelho precisa de você). Tokens e cota: `bancada tokens`. Raias ganham o resto da tela.
+
+### Ajustes (2026-10-31, tarde)
+- Resumo local (Ollama) desligado por padrão e removido do painel (decisão do usuário).
+- Botão **＋ Sessão** no painel (e `bancada nova --interativo`): pergunta a raia e o programa e abre mais um terminal nela. Atalho antigo `C-b n` continua.
+- Popups dos botões não esperam mais (antes estouravam em 10 s e o erro, com `[colchetes]`, derrubava o painel; mensagens agora nunca são lidas como markup).
