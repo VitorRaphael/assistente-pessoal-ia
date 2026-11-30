@@ -26,11 +26,8 @@ Bem-vindo ao núcleo de documentação do JARVIS, um assistente inteligente e pr
 * [[Jarvis-Mobile-e-Desktop]] - Princípio: desktop = bancada de trabalho; mobile = controle remoto, com a digital ao abrir como única trava.
 * [[Orquestracao-de-IA]] - Estudo: orquestrar várias IAs para concluir o PVD (Orca, Claude Squad, Alethe, Codex), hierarquia planejador→executor→verificador.
 * [[Estrategia-IA-Tripla]] - Debate e decisões da estratégia das 3 IAs.
-* [[Pendencias-do-Usuario]] - O que depende de você (sem bloquear o desenvolvimento).
 * [[Visao]] - Claude Code como "amigo" pelo app: terminal roxo, PC ou notebook, várias janelas; [[Honestidade-do-Agente]] - o que o Jarvis diz tem de bater com o que executou.
 * [[Expansao-VR-Quest3]] - (experimental/temporário) Meta Quest 3 como terminal espacial + 2 câmeras RTSP.
-* [[contexto]] - Estado atual completo do projeto (fonte da verdade).
-* [[Diario-de-Sessoes]] - Registro cronológico do que foi conversado, decidido e feito.
 
 ## Grafo da arquitetura
 

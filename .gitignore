@@ -11,3 +11,15 @@ venv.old/
 data/diagnostico/
 Sobre Mim/*.md
 !Sobre Mim/modelo/
+
+# Configurações pessoais e de IA: ficam só na máquina, fora do repositório público
+CLAUDE.md
+.claude/
+.obsidian/
+docs/contexto.md
+docs/Diario-de-Sessoes.md
+docs/Historico-Contexto-*
+docs/Pendencias-do-Usuario.md
+docs/Gemini-Limites.md
+docs/feedback/feedback.jsonl
+docs/midia-linkedin/
